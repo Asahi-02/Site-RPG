@@ -1,0 +1,17 @@
+{
+  "name": "Crônicas D20 — RPG Medieval Solo",
+  "short_name": "Crônicas D20",
+  "description": "RPG solo medieval em Português com tabuleiro tático top-down, dados 3D, árvore de classe e mestre offline/Gemini.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#16100b",
+  "theme_color": "#cfa246",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

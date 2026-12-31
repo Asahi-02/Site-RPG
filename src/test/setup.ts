@@ -25,3 +25,7 @@ if (typeof globalThis.localStorage === 'undefined' || typeof globalThis.localSto
   Object.defineProperty(globalThis, 'localStorage', { value: mockStorage, configurable: true });
   Object.defineProperty(globalThis, 'sessionStorage', { value: mockStorage, configurable: true });
 }
+
+if (typeof HTMLCanvasElement !== 'undefined') {
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+}
