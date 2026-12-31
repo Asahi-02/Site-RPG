@@ -14,15 +14,28 @@ Aplicação web em **React 19 + Vite 6 + Tailwind CSS v4 + TypeScript** para cam
 ## Scripts
 
 ```bash
-npm run dev              # Servidor de desenvolvimento com HMR
-npm run build            # Build web padrão com code-splitting cacheável
+npm run dev              # Servidor local em http://127.0.0.1:3000 (abre o navegador automaticamente)
+npm run build            # Build web padrão com code-splitting cacheável (base: './')
 npm run build:singlefile # Build autocontido em um único dist/index.html
-npm run preview          # Pré-visualização do build
+npm run preview          # Pré-visualização do build em http://127.0.0.1:4173
 npm run typecheck        # Verificação TypeScript estrita
 npm run lint             # ESLint (incluindo react-hooks)
 npm run format           # Formatação com Prettier
 npm run test             # Testes unitários e de componentes (Vitest + RTL)
 ```
+
+### Windows (PowerShell / Duplo Clique)
+
+- Se o PowerShell bloquear `npm` por ExecutionPolicy, use **`npm.cmd run dev`** ou execute **`iniciar.bat`**.
+- O servidor usa a porta **`3000`** (`http://127.0.0.1:3000/`) para evitar o erro `EACCES` comum na porta `5173` no Windows.
+
+## Publicação no GitHub Pages
+
+O repositório inclui `.github/workflows/deploy.yml` e `base: './'` no `vite.config.ts`. Após enviar a branch `main` para o GitHub:
+
+1. Acesse **Settings → Pages** no repositório.
+2. Em **Source**, selecione **GitHub Actions**.
+3. O site será publicado automaticamente em `https://<usuario>.github.io/<repositorio>/`.
 
 ## Variáveis de Ambiente
 

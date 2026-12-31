@@ -6,7 +6,19 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 const isSingleFile = process.env.SINGLEFILE === 'true';
 
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss(), ...(isSingleFile ? [viteSingleFile()] : [])],
+  server: {
+    host: '127.0.0.1',
+    port: 3000,
+    strictPort: false,
+    open: true,
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
+    open: true,
+  },
   build: isSingleFile
     ? {
         assetsInlineLimit: 100_000_000,
