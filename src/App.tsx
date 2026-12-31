@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackpackFullModal } from './components/BackpackFullModal';
+import { ClassTreePanel } from './components/ClassTreePanel';
 import { CodexPanel } from './components/CodexPanel';
 import { DiceCinemaModal } from './components/DiceCinemaModal';
 import { FallenHeroModal } from './components/FallenHeroModal';
 import { HeroPanel } from './components/HeroPanel';
-import { HomeView } from './components/HomeView';
+import { HomeView, type HeroOverridesPayload } from './components/HomeView';
 import { InventoryPanel } from './components/InventoryPanel';
 import { KingdomMapModal } from './components/KingdomMapModal';
 import { LevelUpModal } from './components/LevelUpModal';
@@ -13,10 +14,32 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StoryPane } from './components/StoryPane';
 import { ToastContainer } from './components/ToastContainer';
+import { CampView } from './components/camp/CampView';
+import { CityHubView } from './components/city/CityHubView';
+import { WorldAndDungeonMap } from './components/exploration/WorldAndDungeonMap';
+import { AdventurerManualModal } from './components/help/AdventurerManualModal';
+import { PlayablePrologueModal } from './components/help/PlayablePrologueModal';
+import { SpotlightTour } from './components/help/SpotlightTour';
+import { ActionDock } from './components/layout/ActionDock';
+import { CommandPaletteModal, type CommandItem } from './components/layout/CommandPaletteModal';
+import { CompactHeader } from './components/layout/CompactHeader';
+import { HeroMiniHud } from './components/layout/HeroMiniHud';
+import { PauseGrimoireModal } from './components/layout/PauseGrimoireModal';
+import { AchievementsModal } from './components/meta/AchievementsModal';
+import { DiceVaultModal } from './components/meta/DiceVaultModal';
+import { RunRecapModal } from './components/meta/RunRecapModal';
+import { SkinUnlockModal } from './components/meta/SkinUnlockModal';
+import { NarrativePanelExtras } from './components/narrative/NarrativePanelExtras';
+import { TacticalArena } from './components/tactical/TacticalArena';
+import { TrainingArenaModal } from './components/tactical/TrainingArenaModal';
+import { AtmosphericOverlay } from './components/vfx/AtmosphericOverlay';
+import { getClassTreeForPreset } from './data/classTrees';
 import { computeEquipmentTotals, statMod } from './data/items';
 import { SCENARIOS, createCampaignState } from './data/presets';
 import { getProficiencyBonus, inferSkillFromLabel } from './data/rules';
-import { AMBIENT_OPTIONS } from './engine/ambient';
+import { DICE_SKIN_UNLOCKS, SCENARIO_PROGRESSION } from './data/scenariosMeta';
+import { RECRUITABLE_COMPANIONS } from './data/worldContent';
+import { setAdaptiveAudioConfig, switchAdaptiveMusic } from './engine/adaptiveAudio';
 import { playSoundCue } from './engine/audio';
 import {
   callGeminiDM,
@@ -24,6 +47,13 @@ import {
   generateLocalDMResponse,
   summarizeCampaignMemory,
 } from './engine/dm';
+import { idbSet } from './engine/indexedDb';
+import {
+  incrementAchievementProgress,
+  loadMetaProfile,
+  recordScenarioVictory,
+  saveMetaProfile,
+} from './engine/metaProgression';
 import {
   deleteCampaignSlot,
   duplicateCampaignSlot,
@@ -35,46 +65,61 @@ import {
   saveCampaignToSlot,
   setActiveSlotIndex,
 } from './engine/storage';
+import { createTacticalBattle } from './engine/tacticalEngine';
 import { useCampaignReducer } from './hooks/useCampaignReducer';
 import { useSettings } from './hooks/useSettings';
 import type {
-  AmbientSoundKey,
+  ArenaBiome,
+  CombatViewMode,
+  EmotionalTone,
+  GameMode,
+  MetaProfile,
+  TacticalState,
+} from './types/expansion';
+import type {
+  CampaignState,
   DiceRollConfig,
   DiceRollModifierBreakdown,
   DiceRollResult,
+  DiceSkinKey,
   HeroPreset,
   MapNode,
   PendingBackpackOverflow,
-  PortraitId,
   RollMode,
   SaveSlotMeta,
   ScenarioKey,
   SkillCheck,
-  SkillName,
   SlotKey,
   StatKey,
-  ThemeKey,
   ToastMessage,
 } from './types/rpg';
 import { exportCampaignAsJson, exportStoryAsMarkdown } from './utils/export';
 import { generateId } from './utils/id';
 
 type ViewMode = 'home' | 'game';
-type MobileTab = 'story' | 'hero' | 'inventory' | 'codex';
+type SideTab = 'hero' | 'inventory' | 'tree' | 'codex' | 'map';
+type MobileTab = 'story' | SideTab;
 
 export default function App() {
   const [view, setView] = useState<ViewMode>('home');
+  const [gameMode, setGameMode] = useState<GameMode>('exploration');
+  const [combatViewMode, setCombatViewMode] = useState<CombatViewMode>('split');
+  const [sideTab, setSideTab] = useState<SideTab>('hero');
   const [mobileTab, setMobileTab] = useState<MobileTab>('story');
+  const [sideCollapsed, setSideCollapsed] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [selectedTone, setSelectedTone] = useState<EmotionalTone>('diplomatico');
+
   const [saveSlots, setSaveSlots] = useState<Array<SaveSlotMeta | null>>(() => listSaveSlots());
   const [activeSlot, setActiveSlot] = useState<number>(() => getActiveSlotIndex());
   const { settings, updateSettings, cycleSkin } = useSettings();
+  const [meta, setMeta] = useState<MetaProfile>(() => loadMetaProfile());
 
   const [store, dispatch] = useCampaignReducer(
     () => loadCampaignFromSlot(getActiveSlotIndex()) || createCampaignState(),
   );
   const state = store.campaign;
 
-  // Always keep fresh ref to avoid stale closures in async DM/dice callbacks
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
@@ -87,8 +132,25 @@ export default function App() {
   const [merchantOpen, setMerchantOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [levelUpOpen, setLevelUpOpen] = useState(false);
-  const [onboardingOpen, setOnboardingOpen] = useState(() => !settings.onboardingSeen);
-  const [audioMenuOpen, setAudioMenuOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [diceVaultOpen, setDiceVaultOpen] = useState(false);
+  const [unlockSkinCelebration, setUnlockSkinCelebration] = useState<DiceSkinKey | null>(null);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [trainingArenaOpen, setTrainingArenaOpen] = useState(false);
+  const [prologueOpen, setPrologueOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [runRecapOpen, setRunRecapOpen] = useState(false);
+  const [lastUnlockedSkinLabel, setLastUnlockedSkinLabel] = useState<string | null>(null);
+  const [veteranCandidate, setVeteranCandidate] = useState<CampaignState['hero'] | null>(null);
+
+  const [tacticalBattle, setTacticalBattle] = useState<TacticalState | null>(null);
+  const [bossBanner, setBossBanner] = useState<{ name: string; title: string } | null>(null);
+  const [chapterBanner, setChapterBanner] = useState<string | null>(null);
+  const [rareLootReveal, setRareLootReveal] = useState<{ name: string; rarity: string } | null>(null);
+  const [levelUpPillar, setLevelUpPillar] = useState(false);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [lastAddedItemId, setLastAddedItemId] = useState<string | null>(null);
@@ -112,6 +174,57 @@ export default function App() {
     }, 5500);
   }, []);
 
+  const persistMeta = useCallback(
+    (outcome: {
+      profile: MetaProfile;
+      newlyUnlockedSkins: string[];
+      newlyUnlockedAchievements: string[];
+    }) => {
+      setMeta(outcome.profile);
+      saveMetaProfile(outcome.profile);
+      if (outcome.newlyUnlockedAchievements.length > 0) {
+        pushToast(
+          'success',
+          '🏆 Conquista Desbloqueada!',
+          outcome.newlyUnlockedAchievements.join(', '),
+        );
+      }
+      if (outcome.newlyUnlockedSkins.length > 0) {
+        const firstSkin = outcome.newlyUnlockedSkins[0] as DiceSkinKey;
+        setUnlockSkinCelebration(firstSkin);
+        setLastUnlockedSkinLabel(DICE_SKIN_UNLOCKS[firstSkin]?.label || firstSkin);
+      }
+    },
+    [pushToast],
+  );
+
+  // Adaptive audio sync
+  useEffect(() => {
+    setAdaptiveAudioConfig(
+      settings.audioProfile || 'full',
+      settings.hapticsEnabled !== false,
+    );
+    if (view === 'game') {
+      switchAdaptiveMusic(
+        gameMode,
+        Boolean(state.activeEnemy && state.activeEnemy.maxHp >= 24),
+        settings.masterVolume * settings.ambientVolume * 0.45,
+        settings.muted,
+      );
+    } else {
+      switchAdaptiveMusic('exploration', false, 0, true);
+    }
+  }, [
+    view,
+    gameMode,
+    state.activeEnemy,
+    settings.audioProfile,
+    settings.hapticsEnabled,
+    settings.masterVolume,
+    settings.ambientVolume,
+    settings.muted,
+  ]);
+
   // Process pure side effects emitted by reducer outside StrictMode updaters
   useEffect(() => {
     if (store.effects.length === 0) return;
@@ -119,6 +232,10 @@ export default function App() {
       switch (eff.type) {
         case 'sound':
           playSoundCue(eff.cue);
+          if (eff.cue === 'fanfare') {
+            setLevelUpPillar(true);
+            window.setTimeout(() => setLevelUpPillar(false), 1800);
+          }
           break;
         case 'highlightAdded':
           setLastAddedItemId(eff.itemId);
@@ -149,12 +266,45 @@ export default function App() {
     dispatch({ type: 'CLEAR_EFFECTS' });
   }, [store.effects, dispatch, pushToast, mobileTab]);
 
-  // Persist active campaign when playing
+  // Persist active campaign to localStorage + IndexedDB backup
   useEffect(() => {
     if (view !== 'game') return;
     saveCampaignToSlot(activeSlot, state);
     setSaveSlots(listSaveSlots());
+    void idbSet(`slot_${activeSlot}`, state);
   }, [state, activeSlot, view]);
+
+  // Auto-open Tactical Arena when an active enemy spawns
+  const lastEnemyIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const enemy = state.activeEnemy;
+    if (!enemy) {
+      lastEnemyIdRef.current = null;
+      return;
+    }
+    if (lastEnemyIdRef.current !== enemy.id) {
+      lastEnemyIdRef.current = enemy.id;
+      const prog = SCENARIO_PROGRESSION[state.scenarioKey] || SCENARIO_PROGRESSION.general;
+      const biome = (state.customScenarioMeta?.biome as ArenaBiome) || prog.biome;
+      const companions = RECRUITABLE_COMPANIONS.map((c) => ({
+        ...c,
+        recruited: state.hero.companionId === c.id,
+      }));
+      const battle = createTacticalBattle(
+        state.hero,
+        enemy,
+        biome,
+        companions,
+        state.scenarioKey === 'catacombs',
+      );
+      setTacticalBattle(battle);
+      setGameMode('tactical');
+      if (enemy.maxHp >= 24) {
+        setBossBanner({ name: enemy.name, title: prog.bossTitle || 'Guardião do Cenário' });
+        window.setTimeout(() => setBossBanner(null), 3200);
+      }
+    }
+  }, [state.activeEnemy, state.hero, state.scenarioKey, state.customScenarioMeta]);
 
   // Auto TTS for new DM messages if enabled
   const lastSpokenIdRef = useRef<string | null>(null);
@@ -170,6 +320,13 @@ export default function App() {
       window.speechSynthesis.speak(utter);
     }
   }, [state.messages, settings.ttsAuto, view]);
+
+  const mutateCampaign = useCallback(
+    (updater: (prev: CampaignState) => CampaignState) => {
+      dispatch({ type: 'LOAD_CAMPAIGN', campaign: updater(stateRef.current) });
+    },
+    [dispatch],
+  );
 
   const resolveDM = useCallback(
     async (userText: string, snapshot?: typeof state) => {
@@ -187,7 +344,6 @@ export default function App() {
           dispatch({ type: 'APPLY_DM_RESPONSE', response });
         }
 
-        // Auto memory summary every 15 player turns
         if (current.turnCount > 0 && current.turnCount % 15 === 0) {
           const summary = await summarizeCampaignMemory(current, settings);
           dispatch({ type: 'UPDATE_MEMORY', memory: summary });
@@ -196,11 +352,7 @@ export default function App() {
       } catch (err) {
         const reason = classifyDMError(err);
         setAiFallbackReason(reason);
-        pushToast(
-          'warning',
-          'Mestre Local assumiu o turno',
-          `${reason} Continuando localmente.`,
-        );
+        pushToast('warning', 'Mestre Local assumiu o turno', `${reason} Continuando localmente.`);
         const fallback = generateLocalDMResponse(current, userText);
         dispatch({ type: 'APPLY_DM_RESPONSE', response: fallback });
       } finally {
@@ -288,7 +440,8 @@ export default function App() {
         breakdown.push({ label: 'Arma', value: atkBonus });
       }
 
-      const inferredSkill = opts.pending?.skill || (opts.pending ? inferSkillFromLabel(opts.pending.label) : null);
+      const inferredSkill =
+        opts.pending?.skill || (opts.pending ? inferSkillFromLabel(opts.pending.label) : null);
       if (inferredSkill && hero.proficiencies.includes(inferredSkill)) {
         const pb = getProficiencyBonus(hero.level);
         totalMod += pb;
@@ -307,7 +460,10 @@ export default function App() {
       }
 
       let effectiveRollMode: RollMode = opts.overrideMode || opts.pending?.rollMode || rollMode;
-      if (hero.conditions.some((c) => c.type === 'furtivo') || stateRef.current.abilityBuffActive?.advantage) {
+      if (
+        hero.conditions.some((c) => c.type === 'furtivo') ||
+        stateRef.current.abilityBuffActive?.advantage
+      ) {
         if (effectiveRollMode === 'normal') effectiveRollMode = 'advantage';
       } else if (
         hero.conditions.some((c) => c.type === 'envenenado' || c.type === 'atordoado') &&
@@ -338,6 +494,29 @@ export default function App() {
       const cfg = rollConfig;
       setRollConfig(null);
       if (!cfg || !res) return;
+
+      if (res.dieType === 'd20') {
+        let nextMeta = { ...meta, stats: { ...meta.stats, totalD20Rolled: meta.stats.totalD20Rolled + 1 } };
+        let outcome = incrementAchievementProgress(nextMeta, 'roll_10', 1);
+        outcome = incrementAchievementProgress(outcome.profile, 'roll_50', 1);
+        if (res.isCrit) {
+          outcome = incrementAchievementProgress(
+            { ...outcome.profile, stats: { ...outcome.profile.stats, totalCrits: outcome.profile.stats.totalCrits + 1 } },
+            'crit_5',
+            1,
+          );
+          outcome = incrementAchievementProgress(outcome.profile, 'crit_1', 1);
+        }
+        if (res.isFumble) {
+          outcome = incrementAchievementProgress(
+            { ...outcome.profile, stats: { ...outcome.profile.stats, totalFumbles: outcome.profile.stats.totalFumbles + 1 } },
+            'fumble_3',
+            1,
+          );
+        }
+        nextMeta = outcome.profile;
+        persistMeta({ ...outcome, profile: nextMeta });
+      }
 
       if (cfg.mode === 'home') {
         setHomeDemoVal(res.raw);
@@ -381,8 +560,6 @@ export default function App() {
       });
 
       const currentEnemy = stateRef.current.activeEnemy;
-
-      // Structured combat damage roll on hit!
       if (currentEnemy && cfg.isCombatRoll) {
         if (res.isGood || res.isCrit) {
           const { weaponDamageDice, atkBonus } = computeEquipmentTotals(stateRef.current.hero);
@@ -413,7 +590,6 @@ export default function App() {
         return;
       }
 
-      // Flee check handling
       if (cfg.pending?.label === 'Tentar Fugir do Combate') {
         dispatch({ type: 'FLEE_COMBAT', success: res.isGood });
         return;
@@ -433,7 +609,7 @@ export default function App() {
         );
       }
     },
-    [rollConfig, dispatch, resolveDM],
+    [rollConfig, dispatch, resolveDM, meta, persistMeta],
   );
 
   const handleBeginQuest = (
@@ -441,20 +617,7 @@ export default function App() {
     preset: HeroPreset,
     customText: string,
     targetSlot: number,
-    overrides: {
-      name: string;
-      race?: string;
-      archetype: string;
-      background?: string;
-      alignment?: string;
-      backstory?: string;
-      stats: Record<StatKey, number>;
-      portraitId: PortraitId;
-      portraitUrl?: string;
-      proficiencies?: SkillName[];
-      equipped?: Record<SlotKey, string>;
-      startingGold?: number;
-    },
+    overrides: HeroOverridesPayload,
   ) => {
     const fresh = createCampaignState(scenarioKey, preset, customText, overrides);
     setActiveSlot(targetSlot);
@@ -467,8 +630,14 @@ export default function App() {
     setLastEquippedSlot(null);
     setLastRoll(null);
     setAiFallbackReason(null);
+    setTacticalBattle(null);
+    setGameMode('exploration');
+    setSideTab('hero');
     setMobileTab('story');
     setView('game');
+    const prog = SCENARIO_PROGRESSION[scenarioKey] || SCENARIO_PROGRESSION.general;
+    setChapterBanner(prog.chapterTitle);
+    window.setTimeout(() => setChapterBanner(null), 3200);
   };
 
   const handleResumeSlot = (slotIndex: number) => {
@@ -480,6 +649,7 @@ export default function App() {
     setActiveSlot(slotIndex);
     setActiveSlotIndex(slotIndex);
     dispatch({ type: 'LOAD_CAMPAIGN', campaign: loaded });
+    setGameMode('exploration');
     setMobileTab('story');
     setView('game');
   };
@@ -530,20 +700,170 @@ export default function App() {
 
   const handleTravel = async (node: MapNode) => {
     dispatch({ type: 'TRAVEL_TO_NODE', nodeId: node.id });
+    setMapOpen(false);
+    setChapterBanner(`Viagem — ${node.name}`);
+    window.setTimeout(() => setChapterBanner(null), 2400);
     await handleSubmitAction(`Viajar até ${node.name} (${node.description})`);
   };
 
-  // Global keyboard shortcuts on desktop
-  useEffect(() => {
-    if (view !== 'game') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (rollConfig || settingsOpen || merchantOpen || mapOpen || levelUpOpen || onboardingOpen || backpackOverflow) {
+  const handleBattleEnd = (outcome: 'victory' | 'defeat' | 'fled', summaryText: string) => {
+    if (outcome === 'victory') {
+      const wasBoss = Boolean(stateRef.current.activeEnemy && stateRef.current.activeEnemy.maxHp >= 24);
+      const enemiesSlain = tacticalBattle?.enemiesDefeated || 1;
+      const xpGain = enemiesSlain * 45 + (wasBoss ? 80 : 0);
+      const goldGain = enemiesSlain * 18 + (wasBoss ? 60 : 0);
+
+      mutateCampaign((prev) => ({
+        ...prev,
+        activeEnemy: null,
+        enemiesDefeated: (prev.enemiesDefeated || 0) + enemiesSlain,
+        bossesDefeatedCount: (prev.bossesDefeatedCount || 0) + (wasBoss ? 1 : 0),
+        hero: {
+          ...prev.hero,
+          xp: prev.hero.xp + xpGain,
+          currency: { ...prev.hero.currency, gold: prev.hero.currency.gold + goldGain },
+        },
+        messages: [
+          ...prev.messages,
+          { id: generateId(), role: 'system', text: `🏆 ${summaryText} (+${xpGain} XP, +${goldGain} PO)`, timestamp: Date.now() },
+        ],
+      }));
+
+      let metaOut = incrementAchievementProgress(
+        {
+          ...meta,
+          stats: {
+            ...meta.stats,
+            enemiesSlain: meta.stats.enemiesSlain + enemiesSlain,
+            totalGoldEarned: meta.stats.totalGoldEarned + goldGain,
+            bossesDefeated: meta.stats.bossesDefeated + (wasBoss ? 1 : 0),
+          },
+        },
+        'first_blood',
+        enemiesSlain,
+      );
+      if (wasBoss) {
+        metaOut = recordScenarioVictory(
+          metaOut.profile,
+          stateRef.current.scenarioKey,
+          stateRef.current.difficulty || 'padrao',
+          {
+            heroName: stateRef.current.hero.name,
+            title: stateRef.current.hero.title,
+            archetype: stateRef.current.hero.archetype,
+            scenarioTitle: stateRef.current.title,
+            level: stateRef.current.hero.level,
+            difficulty: stateRef.current.difficulty || 'padrao',
+            endingType: 'heroico',
+          },
+        );
+        setVeteranCandidate(stateRef.current.hero);
+        setRunRecapOpen(true);
+      }
+      persistMeta(metaOut);
+      setTacticalBattle(null);
+      setGameMode('exploration');
+    } else if (outcome === 'fled') {
+      mutateCampaign((prev) => ({
+        ...prev,
+        activeEnemy: null,
+        messages: [
+          ...prev.messages,
+          { id: generateId(), role: 'system', text: `🏃 ${summaryText}`, timestamp: Date.now() },
+        ],
+      }));
+      setTacticalBattle(null);
+      setGameMode('exploration');
+    } else {
+      setGameMode('exploration');
+      mutateCampaign((prev) => ({
+        ...prev,
+        hero: { ...prev.hero, hp: 0 },
+      }));
+    }
+  };
+
+  const classTree = useMemo(
+    () => getClassTreeForPreset(state.hero.presetId),
+    [state.hero.presetId],
+  );
+  const unlockedActiveTalents = useMemo(
+    () =>
+      classTree.nodes.filter(
+        (n) => (state.hero.unlockedTalents || []).includes(n.id) && n.shape !== 'passive',
+      ),
+    [classTree, state.hero.unlockedTalents],
+  );
+  const quickConsumables = useMemo(
+    () => state.hero.backpack.filter((i) => i.consumable),
+    [state.hero.backpack],
+  );
+
+  const handleUseTalent = useCallback(
+    (node: (typeof unlockedActiveTalents)[number]) => {
+      const curRes = state.hero.classResource ?? classTree.maxResourceBase;
+      if (curRes < node.resourceCost) {
+        pushToast('warning', 'Recurso Insuficiente', `${node.name} exige ${node.resourceCost} ${classTree.resourceType}.`);
         return;
       }
+      mutateCampaign((prev) => ({
+        ...prev,
+        hero: { ...prev.hero, classResource: Math.max(0, (prev.hero.classResource ?? classTree.maxResourceBase) - node.resourceCost) },
+        messages: [
+          ...prev.messages,
+          { id: generateId(), role: 'system', text: `✦ ${prev.hero.name} ativou **${node.name}**! (${node.description})`, timestamp: Date.now() },
+        ],
+      }));
+      playSoundCue('fanfare');
+    },
+    [state.hero.classResource, classTree, mutateCampaign, pushToast],
+  );
+
+  // Command Palette items (Ctrl+K)
+  const commandItems = useMemo<CommandItem[]>(
+    () => [
+      { id: 'mode_exp', label: 'Ir para Exploração (Pergaminho)', group: 'Modos', run: () => setGameMode('exploration') },
+      { id: 'mode_tac', label: 'Abrir Batalha Tática', group: 'Modos', run: () => setGameMode('tactical') },
+      { id: 'mode_camp', label: 'Ir para Acampamento', group: 'Modos', run: () => setGameMode('camp') },
+      { id: 'mode_city', label: 'Ir para Cidade / Forja / Taverna', group: 'Modos', run: () => setGameMode('city') },
+      { id: 'tab_hero', label: 'Aba: Herói & Atributos', group: 'Painéis', run: () => setSideTab('hero') },
+      { id: 'tab_inv', label: 'Aba: Inventário', group: 'Painéis', run: () => setSideTab('inventory') },
+      { id: 'tab_tree', label: 'Aba: Árvore de Classe', group: 'Painéis', run: () => setSideTab('tree') },
+      { id: 'tab_codex', label: 'Aba: Códice & Quests', group: 'Painéis', run: () => setSideTab('codex') },
+      { id: 'tab_map', label: 'Aba: Mapa-Múndi & Masmorra', group: 'Painéis', run: () => setSideTab('map') },
+      { id: 'roll', label: 'Rolar Dado D20', group: 'Ação', run: () => openDiceRoll({ mode: 'game', stat: 'DES', pending: stateRef.current.pendingCheck }) },
+      { id: 'vault', label: 'Abrir Cofre de Dados', group: 'Meta', run: () => setDiceVaultOpen(true) },
+      { id: 'ach', label: 'Conquistas & Hall da Fama', group: 'Meta', run: () => setAchievementsOpen(true) },
+      { id: 'manual', label: 'Manual do Aventureiro', group: 'Ajuda', run: () => setManualOpen(true) },
+      { id: 'export_md', label: 'Exportar Conto (.md)', group: 'Arquivo', run: () => exportStoryAsMarkdown(stateRef.current) },
+      { id: 'export_json', label: 'Exportar Tomo (.json)', group: 'Arquivo', run: () => exportCampaignAsJson(stateRef.current) },
+    ],
+    [openDiceRoll],
+  );
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((o) => !o);
+        return;
+      }
+      if (e.shiftKey && (e.key === '?' || e.key === '/')) {
+        e.preventDefault();
+        setManualOpen(true);
+        return;
+      }
+      if (e.key === 'Escape' && view === 'game' && !rollConfig && !settingsOpen && !merchantOpen && !mapOpen && !levelUpOpen && !onboardingOpen && !backpackOverflow && !diceVaultOpen && !achievementsOpen && !trainingArenaOpen && !prologueOpen && !tourOpen && !manualOpen && !commandPaletteOpen && !runRecapOpen) {
+        setPauseOpen((o) => !o);
+        return;
+      }
+      if (view !== 'game') return;
+      if (rollConfig || settingsOpen || pauseOpen || commandPaletteOpen || manualOpen || backpackOverflow) return;
+
       const target = e.target as HTMLElement | null;
       const isTyping =
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
 
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         if (actionInput.trim() && !isNarrating) {
@@ -557,18 +877,18 @@ export default function App() {
       const lower = e.key.toLowerCase();
       if (lower === 'r') {
         e.preventDefault();
-        openDiceRoll({
-          mode: 'game',
-          stat: stateRef.current.pendingCheck?.stat || 'DES',
-          pending: stateRef.current.pendingCheck,
-        });
+        openDiceRoll({ mode: 'game', stat: stateRef.current.pendingCheck?.stat || 'DES', pending: stateRef.current.pendingCheck });
       } else if (lower === 'm') {
         e.preventDefault();
-        setMapOpen(true);
+        setSideTab('map');
+        setMobileTab('map');
       } else if (lower === 'i') {
         e.preventDefault();
+        setSideTab('inventory');
         setMobileTab('inventory');
-        document.getElementById('inventory-section')?.focus();
+      } else if (['1', '2', '3', '4', '5', '6'].includes(e.key)) {
+        const t = unlockedActiveTalents[Number(e.key) - 1];
+        if (t) handleUseTalent(t);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -582,29 +902,33 @@ export default function App() {
     levelUpOpen,
     onboardingOpen,
     backpackOverflow,
+    diceVaultOpen,
+    achievementsOpen,
+    trainingArenaOpen,
+    prologueOpen,
+    tourOpen,
+    manualOpen,
+    pauseOpen,
+    commandPaletteOpen,
+    runRecapOpen,
     actionInput,
     isNarrating,
     handleSubmitAction,
     openDiceRoll,
+    unlockedActiveTalents,
+    handleUseTalent,
   ]);
 
-  const equippedCount = Object.values(state.hero.equipped).filter(Boolean).length;
-  const themeOrder: ThemeKey[] = ['grimoire', 'parchment', 'elven', 'obsidian'];
-  const themeNames: Record<ThemeKey, string> = {
-    grimoire: 'Grimório',
-    parchment: 'Pergaminho',
-    elven: 'Élfico',
-    obsidian: 'Obsidiana',
-  };
-
   const hasCloudOracle = Boolean(settings.proxyUrl.trim() || settings.apiKey.trim());
-  const oracleBadgeText = !hasCloudOracle
+  const oracleLabel = !hasCloudOracle
     ? 'Mestre Local'
     : aiFallbackReason
       ? 'Fallback Local'
       : settings.proxyUrl.trim()
-        ? 'Oráculo Proxy'
-        : `Oráculo Gemini (${settings.model})`;
+        ? 'Proxy IA'
+        : `Gemini`;
+
+  const activeObjective = state.quests.find((q) => q.status === 'ativa')?.title;
 
   return (
     <>
@@ -612,14 +936,20 @@ export default function App() {
         <HomeView
           skin={settings.skin}
           theme={settings.theme}
+          meta={meta}
           homeDemoVal={homeDemoVal}
           homeDemoCaption={homeDemoCaption}
           saveSlots={saveSlots}
           activeSlotIndex={activeSlot}
+          veteranCandidate={veteranCandidate}
           onSelectSkin={(skin) => updateSettings({ skin })}
           onSelectTheme={(theme) => updateSettings({ theme })}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenOnboarding={() => setOnboardingOpen(true)}
+          onOpenOnboarding={() => setTourOpen(true)}
+          onOpenDiceVault={() => setDiceVaultOpen(true)}
+          onOpenPrologue={() => setPrologueOpen(true)}
+          onOpenAchievements={() => setAchievementsOpen(true)}
+          onOpenTrainingArena={() => setTrainingArenaOpen(true)}
           onResumeSlot={handleResumeSlot}
           onDuplicateSlot={handleDuplicateSlot}
           onDeleteSlot={handleDeleteSlot}
@@ -628,355 +958,603 @@ export default function App() {
           onBeginQuest={handleBeginQuest}
         />
       ) : (
-        <div className="mx-auto flex h-[100dvh] w-full max-w-[1380px] flex-col gap-2.5 overflow-hidden p-2.5 sm:p-3.5">
-          {/* Header do Jogo */}
-          <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-leather)] px-3.5 py-2 shadow-lg">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setView('home')}
-                className="font-heading shrink-0 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[11px] font-bold uppercase text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
-              >
-                ← Início
-              </button>
-              <div className="min-w-0">
-                <h2 className="font-heading truncate text-sm font-bold text-[var(--border-brass-bright)]">
-                  {state.title}
-                </h2>
-                <p className="truncate text-xs italic text-[var(--text-sub)]">
-                  {state.hero.name} • {state.hero.archetype} • Slot {activeSlot + 1}
-                </p>
-              </div>
-            </div>
+        <div className="mx-auto flex h-[100dvh] w-full max-w-[1440px] flex-col gap-2 overflow-hidden p-2 sm:p-3">
+          <CompactHeader
+            scenarioTitle={state.title}
+            worldTime={state.worldTime}
+            weather={state.weather}
+            gold={state.hero.currency.gold}
+            gameMode={gameMode}
+            muted={settings.muted}
+            focusMode={focusMode}
+            oracleLabel={oracleLabel}
+            onChangeMode={(m) => {
+              if (m === 'tactical' && !tacticalBattle) {
+                const prog = SCENARIO_PROGRESSION[state.scenarioKey] || SCENARIO_PROGRESSION.general;
+                const demoEnemy = state.activeEnemy || {
+                  id: generateId(),
+                  name: 'Batedor da Estrada',
+                  hp: 16,
+                  maxHp: 16,
+                  ac: 12,
+                  intent: 'Ataque furtivo',
+                  damageDice: 'd6' as const,
+                  atkBonus: 2,
+                  xpReward: 40,
+                  goldReward: 15,
+                };
+                setTacticalBattle(createTacticalBattle(state.hero, demoEnemy, prog.biome));
+              }
+              setGameMode(m);
+            }}
+            onToggleMute={() => updateSettings({ muted: !settings.muted })}
+            onToggleFocus={() => setFocusMode((f) => !f)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenPause={() => setPauseOpen(true)}
+            onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+            onBackHome={() => setView('home')}
+          />
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                title={aiFallbackReason || undefined}
-                className={`font-heading hidden rounded border px-2.5 py-1 text-[10px] uppercase md:inline-block ${
-                  !hasCloudOracle
-                    ? 'border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
-                    : aiFallbackReason
-                      ? 'border-amber-400 bg-amber-950/60 text-amber-200'
-                      : 'border-[var(--vital-green)] bg-[var(--bg-inset)] text-[var(--vital-green)]'
-                }`}
-              >
-                {oracleBadgeText}
-              </span>
+          <HeroMiniHud
+            hero={state.hero}
+            activeObjective={activeObjective}
+            onClickHero={() => {
+              setSideTab('hero');
+              setMobileTab('hero');
+            }}
+          />
 
-              <button
-                type="button"
-                onClick={() => setMapOpen(true)}
-                title="Abrir Mapa (M)"
-                className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1.5 text-[11px] font-bold uppercase text-[var(--text-ink)] hover:border-[var(--border-brass-bright)]"
-              >
-                🗺 Mapa
-              </button>
-
-              {/* Menu rápido de áudio & ambiente */}
-              <div className="relative">
+          {/* Layout Principal */}
+          <main
+            className={`grid min-h-0 flex-1 grid-cols-1 gap-2.5 ${
+              focusMode || sideCollapsed
+                ? 'lg:grid-cols-1'
+                : 'lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,430px)]'
+            }`}
+          >
+            {/* Coluna Esquerda: Modo Contextual */}
+            <div className={`${mobileTab === 'story' ? 'flex' : 'hidden'} relative min-h-0 min-w-0 flex-col gap-2 lg:flex`}>
+              {!focusMode && (
                 <button
                   type="button"
-                  onClick={() => setAudioMenuOpen((o) => !o)}
-                  title="Controle de Áudio e Ambiente"
-                  className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1.5 text-[11px] font-bold text-[var(--border-brass-bright)]"
+                  onClick={() => setSideCollapsed((c) => !c)}
+                  title={sideCollapsed ? 'Expandir painel lateral' : 'Recolher painel lateral'}
+                  className="font-heading hidden cursor-pointer items-center self-end rounded border border-[var(--border-faint)] bg-[var(--bg-leather)] px-2 py-0.5 text-[9.5px] text-[var(--text-sub)] hover:border-[var(--border-brass)] lg:inline-flex"
                 >
-                  {settings.muted ? '🔇' : '🔊'}
+                  {sideCollapsed ? '← Mostrar Painel' : 'Recolher Painel →'}
                 </button>
-                {audioMenuOpen && (
-                  <div className="absolute right-0 z-40 mt-1.5 flex w-60 flex-col gap-2.5 rounded-md border border-[var(--border-brass-bright)] bg-[var(--bg-leather)] p-3 shadow-2xl">
-                    <div className="flex items-center justify-between">
-                      <span className="font-heading text-[10px] font-bold uppercase text-[var(--border-brass-bright)]">
-                        Som & Ambiente
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateSettings({ muted: !settings.muted })}
-                        className="font-heading cursor-pointer rounded border border-[var(--border-brass)] px-2 py-0.5 text-[10px] text-[var(--text-ink)]"
-                      >
-                        {settings.muted ? 'Desmutar' : 'Mutar'}
-                      </button>
+              )}
+
+              {gameMode === 'camp' ? (
+                <CampView
+                  state={state}
+                  unlockedFrames={meta.unlockedFrames}
+                  onShortRest={() => dispatch({ type: 'REST_SHORT' })}
+                  onLongRest={() => dispatch({ type: 'REST_LONG' })}
+                  onCookBuff={(buffLabel, heal) => {
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      hero: {
+                        ...prev.hero,
+                        hp: Math.min(prev.hero.maxHp, prev.hero.hp + heal),
+                        campBuff: buffLabel,
+                      },
+                    }));
+                    persistMeta(incrementAchievementProgress(meta, 'camp_cook', 1));
+                    pushToast('success', 'Refeição Pronta', `${buffLabel} aplicado (+${heal} PV).`);
+                  }}
+                  onSelectCompanion={(companionId) => {
+                    mutateCampaign((prev) => ({ ...prev, hero: { ...prev.hero, companionId } }));
+                    if (companionId) persistMeta(incrementAchievementProgress(meta, 'companion_join', 1));
+                  }}
+                  onSelectPet={(petId) => mutateCampaign((prev) => ({ ...prev, hero: { ...prev.hero, petId } }))}
+                  onBuyMount={(mountId, cost) => {
+                    if (state.hero.currency.gold < cost) return;
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      hero: {
+                        ...prev.hero,
+                        mountId,
+                        currency: { ...prev.hero.currency, gold: prev.hero.currency.gold - cost },
+                      },
+                    }));
+                    pushToast('success', 'Montaria Adquirida!', 'Velocidade e espaço aprimorados.');
+                  }}
+                  onUpdateAppearance={(appearance) =>
+                    mutateCampaign((prev) => ({ ...prev, hero: { ...prev.hero, appearance } }))
+                  }
+                  onDepositItem={(item) => {
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      hero: { ...prev.hero, backpack: prev.hero.backpack.filter((b) => b.id !== item.id) },
+                      stash: [...(prev.stash || []), item],
+                    }));
+                  }}
+                  onWithdrawItem={(item) => {
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      stash: (prev.stash || []).filter((s) => s.id !== item.id),
+                      hero: { ...prev.hero, backpack: [...prev.hero.backpack, item] },
+                    }));
+                  }}
+                  onSharpenGear={() => {
+                    const weapon = state.hero.equipped.melee || state.hero.equipped.ranged;
+                    if (weapon) {
+                      dispatch({ type: 'SHARPEN_ITEM', itemId: weapon.id, isEquipped: true, slot: weapon.slot || undefined });
+                    }
+                  }}
+                  onCampTraining={() => {
+                    mutateCampaign((prev) => ({ ...prev, hero: { ...prev.hero, xp: prev.hero.xp + 15 } }));
+                    pushToast('success', 'Treino Noturno', '+15 XP ganhos na fogueira!');
+                  }}
+                  onLogMessage={(text) =>
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      messages: [...prev.messages, { id: generateId(), role: 'system', text, timestamp: Date.now() }],
+                    }))
+                  }
+                  onTriggerAmbush={() => {
+                    const ambushEnemy = {
+                      id: generateId(),
+                      name: 'Assaltante Noturno',
+                      hp: 14,
+                      maxHp: 14,
+                      ac: 12,
+                      intent: 'Emboscada na fogueira',
+                      damageDice: 'd6' as const,
+                      atkBonus: 2,
+                      xpReward: 40,
+                      goldReward: 16,
+                    };
+                    setTacticalBattle(createTacticalBattle(state.hero, ambushEnemy, 'road', [], true));
+                    setGameMode('tactical');
+                  }}
+                  onReturnExploration={() => setGameMode('exploration')}
+                />
+              ) : gameMode === 'city' ? (
+                <CityHubView
+                  state={state}
+                  villageLevel={meta.villageLevel}
+                  onSpendGold={(amount) => {
+                    if (stateRef.current.hero.currency.gold < amount) {
+                      pushToast('warning', 'Ouro Insuficiente', `Necessário ${amount} PO.`);
+                      return false;
+                    }
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      hero: { ...prev.hero, currency: { ...prev.hero.currency, gold: prev.hero.currency.gold - amount } },
+                    }));
+                    return true;
+                  }}
+                  onEarnGold={(amount) => {
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      hero: { ...prev.hero, currency: { ...prev.hero.currency, gold: prev.hero.currency.gold + amount } },
+                    }));
+                    persistMeta({
+                      ...incrementAchievementProgress(meta, 'rich_100', amount),
+                    });
+                  }}
+                  onAddCraftedItem={(itemName, qty = 1) => {
+                    dispatch({ type: 'ADD_ITEM', name: itemName, announce: true, overrides: { quantity: qty } });
+                    persistMeta(incrementAchievementProgress(meta, 'craft_first', 1));
+                  }}
+                  onConsumeMaterial={(name, qty) => {
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      materials: { ...(prev.materials || {}), [name]: Math.max(0, (prev.materials?.[name] || 0) - qty) },
+                    }));
+                  }}
+                  onApplyRune={(itemId, label, atk, ac) => {
+                    mutateCampaign((prev) => {
+                      const nextEq = { ...prev.hero.equipped };
+                      (Object.keys(nextEq) as SlotKey[]).forEach((slot) => {
+                        if (nextEq[slot]?.id === itemId) {
+                          nextEq[slot] = {
+                            ...nextEq[slot]!,
+                            atk: nextEq[slot]!.atk + atk,
+                            ac: nextEq[slot]!.ac + ac,
+                            enchantment: { label, atkBonus: atk, acBonus: ac, turnsRemaining: 99 },
+                          };
+                        }
+                      });
+                      return { ...prev, hero: { ...prev.hero, equipped: nextEq } };
+                    });
+                  }}
+                  onDismantleItem={(item) => {
+                    dispatch({ type: 'DROP_ITEM', bagItemId: item.id });
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      materials: { ...(prev.materials || {}), 'Ferro Bruto': (prev.materials?.['Ferro Bruto'] || 0) + 1 },
+                    }));
+                    pushToast('info', 'Item Desmontado', `+1 Ferro Bruto obtido de ${item.name}.`);
+                  }}
+                  onTempleHeal={() => {
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      hero: { ...prev.hero, hp: prev.hero.maxHp, conditions: [] },
+                    }));
+                  }}
+                  onRespecTalents={() => {
+                    if (state.hero.currency.gold < 25) return;
+                    const refunded = (state.hero.unlockedTalents || []).length;
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      hero: {
+                        ...prev.hero,
+                        currency: { ...prev.hero.currency, gold: prev.hero.currency.gold - 25 },
+                        unlockedTalents: [],
+                        talentPoints: (prev.hero.talentPoints || 0) + refunded,
+                      },
+                    }));
+                    pushToast('info', 'Respec Concluído', `${refunded} ponto(s) devolvidos à Árvore de Classe.`);
+                  }}
+                  onInvestVillage={() => {
+                    const nextMeta = { ...meta, villageLevel: meta.villageLevel + 1 };
+                    setMeta(nextMeta);
+                    saveMetaProfile(nextMeta);
+                  }}
+                  onTavernWin={() => persistMeta(incrementAchievementProgress(meta, 'tavern_win', 1))}
+                  onReturnExploration={() => setGameMode('exploration')}
+                  onLogMessage={(text) =>
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      messages: [...prev.messages, { id: generateId(), role: 'system', text, timestamp: Date.now() }],
+                    }))
+                  }
+                />
+              ) : gameMode === 'tactical' && tacticalBattle ? (
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                  {combatViewMode !== 'narrative' && (
+                    <TacticalArena
+                      battle={tacticalBattle}
+                      combatViewMode={combatViewMode}
+                      animationIntensity={settings.animationIntensity}
+                      onChangeViewMode={setCombatViewMode}
+                      onUpdateBattle={(next, log) => {
+                        setTacticalBattle(next);
+                        if (log) {
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            messages: [...prev.messages, { id: generateId(), role: 'system', text: log, timestamp: Date.now() }],
+                          }));
+                        }
+                      }}
+                      onLootCollected={(gold, label) => {
+                        mutateCampaign((prev) => ({
+                          ...prev,
+                          hero: { ...prev.hero, currency: { ...prev.hero.currency, gold: prev.hero.currency.gold + gold } },
+                        }));
+                        if (label && /raro|lâmina|anel/i.test(label)) {
+                          setRareLootReveal({ name: label, rarity: 'Raro' });
+                        }
+                      }}
+                      onBattleEnd={handleBattleEnd}
+                    />
+                  )}
+                  {combatViewMode !== 'tactical' && (
+                    <div className="min-h-[240px] flex-1">
+                      <StoryPane
+                        state={state}
+                        actionInput={actionInput}
+                        setActionInput={setActionInput}
+                        isNarrating={isNarrating}
+                        canUndo={store.undoStack.length > 0}
+                        typewriterEnabled={settings.typewriterEnabled}
+                        fontScale={settings.fontScale}
+                        rollMode={rollMode}
+                        onChangeRollMode={setRollMode}
+                        onChangeFontScale={(fontScale) => updateSettings({ fontScale })}
+                        onSubmitAction={handleSubmitAction}
+                        onRollPending={() =>
+                          state.pendingCheck && openDiceRoll({ mode: 'game', stat: state.pendingCheck.stat, pending: state.pendingCheck })
+                        }
+                        onUndoTurn={() => dispatch({ type: 'UNDO_TURN' })}
+                        onRegenerate={handleRegenerate}
+                        onOpenMap={() => setMapOpen(true)}
+                        onOpenMerchant={() => setGameMode('city')}
+                        onRestShort={() => setGameMode('camp')}
+                        onUseAbility={() => dispatch({ type: 'USE_CLASS_ABILITY' })}
+                        onCombatAttack={() => setCombatViewMode('tactical')}
+                        onCombatFlee={() => openDiceRoll({ mode: 'game', stat: 'DES', pending: { stat: 'DES', label: 'Tentar Fugir do Combate', dc: 12, reason: 'Escapar.' } })}
+                        onMessagesSeen={() => dispatch({ type: 'MARK_MESSAGES_SEEN' })}
+                        onExportMarkdown={() => exportStoryAsMarkdown(state)}
+                      />
                     </div>
-                    <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-sub)]">
-                      <span>Volume Global: {Math.round(settings.masterVolume * 100)}%</span>
-                      <input
-                        type="range"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        value={settings.masterVolume}
-                        onChange={(e) => updateSettings({ masterVolume: Number(e.target.value) })}
-                        className="accent-[var(--gold-primary)]"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-sub)]">
-                      <span>Efeitos (SFX): {Math.round(settings.sfxVolume * 100)}%</span>
-                      <input
-                        type="range"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        value={settings.sfxVolume}
-                        onChange={(e) => updateSettings({ sfxVolume: Number(e.target.value) })}
-                        className="accent-[var(--gold-primary)]"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-sub)]">
-                      <span>Ambiente: {Math.round(settings.ambientVolume * 100)}%</span>
-                      <input
-                        type="range"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        value={settings.ambientVolume}
-                        onChange={(e) => updateSettings({ ambientVolume: Number(e.target.value) })}
-                        className="accent-[var(--gold-primary)]"
-                      />
-                    </label>
-                    <select
-                      value={settings.ambientSound}
-                      onChange={(e) =>
-                        updateSettings({ ambientSound: e.target.value as AmbientSoundKey })
+                  )}
+                </div>
+              ) : (
+                <>
+                  <StoryPane
+                    state={state}
+                    actionInput={actionInput}
+                    setActionInput={setActionInput}
+                    isNarrating={isNarrating}
+                    canUndo={store.undoStack.length > 0}
+                    typewriterEnabled={settings.typewriterEnabled}
+                    fontScale={settings.fontScale}
+                    rollMode={rollMode}
+                    onChangeRollMode={setRollMode}
+                    onChangeFontScale={(fontScale) => updateSettings({ fontScale })}
+                    onSubmitAction={handleSubmitAction}
+                    onRollPending={() => {
+                      if (state.pendingCheck) {
+                        openDiceRoll({ mode: 'game', stat: state.pendingCheck.stat, pending: state.pendingCheck });
                       }
-                      aria-label="Som ambiente"
-                      className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
-                    >
-                      {AMBIENT_OPTIONS.map((opt) => (
-                        <option key={opt.key} value={opt.key}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              <select
-                value={settings.theme}
-                onChange={(e) => updateSettings({ theme: e.target.value as ThemeKey })}
-                aria-label="Tema"
-                className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1.5 text-[10.5px] font-bold uppercase text-[var(--text-ink)]"
-              >
-                {themeOrder.map((t) => (
-                  <option key={t} value={t}>
-                    {themeNames[t]}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={() => setOnboardingOpen(true)}
-                title="Guia Rápido"
-                className="font-heading hidden cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1.5 text-[11px] font-bold text-[var(--border-brass-bright)] sm:inline-block"
-              >
-                ?
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-3 py-1.5 text-[11px] font-bold uppercase text-[var(--gold-ink)] hover:bg-[var(--gold-hover)]"
-              >
-                Oráculo IA
-              </button>
+                    }}
+                    onUndoTurn={() => dispatch({ type: 'UNDO_TURN' })}
+                    onRegenerate={handleRegenerate}
+                    onOpenMap={() => {
+                      setSideTab('map');
+                      setMobileTab('map');
+                    }}
+                    onOpenMerchant={() => setGameMode('city')}
+                    onRestShort={() => setGameMode('camp')}
+                    onUseAbility={() => dispatch({ type: 'USE_CLASS_ABILITY' })}
+                    onCombatAttack={() => setGameMode('tactical')}
+                    onCombatFlee={() =>
+                      openDiceRoll({
+                        mode: 'game',
+                        stat: 'DES',
+                        pending: { stat: 'DES', label: 'Tentar Fugir do Combate', dc: 12, reason: 'Escapar.', skill: 'Furtividade' },
+                      })
+                    }
+                    onMessagesSeen={() => dispatch({ type: 'MARK_MESSAGES_SEEN' })}
+                    onExportMarkdown={() => exportStoryAsMarkdown(state)}
+                    onToggleFavorite={(messageId) =>
+                      mutateCampaign((prev) => {
+                        const cur = prev.favoritedMessageIds || [];
+                        return {
+                          ...prev,
+                          favoritedMessageIds: cur.includes(messageId)
+                            ? cur.filter((id) => id !== messageId)
+                            : [...cur, messageId],
+                        };
+                      })
+                    }
+                  />
+                  <NarrativePanelExtras
+                    reputation={{
+                      honra: state.reputation?.honra ?? 50,
+                      astucia: state.reputation?.astucia ?? 50,
+                      compaixao: state.reputation?.compaixao ?? 50,
+                      temor: state.reputation?.temor ?? 20,
+                    }}
+                    selectedTone={selectedTone}
+                    onSelectTone={setSelectedTone}
+                    onSendToneAction={handleSubmitAction}
+                    onRumorUnlocked={(rumor) => pushToast('info', '🍺 Rumor Anotado', rumor)}
+                    onPuzzleSolved={() => {
+                      mutateCampaign((prev) => ({ ...prev, hero: { ...prev.hero, xp: prev.hero.xp + 50 } }));
+                      persistMeta(incrementAchievementProgress(meta, 'puzzle_solved', 1));
+                    }}
+                  />
+                </>
+              )}
             </div>
-          </header>
 
-          {/* Navegação Mobile com Badges de Notificação */}
-          <nav className="flex shrink-0 overflow-hidden rounded-md border border-[var(--border-brass)] bg-[var(--bg-leather)] lg:hidden">
-            {[
-              { id: 'story' as MobileTab, label: 'Pergaminho', badge: false },
-              { id: 'hero' as MobileTab, label: 'Herói & D20', badge: false },
-              {
-                id: 'inventory' as MobileTab,
-                label: `Inventário (${equippedCount}+${state.hero.backpack.length})`,
-                badge: mobileBadges.inventory,
-              },
-              { id: 'codex' as MobileTab, label: 'Códice', badge: mobileBadges.codex },
-            ].map((tabItem) => (
+            {/* Painel Lateral Organizado por Abas */}
+            {!focusMode && !sideCollapsed && (
+              <aside className={`${mobileTab !== 'story' ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col gap-2 overflow-hidden lg:flex`}>
+                <div className="hidden shrink-0 grid-cols-5 gap-1 rounded-md border border-[var(--border-brass)] bg-[var(--bg-leather)] p-1 lg:grid">
+                  {([
+                    { id: 'hero', label: 'Herói' },
+                    { id: 'inventory', label: 'Mochila' },
+                    { id: 'tree', label: 'Árvore' },
+                    { id: 'codex', label: 'Códice' },
+                    { id: 'map', label: 'Mapa' },
+                  ] as Array<{ id: SideTab; label: string }>).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSideTab(tab.id)}
+                      className={`font-heading cursor-pointer rounded px-1.5 py-1.5 text-[10px] font-bold uppercase transition ${
+                        sideTab === tab.id
+                          ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                          : 'text-[var(--text-sub)] hover:text-[var(--text-ink)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+                  {(sideTab === 'hero' || mobileTab === 'hero') && (
+                    <div className={`${sideTab === 'hero' ? 'block' : 'hidden lg:hidden'} ${mobileTab === 'hero' ? '!block' : ''}`}>
+                      <HeroPanel
+                        hero={state.hero}
+                        skin={settings.skin}
+                        lastRoll={lastRoll}
+                        rollHistory={state.rollHistory}
+                        inCombat={Boolean(state.activeEnemy)}
+                        onCycleSkin={cycleSkin}
+                        onRollStat={(stat) =>
+                          openDiceRoll({ mode: 'game', stat: state.pendingCheck ? state.pendingCheck.stat : stat, pending: state.pendingCheck })
+                        }
+                        onRollDeathSave={() => openDiceRoll({ mode: 'death', stat: 'FOR' })}
+                        onUseAbility={() => dispatch({ type: 'USE_CLASS_ABILITY' })}
+                        onRestShort={() => dispatch({ type: 'REST_SHORT' })}
+                        onRestLong={() => dispatch({ type: 'REST_LONG' })}
+                        onOpenLevelUp={() => setLevelUpOpen(true)}
+                      />
+                    </div>
+                  )}
+
+                  {(sideTab === 'inventory' || mobileTab === 'inventory') && (
+                    <div className={`${sideTab === 'inventory' ? 'block' : 'hidden lg:hidden'} ${mobileTab === 'inventory' ? '!block' : ''}`}>
+                      <InventoryPanel
+                        hero={state.hero}
+                        lastAddedItemId={lastAddedItemId}
+                        lastEquippedSlot={lastEquippedSlot}
+                        onUnequip={(slot) => dispatch({ type: 'UNEQUIP_SLOT', slot })}
+                        onEquipFromBag={(bagItemId, targetSlot) => dispatch({ type: 'EQUIP_FROM_BAG', bagItemId, targetSlot })}
+                        onAddItem={(name, announce = true, overrides) => dispatch({ type: 'ADD_ITEM', name, announce, overrides })}
+                        onConsumeItem={(bagItemId) => dispatch({ type: 'CONSUME_ITEM', bagItemId })}
+                        onDropItem={(bagItemId) => dispatch({ type: 'DROP_ITEM', bagItemId })}
+                        onUseInScene={(itemName) => {
+                          setActionInput(`Usar ${itemName} na cena atual`);
+                          setMobileTab('story');
+                        }}
+                        onSharpenItem={(itemId, isEquipped, slot) => dispatch({ type: 'SHARPEN_ITEM', itemId, isEquipped, slot })}
+                        onEditForgedItem={(itemId, isEquipped, name, desc, slot) =>
+                          dispatch({ type: 'EDIT_FORGED_ITEM', itemId, isEquipped, name, desc, slot })
+                        }
+                        onOpenMerchant={() => setGameMode('city')}
+                        inCombat={Boolean(state.activeEnemy)}
+                      />
+                    </div>
+                  )}
+
+                  {(sideTab === 'tree' || mobileTab === 'tree') && (
+                    <div className={`${sideTab === 'tree' ? 'block' : 'hidden lg:hidden'} ${mobileTab === 'tree' ? '!block' : ''}`}>
+                      <ClassTreePanel
+                        presetId={state.hero.presetId}
+                        heroLevel={state.hero.level}
+                        talentPoints={state.hero.talentPoints ?? 0}
+                        unlockedTalents={state.hero.unlockedTalents ?? []}
+                        currentResource={state.hero.classResource ?? classTree.maxResourceBase}
+                        maxResource={state.hero.maxClassResource ?? classTree.maxResourceBase}
+                        gold={state.hero.currency.gold}
+                        onUnlockTalent={(node) => {
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            hero: {
+                              ...prev.hero,
+                              talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - node.costPoints),
+                              unlockedTalents: Array.from(new Set([...(prev.hero.unlockedTalents || []), node.id])),
+                            },
+                          }));
+                          persistMeta(incrementAchievementProgress(meta, 'skill_tree_3', 1));
+                          pushToast('success', 'Talento Desbloqueado!', node.name);
+                        }}
+                        onRespec={() => {
+                          if (state.hero.currency.gold < 25) return;
+                          const refunded = (state.hero.unlockedTalents || []).length;
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            hero: {
+                              ...prev.hero,
+                              currency: { ...prev.hero.currency, gold: prev.hero.currency.gold - 25 },
+                              unlockedTalents: [],
+                              talentPoints: (prev.hero.talentPoints || 0) + refunded,
+                            },
+                          }));
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {(sideTab === 'codex' || mobileTab === 'codex') && (
+                    <div className={`${sideTab === 'codex' ? 'block' : 'hidden lg:hidden'} ${mobileTab === 'codex' ? '!block' : ''}`}>
+                      <CodexPanel
+                        memory={state.memory}
+                        codex={state.codex}
+                        quests={state.quests}
+                        npcs={state.npcs}
+                        bestiary={state.bestiary}
+                        notes={state.notes}
+                        onExportSave={() => exportCampaignAsJson(state)}
+                        onImportSaveFile={handleImportSaveFile}
+                        onAddQuest={(title, description) => dispatch({ type: 'ADD_QUEST', title, description })}
+                        onUpdateQuestStatus={(questId, status) => dispatch({ type: 'UPDATE_QUEST_STATUS', questId, status })}
+                        onAddNpc={(name, role, relation, location) => dispatch({ type: 'ADD_NPC', name, role, relation, location })}
+                        onAddNote={(title, body) => dispatch({ type: 'ADD_NOTE', title, body })}
+                        onUpdateNote={(noteId, title, body) => dispatch({ type: 'UPDATE_NOTE', noteId, title, body })}
+                        onDeleteNote={(noteId) => dispatch({ type: 'DELETE_NOTE', noteId })}
+                      />
+                    </div>
+                  )}
+
+                  {(sideTab === 'map' || mobileTab === 'map') && (
+                    <div className={`ornate-frame rounded-md bg-[var(--bg-scroll)] p-3 ${sideTab === 'map' ? 'block' : 'hidden lg:hidden'} ${mobileTab === 'map' ? '!block' : ''}`}>
+                      <WorldAndDungeonMap
+                        nodes={state.mapNodes}
+                        discoveredNodeIds={state.discoveredNodeIds}
+                        mapPins={state.mapPins}
+                        onTravel={handleTravel}
+                        onAddPin={(pin) =>
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            mapPins: [...(prev.mapPins || []), pin],
+                          }))
+                        }
+                        onGatherReward={(mat, qty, msg) => {
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            materials: { ...(prev.materials || {}), [mat]: (prev.materials?.[mat] || 0) + qty },
+                          }));
+                          pushToast('success', 'Coleta', msg);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              </aside>
+            )}
+          </main>
+
+          {/* Action Dock Inferior */}
+          <ActionDock
+            unlockedActiveTalents={unlockedActiveTalents}
+            consumables={quickConsumables}
+            onQuickAction={handleSubmitAction}
+            onUseTalent={handleUseTalent}
+            onUsePotion={(item) => dispatch({ type: 'CONSUME_ITEM', bagItemId: item.id })}
+            onRollD20={() =>
+              openDiceRoll({ mode: 'game', stat: state.pendingCheck?.stat || 'DES', pending: state.pendingCheck })
+            }
+            onOpenCamp={() => setGameMode('camp')}
+            onOpenCity={() => setGameMode('city')}
+          />
+
+          {/* Bottom Tab Bar Mobile */}
+          <nav aria-label="Navegação mobile" className="grid shrink-0 grid-cols-6 gap-0.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-leather)] p-1 lg:hidden">
+            {([
+              { id: 'story', label: 'Texto', badge: false },
+              { id: 'hero', label: 'Herói', badge: false },
+              { id: 'inventory', label: 'Bolsa', badge: mobileBadges.inventory },
+              { id: 'tree', label: 'Árvore', badge: false },
+              { id: 'codex', label: 'Códice', badge: mobileBadges.codex },
+              { id: 'map', label: 'Mapa', badge: false },
+            ] as Array<{ id: MobileTab; label: string; badge: boolean }>).map((item) => (
               <button
-                key={tabItem.id}
+                key={item.id}
                 type="button"
                 onClick={() => {
-                  setMobileTab(tabItem.id);
-                  if (tabItem.id === 'inventory') {
-                    setMobileBadges((b) => ({ ...b, inventory: false }));
-                  }
-                  if (tabItem.id === 'codex') {
-                    setMobileBadges((b) => ({ ...b, codex: false }));
-                  }
+                  setMobileTab(item.id);
+                  if (item.id !== 'story') setSideTab(item.id);
+                  if (item.id === 'inventory') setMobileBadges((b) => ({ ...b, inventory: false }));
+                  if (item.id === 'codex') setMobileBadges((b) => ({ ...b, codex: false }));
                 }}
-                className={`font-heading relative flex-1 cursor-pointer border-b-2 px-2 py-2 text-[11px] font-bold transition ${
-                  mobileTab === tabItem.id
-                    ? 'border-[var(--border-brass-bright)] bg-[var(--bg-scroll)] text-[var(--border-brass-bright)]'
-                    : 'border-transparent text-[var(--text-sub)]'
+                className={`font-heading relative cursor-pointer rounded px-1 py-1.5 text-[9.5px] font-bold uppercase ${
+                  mobileTab === item.id ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]' : 'text-[var(--text-sub)]'
                 }`}
               >
-                {tabItem.label}
-                {tabItem.badge && (
-                  <span
-                    aria-label="Nova atualização"
-                    className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_8px_#fcd34d]"
-                  />
-                )}
+                {item.label}
+                {item.badge && <span className="absolute top-0.5 right-0.5 h-2 w-2 rounded-full bg-amber-300" />}
               </button>
             ))}
           </nav>
-
-          {/* Layout Principal */}
-          <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(360px,440px)]">
-            <div className={`${mobileTab === 'story' ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col lg:flex`}>
-              <StoryPane
-                state={state}
-                actionInput={actionInput}
-                setActionInput={setActionInput}
-                isNarrating={isNarrating}
-                canUndo={store.undoStack.length > 0}
-                typewriterEnabled={settings.typewriterEnabled}
-                fontScale={settings.fontScale}
-                rollMode={rollMode}
-                onChangeRollMode={setRollMode}
-                onChangeFontScale={(fontScale) => updateSettings({ fontScale })}
-                onSubmitAction={handleSubmitAction}
-                onRollPending={() => {
-                  if (state.pendingCheck) {
-                    openDiceRoll({
-                      mode: 'game',
-                      stat: state.pendingCheck.stat,
-                      pending: state.pendingCheck,
-                    });
-                  }
-                }}
-                onUndoTurn={() => dispatch({ type: 'UNDO_TURN' })}
-                onRegenerate={handleRegenerate}
-                onOpenMap={() => setMapOpen(true)}
-                onOpenMerchant={() => setMerchantOpen(true)}
-                onRestShort={() => dispatch({ type: 'REST_SHORT' })}
-                onUseAbility={() => dispatch({ type: 'USE_CLASS_ABILITY' })}
-                onCombatAttack={() => {
-                  const enemy = state.activeEnemy;
-                  if (!enemy) return;
-                  const ranged = state.hero.equipped.ranged;
-                  const melee = state.hero.equipped.melee || state.hero.equipped.offhand;
-                  const weapon = melee || ranged;
-                  const stat: StatKey = !melee && ranged ? 'DES' : 'FOR';
-                  openDiceRoll({
-                    mode: 'game',
-                    stat,
-                    pending: {
-                      stat,
-                      label: weapon ? `Ataque com ${weapon.name}` : 'Ataque Corpo a Corpo',
-                      dc: enemy.ac,
-                      reason: `Atingir ${enemy.name} (CA ${enemy.ac}).`,
-                      isCombat: true,
-                    },
-                  });
-                }}
-                onCombatFlee={() => {
-                  openDiceRoll({
-                    mode: 'game',
-                    stat: 'DES',
-                    pending: {
-                      stat: 'DES',
-                      label: 'Tentar Fugir do Combate',
-                      dc: 12,
-                      reason: 'Escapar ileso do inimigo atual.',
-                      skill: 'Furtividade',
-                    },
-                  });
-                }}
-                onMessagesSeen={() => dispatch({ type: 'MARK_MESSAGES_SEEN' })}
-                onExportMarkdown={() => exportStoryAsMarkdown(state)}
-              />
-            </div>
-
-            <aside
-              className={`${mobileTab !== 'story' ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overflow-x-hidden pr-0.5 lg:flex`}
-            >
-              <div className={`${mobileTab === 'hero' ? 'block' : 'hidden'} lg:block`}>
-                <HeroPanel
-                  hero={state.hero}
-                  skin={settings.skin}
-                  lastRoll={lastRoll}
-                  rollHistory={state.rollHistory}
-                  inCombat={Boolean(state.activeEnemy)}
-                  onCycleSkin={cycleSkin}
-                  onRollStat={(stat) =>
-                    openDiceRoll({
-                      mode: 'game',
-                      stat: state.pendingCheck ? state.pendingCheck.stat : stat,
-                      pending: state.pendingCheck,
-                    })
-                  }
-                  onRollDeathSave={() => openDiceRoll({ mode: 'death', stat: 'FOR' })}
-                  onUseAbility={() => dispatch({ type: 'USE_CLASS_ABILITY' })}
-                  onRestShort={() => dispatch({ type: 'REST_SHORT' })}
-                  onRestLong={() => dispatch({ type: 'REST_LONG' })}
-                  onOpenLevelUp={() => setLevelUpOpen(true)}
-                />
-              </div>
-
-              <div className={`${mobileTab === 'inventory' ? 'block' : 'hidden'} lg:block`}>
-                <InventoryPanel
-                  hero={state.hero}
-                  lastAddedItemId={lastAddedItemId}
-                  lastEquippedSlot={lastEquippedSlot}
-                  onUnequip={(slot) => dispatch({ type: 'UNEQUIP_SLOT', slot })}
-                  onEquipFromBag={(bagItemId, targetSlot) =>
-                    dispatch({ type: 'EQUIP_FROM_BAG', bagItemId, targetSlot })
-                  }
-                  onAddItem={(name, announce = true, overrides) =>
-                    dispatch({ type: 'ADD_ITEM', name, announce, overrides })
-                  }
-                  onConsumeItem={(bagItemId) => dispatch({ type: 'CONSUME_ITEM', bagItemId })}
-                  onDropItem={(bagItemId) => dispatch({ type: 'DROP_ITEM', bagItemId })}
-                  onUseInScene={(itemName) => {
-                    setActionInput(`Usar ${itemName} na cena atual`);
-                    setMobileTab('story');
-                  }}
-                  onSharpenItem={(itemId, isEquipped, slot) =>
-                    dispatch({ type: 'SHARPEN_ITEM', itemId, isEquipped, slot })
-                  }
-                  onEditForgedItem={(itemId, isEquipped, name, desc, slot) =>
-                    dispatch({ type: 'EDIT_FORGED_ITEM', itemId, isEquipped, name, desc, slot })
-                  }
-                  onOpenMerchant={() => setMerchantOpen(true)}
-                  inCombat={Boolean(state.activeEnemy)}
-                />
-              </div>
-
-              <div className={`${mobileTab === 'codex' ? 'block' : 'hidden'} lg:block`}>
-                <CodexPanel
-                  memory={state.memory}
-                  codex={state.codex}
-                  quests={state.quests}
-                  npcs={state.npcs}
-                  bestiary={state.bestiary}
-                  notes={state.notes}
-                  onExportSave={() => exportCampaignAsJson(state)}
-                  onImportSaveFile={handleImportSaveFile}
-                  onAddQuest={(title, description) =>
-                    dispatch({ type: 'ADD_QUEST', title, description })
-                  }
-                  onUpdateQuestStatus={(questId, status) =>
-                    dispatch({ type: 'UPDATE_QUEST_STATUS', questId, status })
-                  }
-                  onAddNpc={(name, role, relation, location) =>
-                    dispatch({ type: 'ADD_NPC', name, role, relation, location })
-                  }
-                  onAddNote={(title, body) => dispatch({ type: 'ADD_NOTE', title, body })}
-                  onUpdateNote={(noteId, title, body) =>
-                    dispatch({ type: 'UPDATE_NOTE', noteId, title, body })
-                  }
-                  onDeleteNote={(noteId) => dispatch({ type: 'DELETE_NOTE', noteId })}
-                />
-              </div>
-            </aside>
-          </main>
         </div>
       )}
 
-      {/* Modais */}
+      {/* Efeitos Atmosféricos & Banners */}
+      <AtmosphericOverlay
+        weather={state.weather}
+        hpRatio={view === 'game' ? state.hero.hp / Math.max(1, state.hero.maxHp) : 1}
+        animationIntensity={settings.animationIntensity}
+        bossBanner={bossBanner}
+        chapterBanner={chapterBanner}
+        rareLootReveal={rareLootReveal}
+        levelUpPillar={levelUpPillar}
+        onDismissBanner={() => {
+          setBossBanner(null);
+          setRareLootReveal(null);
+        }}
+      />
+
+      {/* Modais Globais */}
       <DiceCinemaModal
         rollConfig={rollConfig}
         skin={settings.skin}
@@ -1023,15 +1601,20 @@ export default function App() {
         heroName={state.hero.name}
         gold={state.hero.currency.gold}
         onWakeAtCamp={() => dispatch({ type: 'WAKE_AT_CAMP' })}
-        onRestartJourney={() => {
-          setView('home');
-        }}
+        onRestartJourney={() => setView('home')}
       />
 
       <LevelUpModal
         open={levelUpOpen}
         hero={state.hero}
-        onChooseStat={(stat) => dispatch({ type: 'APPLY_LEVEL_UP', stat })}
+        onChooseStat={(stat) => {
+          dispatch({ type: 'APPLY_LEVEL_UP', stat });
+          mutateCampaign((prev) => ({
+            ...prev,
+            hero: { ...prev.hero, talentPoints: (prev.hero.talentPoints || 0) + 1 },
+          }));
+          persistMeta(incrementAchievementProgress(meta, 'level_3', 1));
+        }}
         onClose={() => setLevelUpOpen(false)}
       />
 
@@ -1039,9 +1622,7 @@ export default function App() {
         open={merchantOpen}
         hero={state.hero}
         onClose={() => setMerchantOpen(false)}
-        onBuy={(name, costGold, quantity, rarity, desc) =>
-          dispatch({ type: 'BUY_ITEM', name, costGold, quantity, rarity, desc })
-        }
+        onBuy={(name, costGold, quantity, rarity, desc) => dispatch({ type: 'BUY_ITEM', name, costGold, quantity, rarity, desc })}
         onSell={(bagItemId) => dispatch({ type: 'SELL_ITEM', bagItemId })}
       />
 
@@ -1059,6 +1640,96 @@ export default function App() {
           setOnboardingOpen(false);
           updateSettings({ onboardingSeen: true });
         }}
+      />
+
+      <DiceVaultModal
+        open={diceVaultOpen}
+        meta={meta}
+        selectedSkin={settings.skin}
+        onSelectSkin={(skin) => updateSettings({ skin })}
+        onClose={() => setDiceVaultOpen(false)}
+      />
+
+      <SkinUnlockModal
+        skinKey={unlockSkinCelebration}
+        onEquipNow={(skin) => updateSettings({ skin })}
+        onClose={() => setUnlockSkinCelebration(null)}
+      />
+
+      <AchievementsModal
+        open={achievementsOpen}
+        meta={meta}
+        activeTitle={state.hero.title}
+        onSelectTitle={(title) => mutateCampaign((prev) => ({ ...prev, hero: { ...prev.hero, title } }))}
+        onImportProfile={(next) => {
+          setMeta(next);
+          saveMetaProfile(next);
+        }}
+        onClose={() => setAchievementsOpen(false)}
+      />
+
+      <TrainingArenaModal
+        open={trainingArenaOpen}
+        hero={state.hero}
+        onClose={() => setTrainingArenaOpen(false)}
+      />
+
+      <PlayablePrologueModal
+        open={prologueOpen}
+        onComplete={() => {
+          setPrologueOpen(false);
+          pushToast('success', 'Prólogo Concluído!', 'Você está pronto para sua jornada épica.');
+        }}
+        onClose={() => setPrologueOpen(false)}
+      />
+
+      <SpotlightTour
+        open={tourOpen}
+        onFinish={() => {
+          setTourOpen(false);
+          updateSettings({ onboardingSeen: true });
+        }}
+      />
+
+      <AdventurerManualModal
+        open={manualOpen}
+        onClose={() => setManualOpen(false)}
+        onOpenPrologue={() => setPrologueOpen(true)}
+        onOpenTour={() => setTourOpen(true)}
+      />
+
+      <PauseGrimoireModal
+        open={pauseOpen}
+        onClose={() => setPauseOpen(false)}
+        onSaveJson={() => exportCampaignAsJson(state)}
+        onExportMd={() => exportStoryAsMarkdown(state)}
+        onUndoTurn={() => dispatch({ type: 'UNDO_TURN' })}
+        onOpenManual={() => setManualOpen(true)}
+        onOpenAchievements={() => setAchievementsOpen(true)}
+        onOpenDiceVault={() => setDiceVaultOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onBackHome={() => setView('home')}
+      />
+
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        commands={commandItems}
+        onClose={() => setCommandPaletteOpen(false)}
+      />
+
+      <RunRecapModal
+        open={runRecapOpen}
+        campaign={state}
+        unlockedSkinLabel={lastUnlockedSkinLabel}
+        onContinueVeteran={() => {
+          setRunRecapOpen(false);
+          setView('home');
+        }}
+        onBackHome={() => {
+          setRunRecapOpen(false);
+          setView('home');
+        }}
+        onClose={() => setRunRecapOpen(false)}
       />
 
       <ToastContainer

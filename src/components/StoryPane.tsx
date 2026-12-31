@@ -28,6 +28,7 @@ interface StoryPaneProps {
   onCombatFlee: () => void;
   onMessagesSeen: () => void;
   onExportMarkdown: () => void;
+  onToggleFavorite?: (messageId: string) => void;
 }
 
 interface SpeechRecInstance {
@@ -63,6 +64,7 @@ export function StoryPane({
   onCombatFlee,
   onMessagesSeen,
   onExportMarkdown,
+  onToggleFavorite,
 }: StoryPaneProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -309,6 +311,20 @@ export function StoryPane({
                       ❖ O Mestre Narra
                     </span>
                     <div className="flex items-center gap-1.5">
+                      {onToggleFavorite && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleFavorite(msg.id)}
+                          title="Favoritar cena"
+                          className={`cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-[10px] ${
+                            state.favoritedMessageIds?.includes(msg.id)
+                              ? 'text-amber-300'
+                              : 'text-[var(--text-faint)]'
+                          }`}
+                        >
+                          {state.favoritedMessageIds?.includes(msg.id) ? '★' : '☆'}
+                        </button>
+                      )}
                       {typeof window !== 'undefined' && 'speechSynthesis' in window && (
                         <button
                           type="button"

@@ -1,0 +1,314 @@
+import { useEffect, useState } from 'react';
+import { rollDie } from '../../data/rules';
+import type { DungeonRoom } from '../../types/expansion';
+import type { MapNode } from '../../types/rpg';
+import { generateId } from '../../utils/id';
+
+interface WorldAndDungeonMapProps {
+  nodes: MapNode[];
+  discoveredNodeIds?: string[];
+  mapPins?: Array<{ id: string; label: string; x: number; y: number }>;
+  onTravel: (node: MapNode) => void;
+  onAddPin?: (pin: { id: string; label: string; x: number; y: number }) => void;
+  onGatherReward?: (materialName: string, qty: number, msg: string) => void;
+}
+
+const INITIAL_ROOMS: DungeonRoom[] = [
+  { id: 'r1', name: 'Entrada', x: 1, y: 2, kind: 'start', visited: true, locked: false, connections: ['r2', 'r3'] },
+  { id: 'r2', name: 'Corredor', x: 2, y: 1, kind: 'normal', visited: true, locked: false, connections: ['r1', 'r4'] },
+  { id: 'r3', name: 'Armadilha', x: 2, y: 3, kind: 'trap', visited: false, locked: false, connections: ['r1', 'r5'] },
+  { id: 'r4', name: 'Santuário', x: 3, y: 1, kind: 'shrine', visited: false, locked: false, connections: ['r2', 'r6'] },
+  { id: 'r5', name: 'Tesouro', x: 3, y: 3, kind: 'treasure', visited: false, locked: true, connections: ['r3', 'r6'] },
+  { id: 'r6', name: 'Chefe', x: 4, y: 2, kind: 'boss', visited: false, locked: false, connections: ['r4', 'r5'] },
+];
+
+export function WorldAndDungeonMap({
+  nodes,
+  discoveredNodeIds,
+  mapPins = [],
+  onTravel,
+  onAddPin,
+  onGatherReward,
+}: WorldAndDungeonMapProps) {
+  const [tab, setTab] = useState<'world' | 'dungeon' | 'lockpick'>('world');
+  const [filter, setFilter] = useState<'all' | 'discovered' | 'boss'>('all');
+  const [pinLabel, setPinLabel] = useState('');
+  const [rooms, setRooms] = useState<DungeonRoom[]>(INITIAL_ROOMS);
+  const [footprintAnim, setFootprintAnim] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Lockpicking timing bar state
+  const [needle, setNeedle] = useState(10);
+  const [dir, setDir] = useState(1);
+  const [lockActive, setLockActive] = useState(false);
+
+  useEffect(() => {
+    if (!lockActive) return;
+    const t = window.setInterval(() => {
+      setNeedle((n) => {
+        const next = n + dir * 6;
+        if (next >= 96) {
+          setDir(-1);
+          return 96;
+        }
+        if (next <= 4) {
+          setDir(1);
+          return 4;
+        }
+        return next;
+      });
+    }, 35);
+    return () => window.clearInterval(t);
+  }, [lockActive, dir]);
+
+  const filteredNodes = nodes.filter((n) => {
+    const disc = discoveredNodeIds ? discoveredNodeIds.includes(n.id) || n.status !== 'locked' : n.status !== 'locked';
+    if (filter === 'discovered') return disc;
+    if (filter === 'boss') return n.status === 'locked' || /covil|observat|câmara|trono|final/i.test(n.name);
+    return true;
+  });
+
+  const handleGather = () => {
+    const pool = ['Erva Vermelha', 'Ferro Bruto', 'Couro Curtido', 'Madeira Antiga', 'Óleo Mineral', 'Ração Seca'];
+    const mat = pool[Math.floor(Math.random() * pool.length)];
+    const qty = rollDie('d4') > 2 ? 2 : 1;
+    const msg = `🌿 Coleta concluída: +${qty}x ${mat}!`;
+    setStatusMsg(msg);
+    onGatherReward?.(mat, qty, msg);
+  };
+
+  const handleTryLockpick = () => {
+    setLockActive(false);
+    if (needle >= 42 && needle <= 58) {
+      setStatusMsg('🔓 Fechadura aberta com perfeição! Baú destrancado (+1 Essência Arcana).');
+      setRooms((rs) => rs.map((r) => (r.id === 'r5' ? { ...r, locked: false, visited: true } : r)));
+      onGatherReward?.('Essência Arcana', 1, '🔓 Baú trancado aberto: +1 Essência Arcana!');
+    } else {
+      setStatusMsg(`✕ A gazua escorregou (${needle}%). Tente parar dentro da faixa dourada (42%–58%).`);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1">
+          {[
+            { id: 'world' as const, label: '🗺 Mapa-Múndi' },
+            { id: 'dungeon' as const, label: '🧱 Masmorra' },
+            { id: 'lockpick' as const, label: '🔐 Gazua' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`font-heading cursor-pointer rounded px-2.5 py-1 text-[10px] font-bold uppercase ${
+                tab === t.id
+                  ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                  : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGather}
+          className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-200"
+        >
+          🌿 Coletar / Rastrear
+        </button>
+      </div>
+
+      {statusMsg && (
+        <div className="rounded border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[11px] text-amber-200">
+          {statusMsg}
+        </div>
+      )}
+
+      {tab === 'world' && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px]">
+            <div className="flex gap-1">
+              {(['all', 'discovered', 'boss'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFilter(f)}
+                  className={`cursor-pointer rounded border px-2 py-0.5 uppercase ${
+                    filter === f
+                      ? 'border-[var(--border-brass-bright)] text-[var(--border-brass-bright)]'
+                      : 'border-[var(--border-faint)] text-[var(--text-faint)]'
+                  }`}
+                >
+                  {f === 'all' ? 'Todos' : f === 'discovered' ? 'Descobertos' : 'Chefes'}
+                </button>
+              ))}
+            </div>
+            {onAddPin && (
+              <form
+                className="flex gap-1"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!pinLabel.trim()) return;
+                  onAddPin({ id: generateId(), label: pinLabel.trim(), x: 140 + (mapPins.length * 32) % 120, y: 120 });
+                  setPinLabel('');
+                }}
+              >
+                <input
+                  type="text"
+                  value={pinLabel}
+                  onChange={(e) => setPinLabel(e.target.value)}
+                  placeholder="Marcador..."
+                  className="w-24 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-[10px] text-[var(--text-ink)]"
+                />
+                <button
+                  type="submit"
+                  className="cursor-pointer rounded border border-[var(--border-brass)] px-1.5 py-0.5 text-[10px] text-[var(--border-brass-bright)]"
+                >
+                  + Pin
+                </button>
+              </form>
+            )}
+          </div>
+
+          <svg viewBox="0 0 360 230" className="w-full rounded-md border border-[var(--border-brass)] bg-[#1f1912]">
+            {/* Fog grid texture */}
+            <rect width="360" height="230" fill="#231c13" />
+            {nodes.map((node) =>
+              node.connections.map((cid) => {
+                const target = nodes.find((n) => n.id === cid);
+                if (!target) return null;
+                return (
+                  <line
+                    key={`${node.id}-${cid}`}
+                    x1={node.x}
+                    y1={node.y}
+                    x2={target.x}
+                    y2={target.y}
+                    stroke="#6b563a"
+                    strokeWidth="2"
+                    strokeDasharray="4 4"
+                  />
+                );
+              }),
+            )}
+            {filteredNodes.map((node) => {
+              const isCurrent = node.status === 'current';
+              const isDisc = discoveredNodeIds ? discoveredNodeIds.includes(node.id) || node.status !== 'locked' : node.status !== 'locked';
+              return (
+                <g
+                  key={node.id}
+                  onClick={() => {
+                    if (!isCurrent) {
+                      setFootprintAnim(`👣 Viajando até ${node.name}... (~${Math.max(1, Math.round(Math.abs(node.x - 60) / 80))}h)`);
+                      window.setTimeout(() => setFootprintAnim(null), 2000);
+                      onTravel(node);
+                    }
+                  }}
+                  className="cursor-pointer"
+                >
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={isCurrent ? 15 : 11}
+                    fill={isCurrent ? '#cfa246' : isDisc ? '#3b2c1d' : '#120f0b'}
+                    stroke={isCurrent ? '#fff3c4' : isDisc ? '#cfa246' : '#4a3d2b'}
+                    strokeWidth="2"
+                  />
+                  <text
+                    x={node.x}
+                    y={node.y + 26}
+                    textAnchor="middle"
+                    fill={isDisc ? '#f3e6ca' : '#7b6c55'}
+                    fontSize="9"
+                    fontWeight="bold"
+                  >
+                    {isDisc ? node.name : '???'}
+                  </text>
+                </g>
+              );
+            })}
+            {mapPins.map((pin) => (
+              <g key={pin.id}>
+                <circle cx={pin.x} cy={pin.y} r="5" fill="#f43f5e" />
+                <text x={pin.x + 7} y={pin.y + 3} fill="#fda4af" fontSize="8">
+                  {pin.label}
+                </text>
+              </g>
+            ))}
+          </svg>
+          {footprintAnim && (
+            <p className="text-center text-[11px] font-bold text-amber-300">{footprintAnim}</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'dungeon' && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {rooms.map((rm) => (
+            <button
+              key={rm.id}
+              type="button"
+              onClick={() => {
+                if (rm.locked) {
+                  setTab('lockpick');
+                  setStatusMsg(`🔒 A sala "${rm.name}" está trancada! Use a gazua.`);
+                  return;
+                }
+                setRooms((rs) => rs.map((x) => (x.id === rm.id ? { ...x, visited: true } : x)));
+                setStatusMsg(`🧱 Explorou: ${rm.name} (${rm.kind}).`);
+              }}
+              className={`cursor-pointer rounded-md border p-2.5 text-left text-xs ${
+                rm.visited
+                  ? 'border-[var(--border-brass-bright)] bg-[var(--bg-scroll-card)]'
+                  : 'border-[var(--border-faint)] bg-[var(--bg-inset)] opacity-80'
+              }`}
+            >
+              <strong className="font-heading block text-[11px] text-[var(--border-brass-bright)]">
+                {rm.locked ? '🔒 ' : rm.kind === 'boss' ? '☠ ' : rm.kind === 'treasure' ? '💎 ' : '▢ '}
+                {rm.name}
+              </strong>
+              <span className="text-[10px] capitalize text-[var(--text-sub)]">{rm.kind}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'lockpick' && (
+        <div className="flex flex-col items-center gap-3 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-4 text-center">
+          <p className="text-xs text-[var(--text-sub)]">
+            Pare o pino dentro da <strong>zona dourada central</strong> para destrancar a fechadura!
+          </p>
+          <div className="relative h-7 w-full max-w-xs overflow-hidden rounded-full border border-[var(--border-brass)] bg-black/60">
+            <div className="absolute inset-y-0 left-[42%] w-[16%] bg-amber-400/45" />
+            <div
+              className="absolute inset-y-0 w-2 -translate-x-1/2 rounded bg-white shadow"
+              style={{ left: `${needle}%` }}
+            />
+          </div>
+          <div className="flex gap-2">
+            {!lockActive ? (
+              <button
+                type="button"
+                onClick={() => setLockActive(true)}
+                className="font-heading cursor-pointer rounded bg-[var(--gold-primary)] px-4 py-1.5 text-xs font-bold uppercase text-[var(--gold-ink)]"
+              >
+                Iniciar Gazua
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleTryLockpick}
+                className="font-heading cursor-pointer rounded bg-emerald-500 px-4 py-1.5 text-xs font-bold uppercase text-black"
+              >
+                Destrancar Agora!
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

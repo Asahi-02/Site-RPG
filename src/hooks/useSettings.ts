@@ -25,6 +25,16 @@ export const DEFAULT_SETTINGS: Settings = {
   ttsAuto: false,
   fontScale: 'md',
   onboardingSeen: false,
+  colorblindMode: false,
+  dyslexicFont: false,
+  highContrast: false,
+  animationIntensity: 'balanced',
+  hapticsEnabled: true,
+  suppliesMode: false,
+  instructorMode: false,
+  literaryRegister: 'cinematografico',
+  audioProfile: 'full',
+  criticalEffectsExtra: true,
 };
 
 function loadInitialSettings(): Settings {
@@ -49,7 +59,12 @@ export function useSettings() {
   const [settings, setSettings] = useState<Settings>(loadInitialSettings);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings.theme || 'grimoire');
+    const root = document.documentElement;
+    root.setAttribute('data-theme', settings.theme || 'grimoire');
+    root.toggleAttribute('data-high-contrast', Boolean(settings.highContrast));
+    root.toggleAttribute('data-dyslexic', Boolean(settings.dyslexicFont));
+    root.toggleAttribute('data-colorblind', Boolean(settings.colorblindMode));
+    root.toggleAttribute('data-reduced-motion', settings.animationIntensity === 'reduced');
     try {
       const toPersist: Settings = {
         ...settings,

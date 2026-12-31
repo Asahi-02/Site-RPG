@@ -3,6 +3,8 @@ import { fmtMod, statMod } from '../data/items';
 import { CONDITION_META, STAT_INFO, STAT_KEYS, getProficiencyBonus } from '../data/rules';
 import type { DiceRollResult, DiceSkinKey, Hero, RollHistoryEntry, StatKey } from '../types/rpg';
 import { D20Canvas } from './D20Canvas';
+import { getClassTreeForPreset } from '../data/classTrees';
+import { CharacterAvatarRenderer } from './character/CharacterAvatarRenderer';
 import { HeroPortrait } from './icons/HeroPortrait';
 
 interface HeroPanelProps {
@@ -55,6 +57,10 @@ export function HeroPanel({
   const hpPct = Math.max(0, Math.min(100, Math.round((hero.hp / hero.maxHp) * 100)));
   const xpPct = Math.max(0, Math.min(100, Math.round((hero.xp / hero.nextLevelXp) * 100)));
   const profBonus = getProficiencyBonus(hero.level);
+  const classTree = getClassTreeForPreset(hero.presetId);
+  const resMax = hero.maxClassResource || classTree.maxResourceBase;
+  const resCur = hero.classResource ?? resMax;
+  const resPct = Math.max(0, Math.min(100, Math.round((resCur / Math.max(1, resMax)) * 100)));
 
   const d20History = rollHistory.filter((r) => r.dieType === 'd20');
   const avgRaw =
@@ -68,15 +74,33 @@ export function HeroPanel({
     <section className="ornate-frame flex shrink-0 flex-col gap-3 rounded-md bg-[var(--bg-scroll)] p-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <HeroPortrait
-            portraitId={hero.portraitId}
-            portraitUrl={hero.portraitUrl}
-            name={hero.name}
-            size={44}
-          />
+          {hero.appearance ? (
+            <CharacterAvatarRenderer
+              appearance={hero.appearance}
+              equipped={{
+                head: hero.equipped.head?.name,
+                armor: hero.equipped.armor?.name,
+                melee: hero.equipped.melee?.name,
+                ranged: hero.equipped.ranged?.name,
+                offhand: hero.equipped.offhand?.name,
+              }}
+              hpRatio={hero.hp / Math.max(1, hero.maxHp)}
+              blessed={hero.conditions.some((c) => c.type === 'abencoado')}
+              stealth={hero.conditions.some((c) => c.type === 'furtivo')}
+              size={48}
+              viewModeOverride="bust"
+            />
+          ) : (
+            <HeroPortrait
+              portraitId={hero.portraitId}
+              portraitUrl={hero.portraitUrl}
+              name={hero.name}
+              size={44}
+            />
+          )}
           <div className="min-w-0">
             <h3 className="font-heading truncate text-base font-bold text-[var(--text-ink)]">
-              {hero.name}
+              {hero.name} {hero.title ? <span className="text-[11px] font-normal italic text-amber-300">{hero.title}</span> : null}
             </h3>
             <p className="truncate text-xs italic text-[var(--text-sub)]">
               {hero.race ? `${hero.race} • ` : ''}
@@ -138,6 +162,17 @@ export function HeroPanel({
                   : 'linear-gradient(90deg, var(--wax-red), var(--wax-red-bright))',
             }}
           />
+        </div>
+      </div>
+
+      {/* Recurso Único de Classe */}
+      <div className="flex flex-col gap-0.5">
+        <div className="font-heading flex items-center justify-between text-[10px] text-indigo-200/90">
+          <span>{classTree.resourceType} ({classTree.className})</span>
+          <span>{resCur} / {resMax}</span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full border border-indigo-400/30 bg-[var(--bg-inset)]">
+          <div className="h-full bg-indigo-400 transition-all duration-300" style={{ width: `${resPct}%` }} />
         </div>
       </div>
 

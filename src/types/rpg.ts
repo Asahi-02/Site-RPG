@@ -434,6 +434,16 @@ export interface Settings {
   ttsAuto: boolean;
   fontScale: FontScale;
   onboardingSeen: boolean;
+  colorblindMode?: boolean;
+  dyslexicFont?: boolean;
+  highContrast?: boolean;
+  animationIntensity?: 'full' | 'balanced' | 'reduced';
+  hapticsEnabled?: boolean;
+  suppliesMode?: boolean;
+  instructorMode?: boolean;
+  literaryRegister?: 'classico' | 'cinematografico' | 'poetico';
+  audioProfile?: 'full' | 'sfx_only' | 'quiet';
+  criticalEffectsExtra?: boolean;
 }
 
 export type SoundCue =

@@ -1,0 +1,468 @@
+import { useState } from 'react';
+import { CRAFTING_RECIPES, ITEM_SETS, MATERIAL_CATALOG, RUNES_CATALOG } from '../../data/crafting';
+import { INITIAL_CONTRACTS, INITIAL_FACTIONS, TAVERN_RUMORS } from '../../data/worldContent';
+import { statMod } from '../../data/items';
+import { rollDie } from '../../data/rules';
+import type { CampaignState, InventoryItem } from '../../types/rpg';
+
+interface CityHubViewProps {
+  state: CampaignState;
+  villageLevel: number;
+  onSpendGold: (amount: number, reason: string) => boolean;
+  onEarnGold: (amount: number, reason: string) => void;
+  onAddCraftedItem: (itemName: string, qty?: number) => void;
+  onConsumeMaterial: (name: string, qty: number) => void;
+  onApplyRune: (itemId: string, label: string, atk: number, ac: number) => void;
+  onDismantleItem: (item: InventoryItem) => void;
+  onTempleHeal: () => void;
+  onRespecTalents: () => void;
+  onInvestVillage: () => void;
+  onTavernWin: () => void;
+  onReturnExploration: () => void;
+  onLogMessage: (text: string) => void;
+}
+
+export function CityHubView({
+  state,
+  villageLevel,
+  onSpendGold,
+  onEarnGold,
+  onAddCraftedItem,
+  onConsumeMaterial,
+  onApplyRune,
+  onDismantleItem,
+  onTempleHeal,
+  onRespecTalents,
+  onInvestVillage,
+  onTavernWin,
+  onReturnExploration,
+  onLogMessage,
+}: CityHubViewProps) {
+  const [tab, setTab] = useState<'tavern' | 'forge' | 'alchemy' | 'contracts' | 'temple'>('tavern');
+  const [wager, setWager] = useState(10);
+  const [diceMsg, setDiceMsg] = useState<string | null>(null);
+  const [contracts, setContracts] = useState(INITIAL_CONTRACTS);
+  const [discountPct, setDiscountPct] = useState(0);
+  const [cityNotice, setCityNotice] = useState<string | null>(null);
+  const [loanDebt, setLoanDebt] = useState(state.loanBalance || 0);
+
+  const materials = state.materials || {};
+  const isNight = state.worldTime === 'Noite' || state.worldTime === 'Crepúsculo';
+
+  const notify = (msg: string) => {
+    setCityNotice(msg);
+    onLogMessage(msg);
+  };
+
+  const playKingsDice = () => {
+    if (!onSpendGold(wager, 'Aposta nos Dados do Rei')) {
+      setDiceMsg('Ouro insuficiente para esta aposta.');
+      return;
+    }
+    const playerSum = rollDie('d6') + rollDie('d6');
+    const houseSum = rollDie('d6') + rollDie('d6');
+    if (playerSum >= houseSum) {
+      const prize = wager * 2;
+      onEarnGold(prize, 'Vitória nos Dados do Rei');
+      setDiceMsg(`🎉 Você tirou ${playerSum} vs Casa ${houseSum}! Ganhou ${prize} PO!`);
+      onTavernWin();
+    } else {
+      setDiceMsg(`🎲 Você tirou ${playerSum} vs Casa ${houseSum}. A taverna levou ${wager} PO.`);
+    }
+  };
+
+  const tryHaggle = () => {
+    const r = rollDie('d20') + statMod(state.hero.stats.CAR);
+    if (r >= 13) {
+      setDiscountPct(20);
+      notify(`🤝 Barganha bem-sucedida (${r})! Você conseguiu 20% de desconto na cidade!`);
+    } else {
+      setDiscountPct(0);
+      notify(`😅 O mercador apenas riu da proposta (${r}). Preços normais.`);
+    }
+  };
+
+  const craftItem = (rec: (typeof CRAFTING_RECIPES)[number]) => {
+    for (const [mat, req] of Object.entries(rec.materials)) {
+      if ((materials[mat] || 0) < req) {
+        notify(`Faltam materiais: precisa de ${req}x ${mat}.`);
+        return;
+      }
+    }
+    for (const [mat, req] of Object.entries(rec.materials)) {
+      onConsumeMaterial(mat, req);
+    }
+    onAddCraftedItem(rec.resultItem, rec.resultQty || 1);
+    notify(`⚒ Forjado/Preparado com sucesso: ${rec.resultItem}!`);
+  };
+
+  const equippedItems = Object.values(state.hero.equipped).filter(
+    (x): x is InventoryItem => Boolean(x),
+  );
+
+  return (
+    <div className="ornate-frame flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto rounded-lg bg-[var(--bg-scroll)] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-faint)] pb-2.5">
+        <div>
+          <span className="font-heading text-[10px] tracking-[0.16em] uppercase text-[var(--border-brass-bright)]">
+            ❖ Cidadela & Comércio • Vila Nível {villageLevel} ❖
+          </span>
+          <h3 className="font-display text-xl text-[var(--text-ink)]">
+            Praça do Mercado & Serviços
+          </h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={tryHaggle}
+            className="font-heading cursor-pointer rounded border border-amber-500/50 bg-amber-950/35 px-2.5 py-1 text-[10px] font-bold uppercase text-amber-200"
+          >
+            Pechinchar (CAR) {discountPct > 0 ? `-${discountPct}%` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={onReturnExploration}
+            className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-3 py-1 text-[10px] font-bold uppercase text-[var(--border-brass-bright)]"
+          >
+            ← Voltar
+          </button>
+        </div>
+      </div>
+
+      {cityNotice && (
+        <div className="rounded border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-3 py-1.5 text-xs text-amber-200">
+          {cityNotice}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-1.5">
+        {[
+          { id: 'tavern' as const, label: '🍺 Taverna & Dados' },
+          { id: 'forge' as const, label: '⚒ Ferreiro & Runas' },
+          { id: 'alchemy' as const, label: '⚗ Alquimista' },
+          { id: 'contracts' as const, label: '📜 Contratos & Facções' },
+          { id: 'temple' as const, label: '⛪ Templo & Banco' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`font-heading cursor-pointer rounded px-3 py-1.5 text-[10.5px] font-bold uppercase ${
+              tab === t.id
+                ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'tavern' && (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <section className="flex flex-col gap-2.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3.5 text-xs">
+            <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+              🎲 Dados do Rei (2d6)
+            </h4>
+            <p className="text-[var(--text-sub)]">Empate ou supere a soma da casa para dobrar sua aposta!</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={5}
+                max={Math.max(5, state.hero.currency.gold)}
+                value={wager}
+                onChange={(e) => setWager(Math.max(5, Number(e.target.value) || 5))}
+                className="w-20 rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-2 py-1 text-center font-bold text-amber-300"
+              />
+              <button
+                type="button"
+                onClick={playKingsDice}
+                className="font-heading cursor-pointer rounded bg-[var(--gold-primary)] px-4 py-1.5 font-bold uppercase text-[var(--gold-ink)]"
+              >
+                Apostar & Rolar
+              </button>
+            </div>
+            {diceMsg && <p className="font-bold text-amber-200">{diceMsg}</p>}
+          </section>
+
+          <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3.5 text-xs">
+            <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+              🍺 Balcão & Estalagem
+            </h4>
+            <button
+              type="button"
+              onClick={() => {
+                const cost = Math.max(4, Math.round(10 * (1 - discountPct / 100)));
+                if (onSpendGold(cost, 'Quarto da Estalagem')) {
+                  onTempleHeal();
+                  notify(`🛏 Noite confortável na estalagem (-${cost} PO). PV restaurado!`);
+                }
+              }}
+              className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/35 px-3 py-2 font-bold uppercase text-emerald-200"
+            >
+              Alugar Quarto (10 PO) — Cura Total
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const tip = TAVERN_RUMORS[Math.floor(Math.random() * TAVERN_RUMORS.length)];
+                notify(`🎵 Bardo: “${tip}”`);
+              }}
+              className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-3 py-2 uppercase text-[var(--text-sub)]"
+            >
+              Ouvir Rumor do Bardo (Grátis)
+            </button>
+            {isNight && (
+              <div className="rounded border border-purple-500/50 bg-purple-950/35 p-2 text-[11px] text-purple-200">
+                🌑 <strong>Mercado Negro aberto!</strong> Relíquias raras disponíveis durante a noite.
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {tab === 'forge' && (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-1.5 text-[10px]">
+            {MATERIAL_CATALOG.map((m) => (
+              <span key={m} className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-0.5 text-[var(--text-sub)]">
+                {m}: <strong className="text-amber-300">{materials[m] || 0}</strong>
+              </span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3 text-xs">
+              <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+                Forjar Equipamentos
+              </h4>
+              {CRAFTING_RECIPES.filter((r) => r.kind === 'forge').map((rec) => (
+                <div key={rec.id} className="flex items-center justify-between gap-2 rounded bg-[var(--bg-scroll)] p-2">
+                  <div>
+                    <strong className="font-heading block text-[var(--text-ink)]">{rec.name}</strong>
+                    <span className="text-[10px] text-[var(--text-faint)]">
+                      {Object.entries(rec.materials).map(([k, v]) => `${v}x ${k}`).join(', ')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => craftItem(rec)}
+                    className="font-heading cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
+                  >
+                    Forjar
+                  </button>
+                </div>
+              ))}
+            </section>
+
+            <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3 text-xs">
+              <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+                Runas & Encantamento
+              </h4>
+              {RUNES_CATALOG.map((rune) => (
+                <div key={rune.id} className="flex items-center justify-between gap-2 rounded bg-[var(--bg-scroll)] p-2">
+                  <div>
+                    <strong className="font-heading block text-indigo-200">{rune.name}</strong>
+                    <span className="text-[10px] text-[var(--text-sub)]">{rune.desc}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={equippedItems.length === 0}
+                    onClick={() => {
+                      const target = equippedItems[0];
+                      if (!target) return;
+                      if (onSpendGold(20, `Aplicar ${rune.name}`)) {
+                        onApplyRune(target.id, rune.name, rune.atkBonus, rune.acBonus);
+                        notify(`✦ ${rune.name} gravada em ${target.name}!`);
+                      }
+                    }}
+                    className="font-heading shrink-0 cursor-pointer rounded border border-indigo-400 px-2 py-1 text-[10px] font-bold text-indigo-200 disabled:opacity-40"
+                  >
+                    20 PO
+                  </button>
+                </div>
+              ))}
+            </section>
+          </div>
+
+          <section className="rounded-md border border-[var(--border-faint)] bg-[var(--bg-inset)] p-3 text-xs">
+            <h4 className="font-heading mb-1.5 font-bold uppercase text-[var(--border-brass-bright)]">
+              Desmontar Itens & Conjuntos Ativos
+            </h4>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {state.hero.backpack.slice(0, 6).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onDismantleItem(item)}
+                  className="cursor-pointer rounded border border-rose-500/40 bg-rose-950/30 px-2 py-0.5 text-[10px] text-rose-200"
+                >
+                  ♻ Desmontar {item.name}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2 text-[10px] text-[var(--text-faint)]">
+              {ITEM_SETS.map((s) => (
+                <span key={s.id} className="rounded border border-[var(--border-faint)] px-2 py-0.5">
+                  Conjunto {s.name}: 2p ({s.bonus2})
+                </span>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {tab === 'alchemy' && (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {CRAFTING_RECIPES.filter((r) => r.kind === 'alchemy').map((rec) => (
+            <div key={rec.id} className="flex flex-col justify-between gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3 text-xs">
+              <div>
+                <strong className="font-heading block text-emerald-200">{rec.name}</strong>
+                <p className="mt-0.5 text-[11px] text-[var(--text-sub)]">{rec.desc}</p>
+                <span className="mt-1 block text-[10px] text-[var(--text-faint)]">
+                  Requer: {Object.entries(rec.materials).map(([k, v]) => `${v}x ${k}`).join(', ')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => craftItem(rec)}
+                className="font-heading cursor-pointer rounded bg-emerald-600 px-3 py-1.5 text-[10px] font-bold uppercase text-white"
+              >
+                Destilar
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'contracts' && (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3 text-xs">
+            <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+              Quadro de Contratos & Recompensas
+            </h4>
+            {contracts.map((ct) => (
+              <div key={ct.id} className="flex items-center justify-between gap-2 rounded bg-[var(--bg-scroll)] p-2.5">
+                <div>
+                  <strong className="font-heading block text-[var(--text-ink)]">{ct.title}</strong>
+                  <span className="block text-[10px] text-[var(--text-sub)]">{ct.target}</span>
+                  <span className="text-[10px] text-amber-300">
+                    +{ct.rewardGold} PO • +{ct.rewardXp} XP
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={ct.status === 'concluido'}
+                  onClick={() => {
+                    if (ct.status === 'disponivel') {
+                      setContracts((cs) => cs.map((x) => (x.id === ct.id ? { ...x, status: 'ativo' } : x)));
+                      notify(`📜 Contrato aceito: ${ct.title}`);
+                    } else {
+                      setContracts((cs) => cs.map((x) => (x.id === ct.id ? { ...x, status: 'concluido' } : x)));
+                      onEarnGold(ct.rewardGold, ct.title);
+                      notify(`🏆 Contrato entregue! +${ct.rewardGold} PO!`);
+                    }
+                  }}
+                  className="font-heading shrink-0 cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)] disabled:opacity-40"
+                >
+                  {ct.status === 'disponivel' ? 'Aceitar' : ct.status === 'ativo' ? 'Entregar' : '✓ Pago'}
+                </button>
+              </div>
+            ))}
+          </section>
+
+          <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3 text-xs">
+            <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+              Facções do Reino
+            </h4>
+            {INITIAL_FACTIONS.map((fac) => (
+              <div key={fac.id} className="rounded bg-[var(--bg-scroll)] p-2.5">
+                <div className="flex justify-between">
+                  <strong className="font-heading text-[var(--text-ink)]">{fac.name}</strong>
+                  <span className="text-amber-300">{fac.reputation}/100</span>
+                </div>
+                <span className="text-[10px] text-[var(--text-faint)]">Vantagem: {fac.perkLabel}</span>
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
+
+      {tab === 'temple' && (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
+          <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3">
+            <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+              Templo & Treinador
+            </h4>
+            <button
+              type="button"
+              onClick={() => {
+                if (onSpendGold(15, 'Bênção do Templo')) {
+                  onTempleHeal();
+                  notify('✨ PV total restaurado e maldições purificadas!');
+                }
+              }}
+              className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-3 py-2 font-bold uppercase text-emerald-200"
+            >
+              Curar & Purificar (15 PO)
+            </button>
+            <button
+              type="button"
+              onClick={onRespecTalents}
+              className="font-heading cursor-pointer rounded border border-indigo-400/60 bg-indigo-950/40 px-3 py-2 font-bold uppercase text-indigo-200"
+            >
+              Redistribuir Class Tree / Respec (25 PO)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (onSpendGold(40, 'Investimento na Vila')) {
+                  onInvestVillage();
+                  notify(`🏘 Vila aprimorada! Agora no Nível ${villageLevel + 1}.`);
+                }
+              }}
+              className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-3 py-2 font-bold uppercase text-[var(--gold-ink)]"
+            >
+              Investir na Vila (40 PO)
+            </button>
+          </section>
+
+          <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3">
+            <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+              Banco & Empréstimos
+            </h4>
+            <p className="text-[var(--text-sub)]">
+              Dívida atual: <strong className="text-rose-300">{loanDebt} PO</strong>
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onEarnGold(30, 'Empréstimo da Guilda');
+                  setLoanDebt((d) => d + 35);
+                  notify('🪙 Empréstimo de 30 PO concedido (quitação: 35 PO).');
+                }}
+                className="font-heading cursor-pointer rounded border border-amber-500/60 bg-amber-950/35 px-3 py-1.5 font-bold uppercase text-amber-200"
+              >
+                Pegar 30 PO
+              </button>
+              <button
+                type="button"
+                disabled={loanDebt <= 0}
+                onClick={() => {
+                  if (onSpendGold(loanDebt, 'Quitar Empréstimo')) {
+                    setLoanDebt(0);
+                    notify('✓ Dívida quitada com a Guilda!');
+                  }
+                }}
+                className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/35 px-3 py-1.5 font-bold uppercase text-emerald-200 disabled:opacity-40"
+              >
+                Quitar Dívida
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

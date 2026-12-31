@@ -18,6 +18,7 @@ import { ArmoryDrawer } from './inventory/ArmoryDrawer';
 import { BackpackGrid } from './inventory/BackpackGrid';
 import { EquipmentGrid } from './inventory/EquipmentGrid';
 import { ItemInspector, type InspectorSelection } from './inventory/ItemInspector';
+import { ContextMenu } from './layout/ContextMenu';
 
 interface InventoryPanelProps {
   hero: Hero;
@@ -63,10 +64,33 @@ export function InventoryPanel({
   const [selection, setSelection] = useState<InspectorSelection>(null);
   const [armoryOpen, setArmoryOpen] = useState(false);
   const [forgeInput, setForgeInput] = useState('');
+  const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'value' | 'name'>('default');
+  const [filterKind, setFilterKind] = useState<'all' | 'equip' | 'consumable'>('all');
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; item: InventoryItem } | null>(null);
   const [hint, setHint] = useState(
     'Toque ou arraste um item da mochila para um espaço compatível do corpo.',
   );
   const [draggingItem, setDraggingItem] = useState<InventoryItem | null>(null);
+
+  const rarityWeight: Record<InventoryItem['rarity'], number> = {
+    lendario: 5,
+    epico: 4,
+    raro: 3,
+    incomum: 2,
+    comum: 1,
+  };
+  const visibleBackpack = hero.backpack
+    .filter((i) => {
+      if (filterKind === 'equip') return Boolean(i.slot);
+      if (filterKind === 'consumable') return i.consumable;
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'rarity') return rarityWeight[b.rarity] - rarityWeight[a.rarity];
+      if (sortBy === 'value') return b.value - a.value;
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      return 0;
+    });
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -225,16 +249,86 @@ export function InventoryPanel({
             }}
           />
 
-          <BackpackGrid
-            backpack={hero.backpack}
-            selectedItemId={selection?.type === 'bag' ? selection.itemId : null}
-            lastAddedItemId={lastAddedItemId}
-            onSelectItem={(itemId) =>
-              setSelection((prev) =>
-                prev?.type === 'bag' && prev.itemId === itemId ? null : { type: 'bag', itemId },
-              )
-            }
-          />
+          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-[10px]">
+            <div className="flex gap-1">
+              {(['all', 'equip', 'consumable'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setFilterKind(k)}
+                  className={`cursor-pointer rounded px-1.5 py-0.5 uppercase ${
+                    filterKind === k
+                      ? 'bg-[var(--gold-primary)] font-bold text-[var(--gold-ink)]'
+                      : 'text-[var(--text-sub)]'
+                  }`}
+                >
+                  {k === 'all' ? 'Todos' : k === 'equip' ? 'Equip.' : 'Consum.'}
+                </button>
+              ))}
+            </div>
+            <select
+              value={sortBy}
+              aria-label="Ordenar mochila"
+              onChange={(e) => setSortBy(e.target.value as 'default' | 'rarity' | 'value' | 'name')}
+              className="rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-1.5 py-0.5 text-[10px] text-[var(--text-ink)]"
+            >
+              <option value="default">Ordem padrão</option>
+              <option value="rarity">Raridade</option>
+              <option value="value">Valor</option>
+              <option value="name">Nome A–Z</option>
+            </select>
+          </div>
+
+          <div
+            onContextMenu={(e) => {
+              const target = e.target as HTMLElement;
+              const btn = target.closest('button');
+              const label = btn?.textContent || '';
+              const matched = visibleBackpack.find((it) => label.includes(it.name));
+              if (matched) {
+                e.preventDefault();
+                setCtxMenu({ x: e.clientX, y: e.clientY, item: matched });
+              }
+            }}
+          >
+            <BackpackGrid
+              backpack={visibleBackpack}
+              selectedItemId={selection?.type === 'bag' ? selection.itemId : null}
+              lastAddedItemId={lastAddedItemId}
+              onSelectItem={(itemId) =>
+                setSelection((prev) =>
+                  prev?.type === 'bag' && prev.itemId === itemId ? null : { type: 'bag', itemId },
+                )
+              }
+            />
+          </div>
+          {ctxMenu && (
+            <ContextMenu
+              x={ctxMenu.x}
+              y={ctxMenu.y}
+              onClose={() => setCtxMenu(null)}
+              options={[
+                ...(ctxMenu.item.slot
+                  ? [{ label: 'Equipar', onClick: () => onEquipFromBag(ctxMenu.item.id, ctxMenu.item.slot) }]
+                  : []),
+                ...(ctxMenu.item.consumable
+                  ? [{ label: 'Usar / Beber', onClick: () => onConsumeItem(ctxMenu.item.id) }]
+                  : []),
+                {
+                  label: 'Inspecionar',
+                  onClick: () => setSelection({ type: 'bag', itemId: ctxMenu.item.id }),
+                },
+                {
+                  label: 'Usar na cena',
+                  onClick: () => onUseInScene(ctxMenu.item.name),
+                },
+                {
+                  label: 'Descartar',
+                  onClick: () => onDropItem(ctxMenu.item.id),
+                },
+              ]}
+            />
+          )}
         </div>
       </DndContext>
 

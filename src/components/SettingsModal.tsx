@@ -30,6 +30,15 @@ export function SettingsModal({
   const [theme, setTheme] = useState<ThemeKey>(settings.theme);
   const [sfxVolume, setSfxVolume] = useState(settings.sfxVolume);
   const [ambientVolume, setAmbientVolume] = useState(settings.ambientVolume);
+  const [colorblindMode, setColorblindMode] = useState(Boolean(settings.colorblindMode));
+  const [dyslexicFont, setDyslexicFont] = useState(Boolean(settings.dyslexicFont));
+  const [highContrast, setHighContrast] = useState(Boolean(settings.highContrast));
+  const [animationIntensity, setAnimationIntensity] = useState(settings.animationIntensity || 'balanced');
+  const [instructorMode, setInstructorMode] = useState(Boolean(settings.instructorMode));
+  const [literaryRegister, setLiteraryRegister] = useState(settings.literaryRegister || 'cinematografico');
+  const [audioProfile, setAudioProfile] = useState(settings.audioProfile || 'full');
+  const [criticalEffectsExtra, setCriticalEffectsExtra] = useState(settings.criticalEffectsExtra !== false);
+  const [showKeyGuide, setShowKeyGuide] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -47,6 +56,14 @@ export function SettingsModal({
     setTheme(settings.theme);
     setSfxVolume(settings.sfxVolume);
     setAmbientVolume(settings.ambientVolume);
+    setColorblindMode(Boolean(settings.colorblindMode));
+    setDyslexicFont(Boolean(settings.dyslexicFont));
+    setHighContrast(Boolean(settings.highContrast));
+    setAnimationIntensity(settings.animationIntensity || 'balanced');
+    setInstructorMode(Boolean(settings.instructorMode));
+    setLiteraryRegister(settings.literaryRegister || 'cinematografico');
+    setAudioProfile(settings.audioProfile || 'full');
+    setCriticalEffectsExtra(settings.criticalEffectsExtra !== false);
     setTestResult(null);
   }, [open, settings]);
 
@@ -65,6 +82,14 @@ export function SettingsModal({
       theme,
       sfxVolume,
       ambientVolume,
+      colorblindMode,
+      dyslexicFont,
+      highContrast,
+      animationIntensity,
+      instructorMode,
+      literaryRegister,
+      audioProfile,
+      criticalEffectsExtra,
     });
     onClose();
   };
@@ -266,6 +291,95 @@ export function SettingsModal({
               className="accent-[var(--gold-primary)]"
             />
             Narração Voz Auto
+          </label>
+        </div>
+
+        {/* Guia Visual da Chave Gemini */}
+        <div className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-2.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setShowKeyGuide((g) => !g)}
+            className="font-heading cursor-pointer text-[10.5px] font-bold uppercase text-[var(--border-brass-bright)]"
+          >
+            {showKeyGuide ? '▼ ' : '▶ '}Como obter chave gratuita do Gemini (Passo a Passo)
+          </button>
+          {showKeyGuide && (
+            <ol className="mt-2 list-inside list-decimal space-y-1 text-[11px] text-[var(--text-sub)]">
+              <li>Acesse <strong>aistudio.google.com</strong> e faça login com sua conta Google.</li>
+              <li>Clique em <strong>Get API key → Create API key</strong>.</li>
+              <li>Copie a chave iniciada em <code>AIza...</code> e cole no campo acima.</li>
+              <li>Ative &ldquo;apenas nesta sessão&rdquo; se estiver em computador compartilhado.</li>
+            </ol>
+          )}
+        </div>
+
+        {/* Estilo Narrativo, Áudio & Críticos Extras */}
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
+          <label className="flex flex-col gap-1">
+            <span className="font-heading text-[10px] uppercase text-[var(--text-sub)]">
+              Registro Literário
+            </span>
+            <select
+              value={literaryRegister}
+              onChange={(e) => setLiteraryRegister(e.target.value as NonNullable<Settings['literaryRegister']>)}
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            >
+              <option value="classico">Clássico</option>
+              <option value="cinematografico">Cinematográfico</option>
+              <option value="poetico">Poético</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-heading text-[10px] uppercase text-[var(--text-sub)]">
+              Perfil de Áudio
+            </span>
+            <select
+              value={audioProfile}
+              onChange={(e) => setAudioProfile(e.target.value as NonNullable<Settings['audioProfile']>)}
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            >
+              <option value="full">Completo</option>
+              <option value="sfx_only">Apenas SFX</option>
+              <option value="quiet">Silencioso</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-heading text-[10px] uppercase text-[var(--text-sub)]">
+              Animações
+            </span>
+            <select
+              value={animationIntensity}
+              onChange={(e) => setAnimationIntensity(e.target.value as NonNullable<Settings['animationIntensity']>)}
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            >
+              <option value="full">Completo</option>
+              <option value="balanced">Equilibrado</option>
+              <option value="reduced">Reduzido</option>
+            </select>
+          </label>
+        </div>
+
+        {/* Acessibilidade & Regras Extras */}
+        <div className="grid grid-cols-2 gap-2 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-2.5 text-[11px] text-[var(--text-sub)] sm:grid-cols-3">
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" checked={colorblindMode} onChange={(e) => setColorblindMode(e.target.checked)} className="accent-[var(--gold-primary)]" />
+            Daltonismo
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" checked={dyslexicFont} onChange={(e) => setDyslexicFont(e.target.checked)} className="accent-[var(--gold-primary)]" />
+            Fonte Dislexia
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" checked={highContrast} onChange={(e) => setHighContrast(e.target.checked)} className="accent-[var(--gold-primary)]" />
+            Alto Contraste
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" checked={instructorMode} onChange={(e) => setInstructorMode(e.target.checked)} className="accent-[var(--gold-primary)]" />
+            Mestre Instrutor
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5 sm:col-span-2">
+            <input type="checkbox" checked={criticalEffectsExtra} onChange={(e) => setCriticalEffectsExtra(e.target.checked)} className="accent-[var(--gold-primary)]" />
+            Críticos Extras (Sangramento / Exposto)
           </label>
         </div>
 
