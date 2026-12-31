@@ -1,0 +1,419 @@
+import { useRef, useState, type FormEvent } from 'react';
+import type {
+  BestiaryEntry,
+  CodexEntry,
+  NPC,
+  NPCRelation,
+  PersonalNote,
+  Quest,
+  QuestStatus,
+} from '../types/rpg';
+
+type CodexTab = 'lore' | 'quests' | 'npcs' | 'bestiary' | 'notes';
+
+interface CodexPanelProps {
+  memory: string;
+  codex: CodexEntry[];
+  quests: Quest[];
+  npcs: NPC[];
+  bestiary: BestiaryEntry[];
+  notes: PersonalNote[];
+  onExportSave: () => void;
+  onImportSaveFile: (file: File) => void;
+  onAddQuest: (title: string, description: string) => void;
+  onUpdateQuestStatus: (questId: string, status: QuestStatus) => void;
+  onAddNpc: (name: string, role: string, relation: NPCRelation, location: string) => void;
+  onAddNote: (title: string, body: string) => void;
+  onUpdateNote: (noteId: string, title: string, body: string) => void;
+  onDeleteNote: (noteId: string) => void;
+}
+
+const TABS: Array<{ id: CodexTab; label: string }> = [
+  { id: 'lore', label: 'Lore' },
+  { id: 'quests', label: 'Missões' },
+  { id: 'npcs', label: 'NPCs' },
+  { id: 'bestiary', label: 'Bestiário' },
+  { id: 'notes', label: 'Notas' },
+];
+
+export function CodexPanel({
+  memory,
+  codex,
+  quests,
+  npcs,
+  bestiary,
+  notes,
+  onExportSave,
+  onImportSaveFile,
+  onAddQuest,
+  onUpdateQuestStatus,
+  onAddNpc,
+  onAddNote,
+  onUpdateNote,
+  onDeleteNote,
+}: CodexPanelProps) {
+  const [tab, setTab] = useState<CodexTab>('lore');
+  const [questTitle, setQuestTitle] = useState('');
+  const [questDesc, setQuestDesc] = useState('');
+  const [npcName, setNpcName] = useState('');
+  const [npcRole, setNpcRole] = useState('');
+  const [npcRelation, setNpcRelation] = useState<NPCRelation>('neutro');
+  const [npcLoc, setNpcLoc] = useState('');
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteBody, setNoteBody] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleQuestSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!questTitle.trim()) return;
+    onAddQuest(questTitle, questDesc);
+    setQuestTitle('');
+    setQuestDesc('');
+  };
+
+  const handleNpcSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!npcName.trim()) return;
+    onAddNpc(npcName, npcRole, npcRelation, npcLoc);
+    setNpcName('');
+    setNpcRole('');
+    setNpcLoc('');
+  };
+
+  const handleNoteSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!noteTitle.trim() && !noteBody.trim()) return;
+    if (editingNoteId) {
+      onUpdateNote(editingNoteId, noteTitle, noteBody);
+      setEditingNoteId(null);
+    } else {
+      onAddNote(noteTitle, noteBody);
+    }
+    setNoteTitle('');
+    setNoteBody('');
+  };
+
+  return (
+    <section className="ornate-frame flex shrink-0 flex-col gap-3 rounded-md bg-[var(--bg-scroll)] p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-heading text-sm font-bold text-[var(--border-brass-bright)]">
+          Códice do Reino
+        </h3>
+        <div className="flex flex-wrap gap-1">
+          <button
+            type="button"
+            onClick={onExportSave}
+            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
+          >
+            Salvar Tomo
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--text-ink)] hover:border-[var(--border-brass-bright)]"
+          >
+            Carregar Tomo
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onImportSaveFile(f);
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1 border-b border-[var(--border-faint)] pb-2">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`font-heading cursor-pointer rounded px-2 py-1 text-[10px] font-bold uppercase transition ${
+              tab === t.id
+                ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)] hover:border-[var(--border-brass)]'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'lore' && (
+        <div className="flex flex-col gap-2">
+          <p className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-3 py-2 text-xs italic text-[var(--text-sub)]">
+            {memory}
+          </p>
+          <ul className="flex flex-col gap-1.5 text-xs">
+            {codex.map((entry) => (
+              <li
+                key={entry.id}
+                className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-2"
+              >
+                <strong className="font-heading block text-[11px] text-[var(--border-brass-bright)]">
+                  {entry.name}
+                </strong>
+                <span className="text-[var(--text-sub)]">{entry.note}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {tab === 'quests' && (
+        <div className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-1.5 text-xs">
+            {quests.length === 0 && (
+              <li className="italic text-[var(--text-faint)]">Nenhuma missão registrada.</li>
+            )}
+            {quests.map((q) => (
+              <li
+                key={q.id}
+                className="flex flex-col gap-1 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="font-heading text-[11px] text-[var(--border-brass-bright)]">
+                    {q.title}
+                  </strong>
+                  <select
+                    value={q.status}
+                    onChange={(e) => onUpdateQuestStatus(q.id, e.target.value as QuestStatus)}
+                    aria-label={`Status de ${q.title}`}
+                    className={`rounded border px-1 py-0.5 text-[9.5px] font-bold uppercase ${
+                      q.status === 'concluida'
+                        ? 'border-emerald-500/70 bg-emerald-950/60 text-emerald-200'
+                        : q.status === 'falha'
+                          ? 'border-rose-500/70 bg-rose-950/60 text-rose-200'
+                          : 'border-amber-400/70 bg-amber-950/60 text-amber-200'
+                    }`}
+                  >
+                    <option value="ativa">Ativa</option>
+                    <option value="concluida">Concluída</option>
+                    <option value="falha">Falha</option>
+                  </select>
+                </div>
+                <span className="text-[var(--text-sub)]">{q.description}</span>
+              </li>
+            ))}
+          </ul>
+          <form onSubmit={handleQuestSubmit} className="flex flex-col gap-1.5 pt-1">
+            <input
+              type="text"
+              value={questTitle}
+              onChange={(e) => setQuestTitle(e.target.value)}
+              placeholder="Nova missão..."
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            />
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={questDesc}
+                onChange={(e) => setQuestDesc(e.target.value)}
+                placeholder="Objetivo..."
+                className="min-w-0 flex-1 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+              />
+              <button
+                type="submit"
+                className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--border-brass-bright)]"
+              >
+                + Add
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {tab === 'npcs' && (
+        <div className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-1.5 text-xs">
+            {npcs.length === 0 && (
+              <li className="italic text-[var(--text-faint)]">Nenhum NPC encontrado ainda.</li>
+            )}
+            {npcs.map((n) => (
+              <li
+                key={n.id}
+                className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="font-heading text-[11px] text-[var(--border-brass-bright)]">
+                    {n.name}
+                  </strong>
+                  <span
+                    className={`rounded px-1.5 py-px text-[9px] font-bold uppercase ${
+                      n.relation === 'aliado'
+                        ? 'bg-emerald-900/70 text-emerald-200'
+                        : n.relation === 'hostil'
+                          ? 'bg-rose-900/70 text-rose-200'
+                          : 'bg-stone-700/80 text-stone-200'
+                    }`}
+                  >
+                    {n.relation}
+                  </span>
+                </div>
+                <span className="block text-[var(--text-sub)]">
+                  {n.role} • {n.location}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <form onSubmit={handleNpcSubmit} className="grid grid-cols-2 gap-1.5 pt-1">
+            <input
+              type="text"
+              value={npcName}
+              onChange={(e) => setNpcName(e.target.value)}
+              placeholder="Nome"
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            />
+            <input
+              type="text"
+              value={npcRole}
+              onChange={(e) => setNpcRole(e.target.value)}
+              placeholder="Papel"
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            />
+            <input
+              type="text"
+              value={npcLoc}
+              onChange={(e) => setNpcLoc(e.target.value)}
+              placeholder="Local"
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            />
+            <div className="flex gap-1">
+              <select
+                value={npcRelation}
+                onChange={(e) => setNpcRelation(e.target.value as NPCRelation)}
+                className="min-w-0 flex-1 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-1 py-1 text-xs text-[var(--text-ink)]"
+              >
+                <option value="aliado">Aliado</option>
+                <option value="neutro">Neutro</option>
+                <option value="hostil">Hostil</option>
+              </select>
+              <button
+                type="submit"
+                className="font-heading cursor-pointer rounded border border-[var(--border-brass)] px-2 py-1 text-[10px] font-bold text-[var(--border-brass-bright)]"
+              >
+                +
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {tab === 'bestiary' && (
+        <ul className="flex flex-col gap-1.5 text-xs">
+          {bestiary.length === 0 ? (
+            <li className="italic text-[var(--text-faint)]">
+              Enfrente criaturas em combate para desbloquear registros no bestiário.
+            </li>
+          ) : (
+            bestiary.map((b) => (
+              <li
+                key={b.id}
+                className="flex items-center justify-between gap-2 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-2"
+              >
+                <div>
+                  <strong className="font-heading block text-[11px] text-[var(--border-brass-bright)]">
+                    {b.name}
+                  </strong>
+                  <span className="text-[var(--text-sub)]">
+                    CA {b.ac} • Dano obs.: {b.damageObserved}
+                  </span>
+                </div>
+                <span className="font-heading rounded bg-[var(--bg-scroll)] px-2 py-0.5 text-[10px] text-amber-200">
+                  Vitórias: {b.victories}
+                </span>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+
+      {tab === 'notes' && (
+        <div className="flex flex-col gap-2">
+          <form onSubmit={handleNoteSubmit} className="flex flex-col gap-1.5">
+            <input
+              type="text"
+              value={noteTitle}
+              onChange={(e) => setNoteTitle(e.target.value)}
+              placeholder="Título da nota..."
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            />
+            <textarea
+              rows={2}
+              value={noteBody}
+              onChange={(e) => setNoteBody(e.target.value)}
+              placeholder="Anotações pessoais da jornada..."
+              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)]"
+            />
+            <div className="flex gap-1.5">
+              <button
+                type="submit"
+                className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
+              >
+                {editingNoteId ? 'Atualizar Nota' : 'Adicionar Nota'}
+              </button>
+              {editingNoteId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingNoteId(null);
+                    setNoteTitle('');
+                    setNoteBody('');
+                  }}
+                  className="font-heading cursor-pointer rounded border border-[var(--border-brass)] px-2 py-1 text-[10px] uppercase text-[var(--text-sub)]"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+          </form>
+          <ul className="flex flex-col gap-1.5 text-xs">
+            {notes.length === 0 && (
+              <li className="italic text-[var(--text-faint)]">Seu diário pessoal está vazio.</li>
+            )}
+            {notes.map((n) => (
+              <li
+                key={n.id}
+                className="flex flex-col gap-1 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="font-heading text-[11px] text-[var(--border-brass-bright)]">
+                    {n.title}
+                  </strong>
+                  <div className="flex gap-1.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingNoteId(n.id);
+                        setNoteTitle(n.title);
+                        setNoteBody(n.body);
+                      }}
+                      className="cursor-pointer text-[var(--text-sub)] hover:text-[var(--border-brass-bright)]"
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteNote(n.id)}
+                      className="cursor-pointer text-[var(--text-sub)] hover:text-rose-400"
+                    >
+                      Excluir
+                    </button>
+                  </div>
+                </div>
+                <p className="whitespace-pre-wrap text-[var(--text-sub)]">{n.body}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

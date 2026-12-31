@@ -1,0 +1,519 @@
+export type StatKey = 'FOR' | 'DES' | 'CON' | 'INT' | 'SAB' | 'CAR';
+
+export type SlotKey =
+  | 'head'
+  | 'armor'
+  | 'melee'
+  | 'ranged'
+  | 'offhand'
+  | 'hands'
+  | 'boots'
+  | 'relic';
+
+export type ItemRarity = 'comum' | 'incomum' | 'raro' | 'epico' | 'lendario';
+
+export type ItemIconKey =
+  | 'hood'
+  | 'head'
+  | 'armor'
+  | 'melee'
+  | 'ranged'
+  | 'dagger'
+  | 'shield'
+  | 'hands'
+  | 'boots'
+  | 'relic'
+  | 'potion'
+  | 'torch'
+  | 'bag'
+  | 'arrows'
+  | 'scroll'
+  | 'ring'
+  | 'whetstone'
+  | 'instrument'
+  | 'axe'
+  | 'hammer';
+
+export type ItemCategory = 'all' | 'weapon' | 'armor' | 'potion' | 'relic';
+
+export type DieType = 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20';
+
+export type RollMode = 'normal' | 'advantage' | 'disadvantage';
+
+export type ConditionType =
+  | 'envenenado'
+  | 'sangrando'
+  | 'abencoado'
+  | 'furtivo'
+  | 'atordoado';
+
+export interface HeroCondition {
+  id: string;
+  type: ConditionType;
+  label: string;
+  turnsRemaining: number;
+  description: string;
+}
+
+export type SkillName =
+  | 'Furtividade'
+  | 'Percepção'
+  | 'Persuasão'
+  | 'Atletismo'
+  | 'Arcanismo'
+  | 'Sobrevivência';
+
+export interface ClassAbility {
+  id: string;
+  name: string;
+  description: string;
+  restType: 'short' | 'long';
+  charges: number;
+  maxCharges: number;
+  effectType: 'attack_buff' | 'defense_buff' | 'heal' | 'stealth' | 'arcane_burst' | 'inspire';
+}
+
+export interface ItemEnchantment {
+  label: string;
+  atkBonus: number;
+  acBonus: number;
+  turnsRemaining: number;
+}
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  slot: SlotKey | null;
+  ac: number;
+  atk: number;
+  bonusText: string;
+  icon: ItemIconKey;
+  consumable: boolean;
+  stackable?: boolean;
+  quantity: number;
+  rarity: ItemRarity;
+  damageDice?: DieType;
+  durability?: number;
+  maxDurability?: number;
+  enchantment?: ItemEnchantment | null;
+  desc: string;
+  value: number;
+  healAmount?: number;
+  customForged?: boolean;
+  imageUrl?: string;
+}
+
+export interface Currency {
+  gold: number;
+  silver: number;
+  copper: number;
+}
+
+export interface DeathSaves {
+  successes: number;
+  failures: number;
+  stabilized: boolean;
+}
+
+export type PortraitId =
+  | 'archer'
+  | 'knight'
+  | 'mage'
+  | 'rogue'
+  | 'paladin'
+  | 'barbarian'
+  | 'bard'
+  | 'cleric';
+
+export interface Hero {
+  name: string;
+  archetype: string;
+  presetId?: string;
+  portraitId?: PortraitId;
+  portraitUrl?: string;
+  level: number;
+  xp: number;
+  nextLevelXp: number;
+  hp: number;
+  maxHp: number;
+  stats: Record<StatKey, number>;
+  equipped: Record<SlotKey, InventoryItem | null>;
+  backpack: InventoryItem[];
+  currency: Currency;
+  conditions: HeroCondition[];
+  deathSaves: DeathSaves;
+  proficiencies: SkillName[];
+  classAbility: ClassAbility | null;
+  pendingLevelUps: number;
+}
+
+export interface Enemy {
+  id: string;
+  name: string;
+  hp: number;
+  maxHp: number;
+  ac: number;
+  intent: string;
+  damageDice: DieType;
+  atkBonus: number;
+  xpReward: number;
+  goldReward: number;
+  lootItem?: string;
+  lastDamageObserved?: number;
+}
+
+export interface SkillCheck {
+  stat: StatKey;
+  label: string;
+  dc: number;
+  reason: string;
+  isCombat?: boolean;
+  skill?: SkillName;
+  rollMode?: RollMode;
+}
+
+export type MessageRole = 'dm' | 'player' | 'roll' | 'loot' | 'system';
+
+export interface StoryMessage {
+  id: string;
+  role: MessageRole;
+  text: string;
+  timestamp: number;
+  isNew?: boolean;
+}
+
+export interface CodexEntry {
+  id: string;
+  name: string;
+  note: string;
+}
+
+export type QuestStatus = 'ativa' | 'concluida' | 'falha';
+
+export interface Quest {
+  id: string;
+  title: string;
+  description: string;
+  status: QuestStatus;
+  xpReward?: number;
+}
+
+export type NPCRelation = 'aliado' | 'neutro' | 'hostil';
+
+export interface NPC {
+  id: string;
+  name: string;
+  role: string;
+  relation: NPCRelation;
+  location: string;
+  notes?: string;
+}
+
+export interface BestiaryEntry {
+  id: string;
+  name: string;
+  ac: number;
+  damageObserved: string;
+  victories: number;
+}
+
+export interface PersonalNote {
+  id: string;
+  title: string;
+  body: string;
+  updatedAt: number;
+}
+
+export type MapNodeStatus = 'current' | 'discovered' | 'locked';
+
+export interface MapNode {
+  id: string;
+  name: string;
+  description: string;
+  x: number;
+  y: number;
+  connections: string[];
+  status: MapNodeStatus;
+}
+
+export interface RollHistoryEntry {
+  id: string;
+  label: string;
+  stat: StatKey | 'DANO' | 'MORTE';
+  dieType: DieType;
+  raw: number;
+  rawSecondary?: number;
+  rollMode: RollMode;
+  mod: number;
+  total: number;
+  targetDc: number | null;
+  verdictLabel: string;
+  isGood: boolean;
+  timestamp: number;
+}
+
+export type WorldTime = 'Amanhecer' | 'Tarde' | 'Crepúsculo' | 'Noite';
+
+export type WeatherType = 'Ensolarado' | 'Nevoeiro' | 'Tempestade' | 'Neve';
+
+export type LocalStage = 'exploration' | 'encounter' | 'merchant' | 'combat' | 'boss';
+
+export type ScenarioKey =
+  | 'general'
+  | 'citadel'
+  | 'dragon'
+  | 'tavern'
+  | 'catacombs'
+  | 'port'
+  | 'custom';
+
+export interface CampaignState {
+  schemaVersion: number;
+  id: string;
+  scenarioKey: ScenarioKey;
+  title: string;
+  memory: string;
+  hero: Hero;
+  codex: CodexEntry[];
+  quests: Quest[];
+  npcs: NPC[];
+  bestiary: BestiaryEntry[];
+  notes: PersonalNote[];
+  mapNodes: MapNode[];
+  activeEnemy: Enemy | null;
+  pendingCheck: SkillCheck | null;
+  suggestions: string[];
+  messages: StoryMessage[];
+  rollHistory: RollHistoryEntry[];
+  worldTime: WorldTime;
+  weather: WeatherType;
+  turnCount: number;
+  localStage: LocalStage;
+  localStageProgress: number;
+  lastActionText: string;
+  lastUpdatedAt: number;
+  heroFallen: boolean;
+  abilityBuffActive?: {
+    atkBonus: number;
+    acBonus: number;
+    advantage: boolean;
+    turns: number;
+  } | null;
+}
+
+export interface DMResponse {
+  narration: string;
+  skillCheck: SkillCheck | null;
+  hpDelta: number;
+  xpDelta?: number;
+  goldDelta?: number;
+  itemAdded?: string | null;
+  itemsAdded?: string[];
+  itemsRemoved?: string[];
+  codexEntry?: { name: string; note: string } | null;
+  questUpdate?: { title: string; description?: string; status: QuestStatus } | null;
+  npcMet?: { name: string; role: string; relation: NPCRelation; location: string } | null;
+  enemyEncounter?: {
+    name: string;
+    hp: number;
+    ac: number;
+    intent: string;
+    damageDice: DieType;
+    atkBonus?: number;
+    xpReward?: number;
+    goldReward?: number;
+    lootItem?: string;
+  } | null;
+  conditionAdded?: {
+    type: ConditionType;
+    label?: string;
+    turnsRemaining?: number;
+    description?: string;
+  } | null;
+  weatherChange?: WeatherType | null;
+  memoryUpdate?: string;
+  suggestions?: string[];
+  nextLocalStage?: LocalStage;
+  nextLocalProgress?: number;
+}
+
+export type ThemeKey = 'grimoire' | 'parchment' | 'elven' | 'obsidian';
+export type DiceSkinKey =
+  | 'obsidian'
+  | 'ruby'
+  | 'ivory'
+  | 'emerald'
+  | 'steel'
+  | 'arcane'
+  | 'bone';
+export type DMStyle = 'sombrio' | 'epico' | 'comico' | 'brutal';
+export type NarrativeLength = 'curta' | 'media' | 'longa';
+export type FontScale = 'sm' | 'md' | 'lg';
+export type AmbientSoundKey = 'off' | 'forest' | 'rain' | 'tavern' | 'dungeon';
+
+export interface Settings {
+  apiKey: string;
+  sessionOnlyKey: boolean;
+  proxyUrl: string;
+  model: string;
+  theme: ThemeKey;
+  skin: DiceSkinKey;
+  dmStyle: DMStyle;
+  narrativeLength: NarrativeLength;
+  typewriterEnabled: boolean;
+  fastRoll: boolean;
+  muted: boolean;
+  masterVolume: number;
+  sfxVolume: number;
+  ambientVolume: number;
+  ambientSound: AmbientSoundKey;
+  ttsAuto: boolean;
+  fontScale: FontScale;
+  onboardingSeen: boolean;
+}
+
+export type SoundCue =
+  | 'tumble'
+  | 'step'
+  | 'success'
+  | 'crit'
+  | 'fail'
+  | 'metal'
+  | 'leather'
+  | 'potion'
+  | 'coins'
+  | 'pageTurn'
+  | 'fanfare'
+  | 'damageHit';
+
+export type ToastKind = 'info' | 'warning' | 'error' | 'success';
+
+export interface ToastMessage {
+  id: string;
+  kind: ToastKind;
+  title: string;
+  message: string;
+}
+
+export type SideEffect =
+  | { type: 'sound'; cue: SoundCue }
+  | { type: 'highlightAdded'; itemId: string | null }
+  | { type: 'highlightEquipped'; slot: SlotKey | null }
+  | { type: 'toast'; kind: ToastKind; title: string; message: string }
+  | { type: 'mobileBadge'; tab: 'inventory' | 'codex' }
+  | { type: 'backpackFull'; pendingItem: InventoryItem; source: 'unequip' | 'loot' | 'forge' | 'buy'; unequipSlot?: SlotKey };
+
+export interface PendingBackpackOverflow {
+  pendingItem: InventoryItem;
+  source: 'unequip' | 'loot' | 'forge' | 'buy';
+  unequipSlot?: SlotKey;
+}
+
+export interface SaveSlotMeta {
+  slotIndex: number;
+  campaignId: string;
+  heroName: string;
+  archetype: string;
+  level: number;
+  scenarioTitle: string;
+  hp: number;
+  maxHp: number;
+  updatedAt: number;
+}
+
+export interface DiceRollModifierBreakdown {
+  label: string;
+  value: number;
+}
+
+export interface DiceRollConfig {
+  mode: 'home' | 'game' | 'damage' | 'death';
+  dieType: DieType;
+  stat: StatKey | 'DANO' | 'MORTE';
+  pending: SkillCheck | null;
+  mod: number;
+  modBreakdown: DiceRollModifierBreakdown[];
+  isCombatRoll: boolean;
+  rollMode: RollMode;
+  targetDc: number | null;
+  title: string;
+  isCritDamage?: boolean;
+  enemyName?: string;
+  nonce: number;
+}
+
+export interface DiceRollResult {
+  dieType: DieType;
+  raw: number;
+  rawSecondary?: number;
+  rollMode: RollMode;
+  mod: number;
+  total: number;
+  targetDc: number | null;
+  verdictLabel: string;
+  isGood: boolean;
+  isCrit: boolean;
+  isFumble: boolean;
+}
+
+export interface HeroPreset {
+  id: string;
+  name: string;
+  archetype: string;
+  portraitId: PortraitId;
+  desc: string;
+  stats: Record<StatKey, number>;
+  equipped: Record<SlotKey, string>;
+  backpack: string[];
+  proficiencies: SkillName[];
+  classAbility: Omit<ClassAbility, 'id' | 'charges'>;
+  startingGold: number;
+}
+
+export interface ScenarioDef {
+  key: ScenarioKey;
+  tag: string;
+  title: string;
+  desc: string;
+  memory: string;
+  opening: string;
+  weather: WeatherType;
+  suggestedAmbient: AmbientSoundKey;
+  codex: Array<{ name: string; note: string }>;
+  quests: Array<{ title: string; description: string; xpReward: number }>;
+  npcs: Array<{ name: string; role: string; relation: NPCRelation; location: string }>;
+  mapNodes: MapNode[];
+  suggestions: string[];
+  enemies: Array<{
+    name: string;
+    hp: number;
+    ac: number;
+    intent: string;
+    damageDice: DieType;
+    atkBonus: number;
+    xpReward: number;
+    goldReward: number;
+    lootItem: string;
+  }>;
+  boss: {
+    name: string;
+    hp: number;
+    ac: number;
+    intent: string;
+    damageDice: DieType;
+    atkBonus: number;
+    xpReward: number;
+    goldReward: number;
+    lootItem: string;
+  };
+}
+
+export interface DiceSkinDef {
+  name: string;
+  baseRGB: [number, number, number];
+  highlightRGB: [number, number, number];
+  edge: string;
+  num: string;
+  critGlow: string;
+  fumbleGlow: string;
+}
