@@ -41,6 +41,11 @@ import type {
   StatKey,
 } from '../types/rpg';
 import { generateId } from '../utils/id';
+import type { CharacterAppearance, PortraitFrameKey } from '../types/expansion';
+import { encodeHeroBuildCode, decodeHeroBuildCode } from '../engine/metaProgression';
+import { ClassTreePanel } from './ClassTreePanel';
+import { CharacterStudio } from './character/CharacterStudio';
+import { DEFAULT_APPEARANCE } from './character/CharacterAvatarRenderer';
 import { HeroPortrait, PORTRAIT_OPTIONS } from './icons/HeroPortrait';
 
 export interface CharacterDraft {
@@ -54,6 +59,7 @@ export interface CharacterDraft {
   backstory: string;
   portraitId: PortraitId;
   portraitUrl?: string;
+  appearance: CharacterAppearance;
   stats: Record<StatKey, number>;
   proficiencies: SkillName[];
   equipped: Record<SlotKey, string>;
@@ -68,6 +74,7 @@ interface CharacterSheetCreatorProps {
   onStartAdventureNow: () => void;
   selectedScenarioTitle: string;
   targetSlot: number;
+  unlockedFrames?: PortraitFrameKey[];
 }
 
 export function CharacterSheetCreator({
@@ -78,10 +85,13 @@ export function CharacterSheetCreator({
   onStartAdventureNow,
   selectedScenarioTitle,
   targetSlot,
+  unlockedFrames = ['bronze'],
 }: CharacterSheetCreatorProps) {
   const [savedSheets, setSavedSheets] = useState<SavedCharacterSheet[]>(() => listSavedSheets());
   const [feedback, setFeedback] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [buildCodeInput, setBuildCodeInput] = useState('');
+  const [showTreePreview, setShowTreePreview] = useState(false);
   const portraitInputRef = useRef<HTMLInputElement | null>(null);
   const sheetImportRef = useRef<HTMLInputElement | null>(null);
 
@@ -274,6 +284,7 @@ export function CharacterSheetCreator({
       backstory: sheet.backstory,
       portraitId: sheet.portraitId,
       portraitUrl: sheet.portraitUrl,
+      appearance: draft.appearance || DEFAULT_APPEARANCE,
       stats: { ...sheet.stats },
       proficiencies: [...sheet.proficiencies],
       equipped: { ...sheet.equipped },
@@ -306,6 +317,46 @@ export function CharacterSheetCreator({
     } catch {
       notify('Erro ao ler o arquivo JSON da ficha.');
     }
+  };
+
+  const handleCopyBuildCode = async () => {
+    const code = encodeHeroBuildCode({
+      name: draft.name,
+      race: draft.race,
+      archetype: draft.archetype,
+      presetId: preset.id,
+      stats: draft.stats,
+      talents: [],
+      appearance: draft.appearance,
+    });
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      notify('Código da build (CD20-...) copiado!');
+    } catch {
+      setBuildCodeInput(code);
+      notify('Código gerado no campo abaixo.');
+    }
+  };
+
+  const handleImportBuildCode = () => {
+    const decoded = decodeHeroBuildCode(buildCodeInput);
+    if (!decoded) {
+      notify('Código inválido. Use um código começando com CD20-.');
+      return;
+    }
+    const idx = Math.max(0, HERO_PRESETS.findIndex((p) => p.id === decoded.presetId));
+    onChangeDraft({
+      ...draft,
+      presetIdx: idx,
+      name: decoded.name,
+      race: decoded.race || draft.race,
+      archetype: decoded.archetype || draft.archetype,
+      stats: decoded.stats,
+      appearance: { ...DEFAULT_APPEARANCE, ...draft.appearance, ...(decoded.appearance || {}) },
+    });
+    setBuildCodeInput('');
+    notify(`Build de "${decoded.name}" importada!`);
   };
 
   return (
@@ -579,6 +630,44 @@ export function CharacterSheetCreator({
             </label>
 
             {/* Retrato */}
+            <div className="rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)]/60 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-heading text-[11px] font-bold uppercase text-[var(--border-brass-bright)]">
+                  🎨 Estúdio Visual (Retrato & Paper-Doll Vivo)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowTreePreview((v) => !v)}
+                  className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--border-brass-bright)]"
+                >
+                  {showTreePreview ? 'Ocultar Árvore da Classe' : 'Ver Árvore da Classe'}
+                </button>
+              </div>
+              <CharacterStudio
+                appearance={draft.appearance || DEFAULT_APPEARANCE}
+                equipped={draft.equipped}
+                unlockedFrames={unlockedFrames}
+                heroName={draft.name}
+                heroArchetype={draft.archetype}
+                onChange={(appearance) => onChangeDraft({ ...draft, appearance })}
+                compact
+              />
+            </div>
+
+            {showTreePreview && (
+              <ClassTreePanel
+                presetId={preset.id}
+                heroLevel={1}
+                talentPoints={0}
+                unlockedTalents={[]}
+                currentResource={10}
+                maxResource={10}
+                gold={draft.startingGold}
+                previewOnly
+              />
+            )}
+
+            {/* Retrato Brasão / Upload */}
             <div className="flex flex-wrap items-center gap-4 rounded-md border border-[var(--border-faint)] bg-[var(--bg-inset)] p-3">
               <HeroPortrait
                 portraitId={draft.portraitId}
@@ -942,6 +1031,35 @@ export function CharacterSheetCreator({
               {draft.backstory.length > 180 ? '...' : ''}”
             </div>
           )}
+
+          <div className="flex flex-col gap-1.5 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-2.5">
+            <span className="font-heading text-[9.5px] font-bold uppercase text-[var(--border-brass-bright)]">
+              Código Compartilhável (Build)
+            </span>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={buildCodeInput}
+                onChange={(e) => setBuildCodeInput(e.target.value)}
+                placeholder="Cole CD20-..."
+                className="min-w-0 flex-1 rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-2 py-1 text-[10px] text-[var(--text-ink)]"
+              />
+              <button
+                type="button"
+                onClick={handleImportBuildCode}
+                className="font-heading cursor-pointer rounded border border-[var(--border-brass)] px-2 py-1 text-[9.5px] uppercase text-[var(--text-ink)]"
+              >
+                Usar
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyBuildCode}
+                className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] px-2 py-1 text-[9.5px] uppercase text-[var(--border-brass-bright)]"
+              >
+                Copiar
+              </button>
+            </div>
+          </div>
 
           <div className="flex flex-col gap-2 pt-1">
             <button

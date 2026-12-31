@@ -1,3 +1,13 @@
+import type {
+  CharacterAppearance,
+  CombatStance,
+  CombatViewMode,
+  DifficultyMode,
+  GameMode,
+  KeyDecision,
+  ReputationValues,
+} from './expansion';
+
 export type StatKey = 'FOR' | 'DES' | 'CON' | 'INT' | 'SAB' | 'CAR';
 
 export type SlotKey =
@@ -149,6 +159,19 @@ export interface Hero {
   proficiencies: SkillName[];
   classAbility: ClassAbility | null;
   pendingLevelUps: number;
+  appearance?: CharacterAppearance;
+  talentPoints?: number;
+  unlockedTalents?: string[];
+  classResource?: number;
+  maxClassResource?: number;
+  stance?: CombatStance;
+  tempHp?: number;
+  title?: string;
+  companionId?: string | null;
+  petId?: string | null;
+  mountId?: string | null;
+  companionAffinity?: number;
+  campBuff?: string | null;
 }
 
 export interface Enemy {
@@ -304,6 +327,39 @@ export interface CampaignState {
     advantage: boolean;
     turns: number;
   } | null;
+  difficulty?: DifficultyMode;
+  gameMode?: GameMode;
+  combatViewMode?: CombatViewMode;
+  reputation?: ReputationValues & { factions?: Record<string, number> };
+  worldDay?: number;
+  decisionsLog?: KeyDecision[];
+  materials?: Record<string, number>;
+  stash?: InventoryItem[];
+  buyback?: InventoryItem[];
+  villageInvested?: number;
+  loanBalance?: number;
+  enemiesDefeated?: number;
+  customScenarioMeta?: {
+    stars: number;
+    biome: string;
+    bossName: string;
+    locations: string[];
+  };
+  favoritedMessageIds?: string[];
+  readBookIds?: string[];
+  activeRumors?: string[];
+  discoveredNodeIds?: string[];
+  mapPins?: Array<{ id: string; label: string; x: number; y: number }>;
+  activeContracts?: string[];
+  trophies?: string[];
+  bossesDefeatedCount?: number;
+  runStats?: {
+    damageDealt: number;
+    damageMitigated: number;
+    turnsPlayed: number;
+    fumbles: number;
+    crits: number;
+  };
 }
 
 export interface DMResponse {

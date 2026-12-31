@@ -8,6 +8,9 @@ import type {
   SlotKey,
 } from '../types/rpg';
 import { generateId } from '../utils/id';
+import type { CharacterAppearance, DifficultyMode } from '../types/expansion';
+import { getClassTreeForPreset } from './classTrees';
+import { SCENARIO_PROGRESSION } from './scenariosMeta';
 import { createItem } from './items';
 import { getNextLevelXp } from './rules';
 
@@ -1166,6 +1169,11 @@ export function createCampaignState(
       background?: string;
       alignment?: string;
       backstory?: string;
+      appearance?: CharacterAppearance;
+      difficulty?: DifficultyMode;
+      veteranHero?: CampaignState['hero'];
+      unlockedTalents?: string[];
+      customScenarioMeta?: CampaignState['customScenarioMeta'];
     }
   >,
 ): CampaignState {
@@ -1173,36 +1181,43 @@ export function createCampaignState(
     SCENARIOS[scenarioKey] && scenarioKey !== 'custom' ? SCENARIOS[scenarioKey] : SCENARIOS.custom;
 
   const isCustom = scenarioKey === 'custom';
-  const heroName = customOverrides?.name?.trim() || heroPreset.name;
-  const heroArchetype = customOverrides?.archetype?.trim() || heroPreset.archetype;
-  const heroRace = customOverrides?.race?.trim() || undefined;
-  const heroBackground = customOverrides?.background?.trim() || undefined;
-  const heroAlignment = customOverrides?.alignment?.trim() || undefined;
-  const heroBackstory = customOverrides?.backstory?.trim() || undefined;
-  const stats = { ...(customOverrides?.stats || heroPreset.stats) };
+  const veteran = customOverrides?.veteranHero;
+  const classTree = getClassTreeForPreset(veteran?.presetId || heroPreset.id);
+  const scenarioProg = SCENARIO_PROGRESSION[scenarioKey] || SCENARIO_PROGRESSION.general;
+  const customMeta = customOverrides?.customScenarioMeta;
+  const heroName = veteran?.name || customOverrides?.name?.trim() || heroPreset.name;
+  const heroArchetype = veteran?.archetype || customOverrides?.archetype?.trim() || heroPreset.archetype;
+  const heroRace = veteran?.race || customOverrides?.race?.trim() || undefined;
+  const heroBackground = veteran?.background || customOverrides?.background?.trim() || undefined;
+  const heroAlignment = veteran?.alignment || customOverrides?.alignment?.trim() || undefined;
+  const heroBackstory = veteran?.backstory || customOverrides?.backstory?.trim() || undefined;
+  const stats = { ...(veteran?.stats || customOverrides?.stats || heroPreset.stats) };
   const conBonus = Math.max(0, Math.floor((stats.CON - 10) / 2));
-  const maxHp = 12 + conBonus * 2;
+  const maxHp = veteran ? veteran.maxHp : 12 + conBonus * 2;
 
   const equippedSource = customOverrides?.equipped || heroPreset.equipped;
   const equippedEntries = (Object.entries(equippedSource) as Array<[SlotKey, string]>).map(
     ([slot, name]) => [slot, name ? createItem(name) : null] as const,
   );
-  const equipped = Object.fromEntries(equippedEntries) as Record<
-    SlotKey,
-    ReturnType<typeof createItem> | null
-  >;
+  const equipped = veteran
+    ? { ...veteran.equipped }
+    : (Object.fromEntries(equippedEntries) as Record<SlotKey, ReturnType<typeof createItem> | null>);
 
-  const proficiencies =
-    customOverrides?.proficiencies && customOverrides.proficiencies.length > 0
+  const proficiencies = veteran
+    ? [...veteran.proficiencies]
+    : customOverrides?.proficiencies && customOverrides.proficiencies.length > 0
       ? [...customOverrides.proficiencies]
       : [...heroPreset.proficiencies];
 
-  const startingGold =
-    typeof customOverrides?.startingGold === 'number' && Number.isFinite(customOverrides.startingGold)
+  const startingGold = veteran
+    ? veteran.currency.gold
+    : typeof customOverrides?.startingGold === 'number' && Number.isFinite(customOverrides.startingGold)
       ? Math.max(0, Math.round(customOverrides.startingGold))
       : heroPreset.startingGold ?? 25;
 
-  const backpack = heroPreset.backpack.map((name) => createItem(name));
+  const backpack = veteran
+    ? veteran.backpack.map((item) => ({ ...item }))
+    : heroPreset.backpack.map((name) => createItem(name));
   const opening = isCustom
     ? customText.trim()
       ? `${customText.trim()}\n\nCom seu equipamento pronto, o que **${heroName}** decide fazer primeiro?`
@@ -1230,6 +1245,21 @@ export function createCampaignState(
     });
   }
 
+  const customNodes =
+    isCustom && customMeta?.locations && customMeta.locations.length >= 2
+      ? customMeta.locations.slice(0, 4).map((loc, idx, arr) => ({
+          id: `custom_node_${idx}`,
+          name: loc.trim() || `Região ${idx + 1}`,
+          description: idx === arr.length - 1 ? `Domínio de ${customMeta.bossName}.` : 'Local descoberto na crônica autoral.',
+          x: 60 + idx * 90,
+          y: idx % 2 === 0 ? 120 : 170,
+          connections: arr
+            .map((_, j) => (Math.abs(j - idx) === 1 ? `custom_node_${j}` : ''))
+            .filter(Boolean),
+          status: (idx === 0 ? 'current' : idx === 1 ? 'discovered' : 'locked') as 'current' | 'discovered' | 'locked',
+        }))
+      : null;
+
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     id: generateId(),
@@ -1243,31 +1273,48 @@ export function createCampaignState(
       background: heroBackground,
       alignment: heroAlignment,
       backstory: heroBackstory,
-      presetId: heroPreset.id,
-      portraitId: customOverrides?.portraitId || heroPreset.portraitId,
-      portraitUrl: customOverrides?.portraitUrl,
-      level: 1,
-      xp: 0,
-      nextLevelXp: getNextLevelXp(1),
+      presetId: veteran?.presetId || heroPreset.id,
+      portraitId: veteran?.portraitId || customOverrides?.portraitId || heroPreset.portraitId,
+      portraitUrl: veteran?.portraitUrl || customOverrides?.portraitUrl,
+      level: veteran?.level || 1,
+      xp: veteran?.xp || 0,
+      nextLevelXp: veteran?.nextLevelXp || getNextLevelXp(1),
       hp: maxHp,
       maxHp,
       stats,
       equipped,
       backpack,
-      currency: {
-        gold: startingGold,
-        silver: 5,
-        copper: 0,
-      },
+      currency: veteran
+        ? { ...veteran.currency }
+        : {
+            gold: startingGold,
+            silver: 5,
+            copper: 0,
+          },
       conditions: [],
       deathSaves: { successes: 0, failures: 0, stabilized: false },
       proficiencies,
-      classAbility: {
-        id: generateId(),
-        ...heroPreset.classAbility,
-        charges: heroPreset.classAbility.maxCharges,
-      },
+      classAbility: veteran?.classAbility
+        ? { ...veteran.classAbility, charges: veteran.classAbility.maxCharges }
+        : {
+            id: generateId(),
+            ...heroPreset.classAbility,
+            charges: heroPreset.classAbility.maxCharges,
+          },
       pendingLevelUps: 0,
+      appearance: veteran?.appearance || customOverrides?.appearance,
+      talentPoints: veteran?.talentPoints ?? 1,
+      unlockedTalents: veteran?.unlockedTalents || customOverrides?.unlockedTalents || [],
+      classResource: classTree.maxResourceBase,
+      maxClassResource: classTree.maxResourceBase,
+      stance: 'balanced',
+      tempHp: 0,
+      title: veteran?.title || 'o Viajante',
+      companionId: null,
+      petId: null,
+      mountId: null,
+      companionAffinity: 0,
+      campBuff: null,
     },
     codex: baseCodex,
     quests: scenario.quests.map((q) => ({
@@ -1283,7 +1330,7 @@ export function createCampaignState(
     })),
     bestiary: [],
     notes: [],
-    mapNodes: scenario.mapNodes.map((m) => ({ ...m, connections: [...m.connections] })),
+    mapNodes: customNodes || scenario.mapNodes.map((m) => ({ ...m, connections: [...m.connections] })),
     activeEnemy: null,
     pendingCheck: null,
     suggestions: [...scenario.suggestions],
@@ -1306,5 +1353,32 @@ export function createCampaignState(
     lastUpdatedAt: now,
     heroFallen: false,
     abilityBuffActive: null,
+    difficulty: customOverrides?.difficulty || 'padrao',
+    gameMode: 'exploration',
+    combatViewMode: 'split',
+    reputation: { honra: 50, astucia: 50, compaixao: 50, temor: 20, factions: { guarda: 10, guilda: 0, arcano: 0, sombras: 0 } },
+    worldDay: 1,
+    decisionsLog: [],
+    materials: { ferro_bruto: 2, couro_curtido: 2, erva_vida: 2, madeira_nobre: 1 },
+    stash: [],
+    buyback: [],
+    villageInvested: 0,
+    loanBalance: 0,
+    enemiesDefeated: 0,
+    customScenarioMeta: customMeta || {
+      stars: scenarioProg.stars,
+      biome: scenarioProg.biome,
+      bossName: scenarioProg.bossName,
+      locations: scenario.mapNodes.map((m) => m.name),
+    },
+    favoritedMessageIds: [],
+    readBookIds: [],
+    activeRumors: [],
+    discoveredNodeIds: (customNodes || scenario.mapNodes).filter((m) => m.status !== 'locked').map((m) => m.id),
+    mapPins: [],
+    activeContracts: [],
+    trophies: [],
+    bossesDefeatedCount: 0,
+    runStats: { damageDealt: 0, damageMitigated: 0, turnsPlayed: 0, fumbles: 0, crits: 0 },
   };
 }
