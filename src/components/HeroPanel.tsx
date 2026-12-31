@@ -79,8 +79,17 @@ export function HeroPanel({
               {hero.name}
             </h3>
             <p className="truncate text-xs italic text-[var(--text-sub)]">
+              {hero.race ? `${hero.race} • ` : ''}
               {hero.archetype} • Nível {hero.level} • Prof. +{profBonus}
             </p>
+            {(hero.background || hero.alignment) && (
+              <p
+                title={hero.backstory || undefined}
+                className="truncate text-[10px] text-[var(--text-faint)]"
+              >
+                {[hero.background, hero.alignment].filter(Boolean).join(' • ')}
+              </p>
+            )}
           </div>
         </div>
         <button

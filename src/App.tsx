@@ -50,6 +50,7 @@ import type {
   SaveSlotMeta,
   ScenarioKey,
   SkillCheck,
+  SkillName,
   SlotKey,
   StatKey,
   ThemeKey,
@@ -442,10 +443,17 @@ export default function App() {
     targetSlot: number,
     overrides: {
       name: string;
+      race?: string;
       archetype: string;
+      background?: string;
+      alignment?: string;
+      backstory?: string;
       stats: Record<StatKey, number>;
       portraitId: PortraitId;
       portraitUrl?: string;
+      proficiencies?: SkillName[];
+      equipped?: Record<SlotKey, string>;
+      startingGold?: number;
     },
   ) => {
     const fresh = createCampaignState(scenarioKey, preset, customText, overrides);

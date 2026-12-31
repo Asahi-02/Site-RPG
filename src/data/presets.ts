@@ -1033,7 +1033,13 @@ export function createCampaignState(
   heroPreset: HeroPreset = HERO_PRESETS[0],
   customText = '',
   customOverrides?: Partial<
-    Pick<HeroPreset, 'name' | 'archetype' | 'stats' | 'portraitId'> & { portraitUrl?: string }
+    Pick<HeroPreset, 'name' | 'archetype' | 'stats' | 'portraitId' | 'proficiencies' | 'equipped' | 'startingGold'> & {
+      portraitUrl?: string;
+      race?: string;
+      background?: string;
+      alignment?: string;
+      backstory?: string;
+    }
   >,
 ): CampaignState {
   const scenario =
@@ -1042,17 +1048,32 @@ export function createCampaignState(
   const isCustom = scenarioKey === 'custom';
   const heroName = customOverrides?.name?.trim() || heroPreset.name;
   const heroArchetype = customOverrides?.archetype?.trim() || heroPreset.archetype;
+  const heroRace = customOverrides?.race?.trim() || undefined;
+  const heroBackground = customOverrides?.background?.trim() || undefined;
+  const heroAlignment = customOverrides?.alignment?.trim() || undefined;
+  const heroBackstory = customOverrides?.backstory?.trim() || undefined;
   const stats = { ...(customOverrides?.stats || heroPreset.stats) };
   const conBonus = Math.max(0, Math.floor((stats.CON - 10) / 2));
   const maxHp = 12 + conBonus * 2;
 
-  const equippedEntries = (Object.entries(heroPreset.equipped) as Array<[SlotKey, string]>).map(
+  const equippedSource = customOverrides?.equipped || heroPreset.equipped;
+  const equippedEntries = (Object.entries(equippedSource) as Array<[SlotKey, string]>).map(
     ([slot, name]) => [slot, name ? createItem(name) : null] as const,
   );
   const equipped = Object.fromEntries(equippedEntries) as Record<
     SlotKey,
     ReturnType<typeof createItem> | null
   >;
+
+  const proficiencies =
+    customOverrides?.proficiencies && customOverrides.proficiencies.length > 0
+      ? [...customOverrides.proficiencies]
+      : [...heroPreset.proficiencies];
+
+  const startingGold =
+    typeof customOverrides?.startingGold === 'number' && Number.isFinite(customOverrides.startingGold)
+      ? Math.max(0, Math.round(customOverrides.startingGold))
+      : heroPreset.startingGold ?? 25;
 
   const backpack = heroPreset.backpack.map((name) => createItem(name));
   const opening = isCustom
@@ -1061,17 +1082,40 @@ export function createCampaignState(
       : scenario.opening
     : scenario.opening;
 
+  const baseMemory = isCustom ? customText.trim() || scenario.memory : scenario.memory;
+  const memory = heroBackstory ? `${baseMemory} Origem: ${heroBackstory.slice(0, 220)}` : baseMemory;
+
   const now = Date.now();
+  const baseCodex = (
+    isCustom
+      ? [{ name: 'Crônica Autoral', note: customText.trim() || 'Cenário criado pelo jogador.' }]
+      : scenario.codex
+  ).map((entry) => ({
+    id: generateId(),
+    ...entry,
+  }));
+
+  if (heroBackstory) {
+    baseCodex.unshift({
+      id: generateId(),
+      name: `Origem de ${heroName}`,
+      note: heroBackstory,
+    });
+  }
 
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     id: generateId(),
     scenarioKey,
     title: isCustom ? 'Reino Forjado' : scenario.title,
-    memory: isCustom ? customText.trim() || scenario.memory : scenario.memory,
+    memory,
     hero: {
       name: heroName,
+      race: heroRace,
       archetype: heroArchetype,
+      background: heroBackground,
+      alignment: heroAlignment,
+      backstory: heroBackstory,
       presetId: heroPreset.id,
       portraitId: customOverrides?.portraitId || heroPreset.portraitId,
       portraitUrl: customOverrides?.portraitUrl,
@@ -1084,13 +1128,13 @@ export function createCampaignState(
       equipped,
       backpack,
       currency: {
-        gold: heroPreset.startingGold ?? 25,
+        gold: startingGold,
         silver: 5,
         copper: 0,
       },
       conditions: [],
       deathSaves: { successes: 0, failures: 0, stabilized: false },
-      proficiencies: [...heroPreset.proficiencies],
+      proficiencies,
       classAbility: {
         id: generateId(),
         ...heroPreset.classAbility,
@@ -1098,13 +1142,7 @@ export function createCampaignState(
       },
       pendingLevelUps: 0,
     },
-    codex: (isCustom
-      ? [{ name: 'Crônica Autoral', note: customText.trim() || 'Cenário criado pelo jogador.' }]
-      : scenario.codex
-    ).map((entry) => ({
-      id: generateId(),
-      ...entry,
-    })),
+    codex: baseCodex,
     quests: scenario.quests.map((q) => ({
       id: generateId(),
       title: q.title,

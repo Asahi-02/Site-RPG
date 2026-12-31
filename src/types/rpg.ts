@@ -127,7 +127,11 @@ export type PortraitId =
 
 export interface Hero {
   name: string;
+  race?: string;
   archetype: string;
+  background?: string;
+  alignment?: string;
+  backstory?: string;
   presetId?: string;
   portraitId?: PortraitId;
   portraitUrl?: string;
@@ -418,6 +422,24 @@ export interface SaveSlotMeta {
   scenarioTitle: string;
   hp: number;
   maxHp: number;
+  updatedAt: number;
+}
+
+export interface SavedCharacterSheet {
+  id: string;
+  presetId: string;
+  name: string;
+  race: string;
+  archetype: string;
+  background: string;
+  alignment: string;
+  backstory: string;
+  portraitId: PortraitId;
+  portraitUrl?: string;
+  stats: Record<StatKey, number>;
+  proficiencies: SkillName[];
+  equipped: Record<SlotKey, string>;
+  startingGold: number;
   updatedAt: number;
 }
 

@@ -163,7 +163,20 @@ export function migrateCampaignState(raw: unknown): CampaignState {
     memory: typeof input.memory === 'string' && input.memory.trim() ? input.memory : scenario.memory,
     hero: {
       name: heroName,
+      race: typeof rawHero.race === 'string' && rawHero.race.trim() ? rawHero.race.trim() : undefined,
       archetype: heroArchetype,
+      background:
+        typeof rawHero.background === 'string' && rawHero.background.trim()
+          ? rawHero.background.trim()
+          : undefined,
+      alignment:
+        typeof rawHero.alignment === 'string' && rawHero.alignment.trim()
+          ? rawHero.alignment.trim()
+          : undefined,
+      backstory:
+        typeof rawHero.backstory === 'string' && rawHero.backstory.trim()
+          ? rawHero.backstory.trim()
+          : undefined,
       presetId: typeof rawHero.presetId === 'string' ? rawHero.presetId : rawPreset.id,
       portraitId:
         typeof rawHero.portraitId === 'string'

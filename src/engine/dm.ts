@@ -37,11 +37,21 @@ export function buildSystemPrompt(state: CampaignState, settings: Pick<Settings,
   const conditions = state.hero.conditions.map((c) => c.label).join(', ') || 'nenhuma';
   const quests = state.quests.filter((q) => q.status === 'ativa').map((q) => q.title).join(', ') || 'nenhuma';
 
+  const heroIdentityParts = [
+    state.hero.race,
+    state.hero.archetype,
+    state.hero.background ? `Antecedente: ${state.hero.background}` : null,
+    state.hero.alignment ? `Tendência: ${state.hero.alignment}` : null,
+  ].filter(Boolean);
+  const backstoryLine = state.hero.backstory
+    ? `\nOrigem / Traços do Herói: ${state.hero.backstory.slice(0, 260)}`
+    : '';
+
   return `Você é o Mestre de RPG de uma aventura solo medieval estilo Fablia e D&D 5e em Português Brasileiro.
 ${DM_STYLE_INSTRUCTIONS[settings.dmStyle]}
 ${LENGTH_INSTRUCTIONS[settings.narrativeLength]}
 Cenário: ${state.title} | Tempo do Dia: ${state.worldTime} | Clima: ${state.weather}.
-Herói: ${state.hero.name} (${state.hero.archetype}, Nível ${state.hero.level}, PV ${state.hero.hp}/${state.hero.maxHp}, CA ${ac}, ATQ +${atkBonus}, Ouro: ${state.hero.currency.gold} PO).
+Herói: ${state.hero.name} (${heroIdentityParts.join(', ')}, Nível ${state.hero.level}, PV ${state.hero.hp}/${state.hero.maxHp}, CA ${ac}, ATQ +${atkBonus}, Ouro: ${state.hero.currency.gold} PO).${backstoryLine}
 Condições ativas: ${conditions}. Missões ativas: ${quests}.
 ${describeEquipmentForPrompt(state.hero)}
 ${enemyLine}
