@@ -440,6 +440,19 @@ export class Dice3DRenderer {
 
   private spawnCritSparks(): void {
     const count = 48;
+    const colorsBySkin: Record<string, string[]> = {
+      obsidian: ['#fff5cc', '#f8d476'],
+      ruby: ['#ffd180', '#ff5722'],
+      ivory: ['#ffffff', '#f4dc96'],
+      emerald: ['#e8f5e9', '#69f0ae'],
+      steel: ['#ffffff', '#b0bec5'],
+      arcane: ['#e0f7fa', '#40c4ff'],
+      bone: ['#f5efe6', '#d7ccc8'],
+      celestial: ['#fffde7', '#ffd54f', '#80d8ff', '#ea80fc'],
+      shattered: ['#ffcdd2', '#e53935'],
+      luckyGold: ['#fff9c4', '#ffd740', '#ffb300'],
+    };
+    const palette = colorsBySkin[this.skinKey] || colorsBySkin.obsidian;
     this.sparks = Array.from({ length: count }, (_, i) => {
       const angle = (Math.PI * 2 * i) / count + Math.random() * 0.15;
       const speed = 1.8 + Math.random() * 2.4;
@@ -449,7 +462,7 @@ export class Dice3DRenderer {
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         life: 1,
-        color: i % 3 === 0 ? '#fff5cc' : '#f8d476',
+        color: palette[i % palette.length],
       };
     });
   }

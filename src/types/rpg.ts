@@ -269,6 +269,7 @@ export type ScenarioKey =
   | 'tavern'
   | 'catacombs'
   | 'port'
+  | 'eclipse'
   | 'custom';
 
 export interface CampaignState {
@@ -349,7 +350,10 @@ export type DiceSkinKey =
   | 'emerald'
   | 'steel'
   | 'arcane'
-  | 'bone';
+  | 'bone'
+  | 'celestial'
+  | 'shattered'
+  | 'luckyGold';
 export type DMStyle = 'sombrio' | 'epico' | 'comico' | 'brutal';
 export type NarrativeLength = 'curta' | 'media' | 'longa';
 export type FontScale = 'sm' | 'md' | 'lg';

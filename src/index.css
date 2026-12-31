@@ -245,3 +245,98 @@ body {
 .prose-story-lg {
   font-size: 18.5px;
 }
+
+/* Tokens Semânticos Globais [015] */
+:root {
+  --sem-gold: #e3b34c;
+  --sem-danger: #d94a42;
+  --sem-arcane: #7c83f7;
+  --sem-heal: #3fb36f;
+  --sem-loot: #f2a93b;
+}
+
+/* Acessibilidade [288] */
+html[data-dyslexic='true'] body {
+  letter-spacing: 0.04em;
+  word-spacing: 0.12em;
+  font-family: Arial, Verdana, sans-serif;
+}
+
+html[data-high-contrast='true'] {
+  --border-brass: #e3b34c;
+  --text-sub: #ffffff;
+}
+
+html[data-colorblind='true'] {
+  --wax-red-bright: #ff7b00;
+  --vital-green: #22b8cf;
+}
+
+html[data-anim='reduced'] *,
+html[data-anim='reduced'] *::before,
+html[data-anim='reduced'] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Vinheta de Baixa Vida [058] */
+@keyframes lowHpPulse {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.low-hp-vignette {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  box-shadow: inset 0 0 90px 24px rgba(185, 28, 28, 0.72);
+  animation: lowHpPulse 1.8s ease-in-out infinite;
+}
+
+/* Partículas e Banners Cinemáticos [047-059] */
+@keyframes chapterFade {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  15%,
+  80% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(1.02);
+  }
+}
+
+.animate-chapter-banner {
+  animation: chapterFade 2.6s ease-in-out forwards;
+}
+
+@keyframes floatFall {
+  0% {
+    transform: translateY(-10px) translateX(0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.65;
+  }
+  85% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateY(105vh) translateX(35px) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+.particle-drop {
+  animation: floatFall linear infinite;
+}

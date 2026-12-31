@@ -122,6 +122,24 @@ export function ScenarioArt({
           <path d="M54 18L36 34H54" />
         </svg>
       );
+    case 'eclipse':
+      return (
+        <svg
+          viewBox="0 0 120 64"
+          width={width}
+          height={height}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          className={className}
+          aria-hidden="true"
+        >
+          <circle cx="60" cy="30" r="18" strokeDasharray="3 2" opacity="0.6" />
+          <circle cx="60" cy="30" r="12" fill="rgba(255,224,130,0.18)" />
+          <circle cx="63" cy="28" r="10" fill="#100818" stroke="#ffe082" strokeWidth="1.4" />
+          <path d="M12 52L46 40M108 52L74 40" opacity="0.6" />
+        </svg>
+      );
     default:
       return (
         <svg

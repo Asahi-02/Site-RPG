@@ -21,8 +21,9 @@ describe('Combate, Progressão, Dados 3D e Regras D20', () => {
     });
   });
 
-  it('possui 7 cenários (6 prontos + custom) com nós de mapa e inimigos', () => {
-    expect(SCENARIO_ORDER).toHaveLength(7);
+  it('possui 8 cenários (7 prontos incluindo Endgame Abismo do Eclipse + custom) com nós de mapa e inimigos', () => {
+    expect(SCENARIO_ORDER).toHaveLength(8);
+    expect(SCENARIO_ORDER).toContain('eclipse');
     SCENARIO_ORDER.forEach((key) => {
       const sc = SCENARIOS[key];
       expect(sc.mapNodes.length).toBeGreaterThanOrEqual(4);

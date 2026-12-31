@@ -110,6 +110,9 @@ export function useSettings() {
       'steel',
       'arcane',
       'bone',
+      'celestial',
+      'shattered',
+      'luckyGold',
     ];
     setSettings((prev) => ({
       ...prev,
