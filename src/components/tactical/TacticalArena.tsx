@@ -24,7 +24,20 @@ import type {
 } from '../../types/expansion';
 import type { PortraitId } from '../../types/rpg';
 import { generateId } from '../../utils/id';
-import { HeroPortrait } from '../icons/HeroPortrait';
+import { ARENA_MAPS, resolveEnemyPortraitUrl, resolveHeroPortraitUrl } from '../../utils/assets';
+import {
+  BoltEmblem,
+  BowEmblem,
+  CoinEmblem,
+  CrownEmblem,
+  DiceEmblem,
+  EyeEmblem,
+  FlameEmblem,
+  ShieldEmblem,
+  SkullEmblem,
+  SwordsEmblem,
+  WindEmblem,
+} from '../icons/UiEmblems';
 
 interface TacticalArenaProps {
   battle: TacticalState;
@@ -91,19 +104,84 @@ const TERRAIN_DESC: Partial<Record<TerrainType, string>> = {
   exit: 'Saída Tática verde: alcance para fugir.',
 };
 
-const TERRAIN_GLYPH: Partial<Record<TerrainType, string>> = {
-  pillar: '🏛',
-  tree: '🌲',
-  water: '〰',
-  oil: '🛢',
-  fire: '🔥',
-  spikes: '⚠',
-  high_ground: '▲',
-  barrel: '💣',
-  brazier: '🕯',
-  exit: '🚪',
-  poison_cloud: '☠',
-};
+function SkillEmblem({ id, size = 20 }: { id: string; size?: number }) {
+  if (id === 'burning_hands') return <FlameEmblem size={size} className="text-orange-300" />;
+  if (id === 'arrow_rain') return <BowEmblem size={size} className="text-amber-200" />;
+  if (id === 'thunderwave') return <BoltEmblem size={size} className="text-sky-300" />;
+  if (id === 'push') return <WindEmblem size={size} className="text-emerald-200" />;
+  if (id === 'ready') return <EyeEmblem size={size} className="text-violet-200" />;
+  return <SwordsEmblem size={size} className="text-[#f2c96b]" />;
+}
+
+function TerrainEmblem({ terrain }: { terrain: TerrainType }) {
+  switch (terrain) {
+    case 'pillar':
+      return (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="#4f483d" stroke="#bba274" strokeWidth="1.4" aria-hidden="true">
+          <rect x="6" y="4" width="12" height="16" rx="1.5" />
+          <path d="M4 4h16M4 20h16" strokeWidth="2" />
+        </svg>
+      );
+    case 'tree':
+      return (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="#234229" stroke="#7ca67f" strokeWidth="1.2" aria-hidden="true">
+          <circle cx="12" cy="11" r="7" />
+          <circle cx="8" cy="12" r="4" fill="#1b3320" />
+          <circle cx="16" cy="12" r="4" fill="#2f5737" />
+        </svg>
+      );
+    case 'barrel':
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="#5e3a1f" stroke="#d9a452" strokeWidth="1.3" aria-hidden="true">
+          <ellipse cx="12" cy="12" rx="6" ry="7.5" />
+          <line x1="6.5" y1="9" x2="17.5" y2="9" />
+          <line x1="6.5" y1="15" x2="17.5" y2="15" />
+        </svg>
+      );
+    case 'brazier':
+    case 'fire':
+      return <FlameEmblem size={18} className="text-amber-400 drop-shadow-[0_0_6px_rgba(255,150,40,0.85)]" />;
+    case 'spikes':
+      return (
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="#8f97a0" stroke="#2c3138" strokeWidth="1.2" aria-hidden="true">
+          <polygon points="5,19 8,9 11,19" />
+          <polygon points="9,19 12,6 15,19" />
+          <polygon points="13,19 16,9 19,19" />
+        </svg>
+      );
+    case 'oil':
+      return <span className="h-8 w-8 rounded-full border border-stone-500/40 bg-[#17120e]/80 shadow-inner" />;
+    case 'water':
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#6bb8e0" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" aria-hidden="true">
+          <path d="M3 10c3-2 6-2 9 0s6 2 9 0" />
+          <path d="M3 15c3-2 6-2 9 0s6 2 9 0" />
+        </svg>
+      );
+    case 'high_ground':
+      return <span className="font-heading text-[11px] font-bold text-[#f2c96b]/85">▲</span>;
+    case 'exit':
+      return <ShieldEmblem size={16} className="text-emerald-300" />;
+    case 'poison_cloud':
+      return <SkullEmblem size={16} className="text-emerald-400" />;
+    default:
+      return null;
+  }
+}
+
+const HAS_TERRAIN_ICON = new Set<TerrainType>([
+  'pillar',
+  'tree',
+  'water',
+  'oil',
+  'fire',
+  'spikes',
+  'high_ground',
+  'barrel',
+  'brazier',
+  'exit',
+  'poison_cloud',
+]);
 
 type CastPhase = 'idle' | 'aiming' | 'confirming';
 
@@ -149,7 +227,7 @@ export function TacticalArena({
     return () => window.clearTimeout(t);
   }, []);
 
-  // [61][62][67][98] Static 2.5D procedural terrain layer cached on Canvas
+  // [61][62][67][98] Static 2.5D painted battlemap layer cached on Canvas (procedural fallback for jsdom)
   useEffect(() => {
     const canvas = terrainCanvasRef.current;
     if (!canvas) return;
@@ -160,59 +238,94 @@ export function TacticalArena({
     const h = battle.height * TILE_PX;
     canvas.width = w;
     canvas.height = h;
-    ctx.fillStyle = biomePal.bg;
-    ctx.fillRect(0, 0, w, h);
 
-    for (let y = 0; y < battle.height; y++) {
-      for (let x = 0; x < battle.width; x++) {
-        const tile = battle.tiles[y][x];
-        const px = x * TILE_PX;
-        const py = y * TILE_PX;
-        // Stone bridge center strip for road biome
-        const isBridge = battle.biome === 'road' && y >= 2 && y <= 5 && x >= 1 && x <= 8;
-        ctx.fillStyle = isBridge
-          ? (x + y) % 2 === 0
-            ? '#6f675b'
-            : '#625b50'
-          : (x + y) % 2 === 0
-            ? biomePal.a
-            : biomePal.b;
-        ctx.fillRect(px + 1, py + 1, TILE_PX - 2, TILE_PX - 2);
+    const drawOverlayEffects = () => {
+      // Subtle brass/stone gridlines so tactical positioning stays razor clear
+      ctx.strokeStyle = 'rgba(244, 218, 158, 0.14)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= battle.width; x++) {
+        ctx.beginPath();
+        ctx.moveTo(x * TILE_PX, 0);
+        ctx.lineTo(x * TILE_PX, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= battle.height; y++) {
+        ctx.beginPath();
+        ctx.moveTo(0, y * TILE_PX);
+        ctx.lineTo(w, y * TILE_PX);
+        ctx.stroke();
+      }
 
-        // Subtle stone bevel / plateau elevation shadow [77]
-        if (tile.elevation > 0) {
-          ctx.fillStyle = 'rgba(255, 224, 150, 0.14)';
-          ctx.fillRect(px + 2, py + 2, TILE_PX - 4, TILE_PX - 4);
-          ctx.strokeStyle = 'rgba(255, 224, 150, 0.5)';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(px + 3, py + 3, TILE_PX - 6, TILE_PX - 6);
-        }
-
-        // Cast shadows for tall obstacles [62]
-        if (tile.terrain === 'pillar' || tile.terrain === 'tree' || tile.terrain === 'barrel') {
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-          ctx.beginPath();
-          ctx.ellipse(px + TILE_PX * 0.56, py + TILE_PX * 0.68, 22, 11, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Flickering warm brazier light halo [67]
-        if (tile.terrain === 'brazier' || tile.terrain === 'fire') {
-          const grad = ctx.createRadialGradient(
-            px + TILE_PX / 2,
-            py + TILE_PX / 2,
-            4,
-            px + TILE_PX / 2,
-            py + TILE_PX / 2,
-            TILE_PX * 1.4,
-          );
-          grad.addColorStop(0, 'rgba(255, 168, 60, 0.42)');
-          grad.addColorStop(1, 'rgba(255, 120, 20, 0)');
-          ctx.fillStyle = grad;
-          ctx.fillRect(px - TILE_PX, py - TILE_PX, TILE_PX * 3, TILE_PX * 3);
+      for (let y = 0; y < battle.height; y++) {
+        for (let x = 0; x < battle.width; x++) {
+          const tile = battle.tiles[y][x];
+          const px = x * TILE_PX;
+          const py = y * TILE_PX;
+          if (tile.elevation > 0) {
+            ctx.fillStyle = 'rgba(255, 224, 150, 0.12)';
+            ctx.fillRect(px + 2, py + 2, TILE_PX - 4, TILE_PX - 4);
+          }
+          if (tile.terrain === 'pillar' || tile.terrain === 'tree' || tile.terrain === 'barrel') {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.beginPath();
+            ctx.ellipse(px + TILE_PX * 0.54, py + TILE_PX * 0.66, 20, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (tile.terrain === 'brazier' || tile.terrain === 'fire') {
+            const grad = ctx.createRadialGradient(
+              px + TILE_PX / 2,
+              py + TILE_PX / 2,
+              4,
+              px + TILE_PX / 2,
+              py + TILE_PX / 2,
+              TILE_PX * 1.6,
+            );
+            grad.addColorStop(0, 'rgba(255, 174, 68, 0.42)');
+            grad.addColorStop(1, 'rgba(255, 110, 20, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(px - TILE_PX, py - TILE_PX, TILE_PX * 3, TILE_PX * 3);
+          }
         }
       }
-    }
+    };
+
+    const drawProceduralBase = () => {
+      ctx.fillStyle = biomePal.bg;
+      ctx.fillRect(0, 0, w, h);
+      for (let y = 0; y < battle.height; y++) {
+        for (let x = 0; x < battle.width; x++) {
+          const px = x * TILE_PX;
+          const py = y * TILE_PX;
+          const isBridge = battle.biome === 'road' && y >= 2 && y <= 5 && x >= 1 && x <= 8;
+          ctx.fillStyle = isBridge
+            ? (x + y) % 2 === 0
+              ? '#6f675b'
+              : '#625b50'
+            : (x + y) % 2 === 0
+              ? biomePal.a
+              : biomePal.b;
+          ctx.fillRect(px + 1, py + 1, TILE_PX - 2, TILE_PX - 2);
+        }
+      }
+      drawOverlayEffects();
+    };
+
+    drawProceduralBase();
+
+    const mapSrc = ARENA_MAPS[battle.biome];
+    if (!mapSrc || typeof Image === 'undefined') return;
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      drawOverlayEffects();
+    };
+    img.src = mapSrc;
+    return () => {
+      cancelled = true;
+    };
   }, [battle.tiles, battle.width, battle.height, battle.biome, biomePal]);
 
   // Reachable cells & A* hover path [47][48]
@@ -583,46 +696,66 @@ export function TacticalArena({
         shake ? 'animate-shake' : ''
       }`}
     >
-      {/* [75] Banner Início de Combate */}
+      {/* [75] Banner Início de Combate (faixa segura sem bloquear grid) */}
       {showIntroBanner && (
         <div className="pointer-events-none absolute inset-x-0 top-14 z-40 flex justify-center">
-          <span className="font-display rounded border-2 border-[#cfa246] bg-black/85 px-6 py-1.5 text-lg tracking-[0.2em] text-[#f2c96b] shadow-2xl animate-fade-slide">
-            ⚔ COMBATE INICIADO ⚔
+          <span className="font-display flex items-center gap-2 rounded border-2 border-[#cfa246] bg-[#140d07]/90 px-6 py-1.5 text-sm tracking-[0.2em] text-[#f2c96b] shadow-2xl animate-fade-slide">
+            <SwordsEmblem size={16} /> COMBATE INICIADO <SwordsEmblem size={16} />
           </span>
         </div>
       )}
 
-      {/* [68] Barra de Iniciativa Estilizada no Topo com Retratos */}
+      {/* [68] Barra de Iniciativa Estilizada no Topo com Retratos Pintados */}
       {!photoMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cfa246]/40 pb-2">
+        <div className="surface-leather flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#8b6830]/65 px-2.5 py-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {battle.tokens
               .filter((t) => t.hp > 0)
               .sort((a, b) => b.initiative - a.initiative)
-              .map((tok, idx) => (
-                <button
-                  key={tok.id}
-                  type="button"
-                  onClick={() => setInspectedId(tok.id)}
-                  className={`flex cursor-pointer flex-col items-center rounded-md border px-2 py-1 text-[9.5px] transition ${
-                    tok.id === 'hero' && !showEnemyTurnBanner
-                      ? 'border-[#f4cb6b] bg-[#362411] ring-2 ring-[#f4cb6b]/60 shadow-[0_0_12px_rgba(244,203,107,0.4)]'
-                      : tok.team === 'enemy'
-                        ? 'border-rose-500/70 bg-rose-950/60 text-rose-100'
-                        : 'border-sky-400/70 bg-sky-950/60 text-sky-100'
-                  }`}
-                >
-                  <span className="font-heading font-bold leading-tight">
-                    {idx === 0 ? '▸ ' : ''}
-                    {tok.name.split(' ')[0]}
-                  </span>
-                  <span className="text-[8.5px] opacity-80">PV {tok.hp}/{tok.maxHp}</span>
-                </button>
-              ))}
+              .map((tok, idx) => {
+                const tokPortrait =
+                  tok.team === 'enemy'
+                    ? resolveEnemyPortraitUrl(tok.name, tok.isBoss)
+                    : resolveHeroPortraitUrl({
+                        customUrl: tok.portraitUrl,
+                        portraitId: tok.portraitId as PortraitId | undefined,
+                      });
+                return (
+                  <button
+                    key={tok.id}
+                    type="button"
+                    onClick={() => setInspectedId(tok.id)}
+                    className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[9.5px] transition ${
+                      tok.id === 'hero' && !showEnemyTurnBanner
+                        ? 'border-[#f4cb6b] bg-[#362411] ring-2 ring-[#f4cb6b]/55 shadow-[0_0_12px_rgba(244,203,107,0.38)]'
+                        : tok.team === 'enemy'
+                          ? 'border-rose-500/70 bg-[#2a1214] text-rose-100'
+                          : 'border-sky-400/70 bg-[#12202c] text-sky-100'
+                    }`}
+                  >
+                    <img
+                      src={tokPortrait}
+                      alt={tok.name}
+                      className={`h-7 w-7 rounded-full border object-cover object-top ${
+                        tok.team === 'hero' ? 'border-[#f2c96b]' : tok.team === 'enemy' ? 'border-rose-400' : 'border-sky-300'
+                      }`}
+                    />
+                    <div className="text-left leading-tight">
+                      <span className="font-heading block font-bold">
+                        {idx === 0 ? '▸ ' : ''}
+                        {tok.name.split(' ')[0]}
+                      </span>
+                      <span className="text-[8.5px] opacity-80">
+                        {tok.hp}/{tok.maxHp} PV
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
           </div>
 
-          <div className="flex items-center gap-1 text-[10px]">
-            <span className="hidden rounded bg-black/50 px-2 py-0.5 text-[#ccb793] sm:inline">
+          <div className="flex flex-wrap items-center gap-1 text-[10px]">
+            <span className="hidden rounded border border-[#8b6830]/40 bg-[#140d07]/85 px-2 py-0.5 text-[#cbb48c] sm:inline">
               {biomePal.label} • T{battle.round}
             </span>
             {(['split', 'tactical', 'narrative'] as CombatViewMode[]).map((vm) => (
@@ -631,7 +764,7 @@ export function TacticalArena({
                 type="button"
                 onClick={() => onChangeViewMode(vm)}
                 className={`font-heading cursor-pointer rounded px-2 py-0.5 text-[9px] uppercase ${
-                  combatViewMode === vm ? 'bg-[#cfa246] font-bold text-black' : 'border border-[#5a4326] bg-[#21160e] text-[#ccb793]'
+                  combatViewMode === vm ? 'btn-brass font-bold' : 'border border-[#6d5029] bg-[#1e140c] text-[#cbb48c]'
                 }`}
               >
                 {vm === 'split' ? 'Split' : vm === 'tactical' ? 'Mapa' : 'Texto'}
@@ -641,24 +774,24 @@ export function TacticalArena({
               type="button"
               onClick={() => setInlineRollMode((m) => !m)}
               title="Alternar rolagem inline rápida"
-              className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-1.5 py-0.5 text-[9.5px] text-amber-200"
+              className="cursor-pointer rounded border border-[#6d5029] bg-[#1e140c] px-2 py-0.5 text-[9.5px] text-[#f2c96b]"
             >
-              {inlineRollMode ? '⚡ Inline' : '🎬 3D'}
+              {inlineRollMode ? 'Inline' : '3D'}
             </button>
             <button
               type="button"
               onClick={() => setShowLogDrawer((l) => !l)}
-              className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-1.5 py-0.5 text-[9.5px] text-[#ccb793]"
+              className="cursor-pointer rounded border border-[#6d5029] bg-[#1e140c] px-2 py-0.5 text-[9.5px] text-[#cbb48c]"
             >
               Log
             </button>
             <button
               type="button"
               onClick={() => setPhotoMode((p) => !p)}
-              className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-1.5 py-0.5 text-[9.5px]"
+              className="cursor-pointer rounded border border-[#6d5029] bg-[#1e140c] px-2 py-0.5 text-[9.5px] text-[#cbb48c]"
               title="Modo Foto"
             >
-              📷
+              Foto
             </button>
           </div>
         </div>
@@ -728,34 +861,52 @@ export function TacticalArena({
                   }`}
                 >
                   {scorch && <span className="pointer-events-none absolute inset-1 rounded-full bg-black/35 blur-[2px]" />}
-                  {!token && TERRAIN_GLYPH[tile.terrain] && (
-                    <span className="text-lg drop-shadow">{TERRAIN_GLYPH[tile.terrain]}</span>
+                  {!token && HAS_TERRAIN_ICON.has(tile.terrain) && (
+                    <span className="pointer-events-none drop-shadow">
+                      <TerrainEmblem terrain={tile.terrain} />
+                    </span>
                   )}
-                  {!token && isLoot && <span className="animate-bounce text-base">💰</span>}
+                  {!token && isLoot && (
+                    <span className="animate-bounce text-[#f2c96b] drop-shadow">
+                      <CoinEmblem size={18} />
+                    </span>
+                  )}
 
-                  {/* Token Circular com Moldura Metálica & Anel de PV [63] */}
+                  {/* Token Circular com Retrato Pintado, Moldura Metálica & Anel de PV [63] */}
                   {token && (
                     <div
-                      className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-[3px] transition-transform duration-200 ${
+                      className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-[3px] shadow-[0_4px_12px_rgba(0,0,0,0.7)] transition-transform duration-200 ${
                         token.team === 'hero'
-                          ? 'border-[#f4cb6b] bg-[#2a1d11] shadow-[0_0_16px_rgba(244,203,107,0.7)]'
+                          ? 'border-[#f4cb6b] bg-[#2a1d11] shadow-[0_0_16px_rgba(244,203,107,0.75)]'
                           : token.team === 'ally'
                             ? 'border-sky-400 bg-sky-950'
                             : token.isBoss
-                              ? 'border-rose-400 bg-rose-950 ring-2 ring-amber-300/70'
+                              ? 'border-rose-400 bg-rose-950 ring-2 ring-amber-300/80'
                               : 'border-rose-500 bg-stone-900'
                       } ${isArea && token.team === 'enemy' ? 'ring-2 ring-orange-300 scale-105' : ''} ${
                         lungeId === token.id ? 'translate-x-2 -translate-y-1 scale-110' : ''
                       }`}
                     >
-                      {/* [65] Círculo Rúnico de Conjuração sob o Herói */}
                       {token.id === 'hero' && phase !== 'idle' && (
-                        <span className="pointer-events-none absolute inset-0 rounded-full border-2 border-dashed border-orange-300 animate-spin" />
+                        <span className="pointer-events-none absolute inset-0 z-10 rounded-full border-2 border-dashed border-orange-300 animate-spin" />
                       )}
-                      {token.portraitId ? (
-                        <HeroPortrait portraitId={token.portraitId as PortraitId} portraitUrl={token.portraitUrl} name={token.name} size={40} />
-                      ) : (
-                        <span className="text-base">{token.isBoss ? '👑' : token.team === 'enemy' ? '👺' : '🛡'}</span>
+                      <img
+                        src={
+                          token.team === 'enemy'
+                            ? resolveEnemyPortraitUrl(token.name, token.isBoss)
+                            : resolveHeroPortraitUrl({
+                                customUrl: token.portraitUrl,
+                                portraitId: token.portraitId as PortraitId | undefined,
+                              })
+                        }
+                        alt={token.name}
+                        className="h-full w-full object-cover object-top"
+                      />
+                      {token.isBoss && (
+                        <CrownEmblem
+                          size={12}
+                          className="absolute top-0.5 text-amber-300 drop-shadow"
+                        />
                       )}
                       <span
                         className="absolute bottom-0 left-0 h-1.5 transition-all"
@@ -924,7 +1075,7 @@ export function TacticalArena({
             )}
           </div>
 
-          {/* Slots 1–6 Habilidades */}
+          {/* Slots 1–6 Habilidades com Emblemas Metálicos */}
           <div className="flex flex-wrap gap-1.5">
             {ARENA_SKILLS.map((sk) => {
               const selected = phase !== 'idle' && activeSkillId === sk.id;
@@ -935,33 +1086,35 @@ export function TacticalArena({
                   disabled={!actionAvail && sk.costType === 'action'}
                   onClick={() => handlePrepareSkill(sk)}
                   title={`${sk.name} (${sk.areaLabel})`}
-                  className={`relative flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded border-2 text-lg transition disabled:opacity-40 ${
+                  className={`relative flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded border-2 transition disabled:opacity-40 ${
                     selected
-                      ? 'border-[#f8df95] bg-[#5c3614] shadow-[0_0_14px_rgba(248,223,149,0.55)]'
-                      : 'border-[#8f6c28] bg-[#18100a] hover:border-[#f2c96b]'
+                      ? 'border-[#f8df95] bg-gradient-to-b from-[#6a3b14] to-[#2e1808] shadow-[0_0_14px_rgba(248,223,149,0.55)]'
+                      : 'border-[#9d7734] bg-gradient-to-b from-[#2a1c11] to-[#140d07] hover:border-[#f2c96b]'
                   }`}
                 >
-                  <span className="absolute top-0.5 left-1 text-[8px] font-bold text-[#f2c96b]">{sk.key}</span>
-                  <span>{sk.icon}</span>
+                  <span className="absolute top-0.5 left-1 text-[8px] font-bold text-[#f2c96b]">
+                    {sk.key}
+                  </span>
+                  <SkillEmblem id={sk.id} size={20} />
                 </button>
               );
             })}
           </div>
 
-          {/* Botão D20 3D Central */}
+          {/* Botão D20 Central */}
           <button
             type="button"
             onClick={onOpenDiceRoll}
-            className="font-heading flex cursor-pointer items-center gap-1.5 rounded-full border-2 border-[#f2c96b] bg-gradient-to-b from-[#4d3518] to-[#23160a] px-3 py-1.5 text-[10.5px] font-bold uppercase text-[#f2c96b] shadow"
+            className="btn-brass font-heading flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-[10.5px] font-bold uppercase"
           >
-            🎲 D20
+            <DiceEmblem size={15} /> D20
           </button>
 
           {/* Economia de Turno + Encerrar Turno */}
           <div className="flex flex-wrap items-center gap-2 text-[10px]">
             <div className="flex flex-col leading-tight text-[#ccb793]">
               <span>Ação: <strong className={actionAvail ? 'text-emerald-300' : 'text-stone-500'}>{actionAvail ? '✓' : '—'}</strong></span>
-              <span>Ação Bônus: <strong className={bonusAvail ? 'text-emerald-300' : 'text-stone-500'}>{bonusAvail ? '✓' : '—'}</strong></span>
+              <span>Bônus: <strong className={bonusAvail ? 'text-emerald-300' : 'text-stone-500'}>{bonusAvail ? '✓' : '—'}</strong></span>
               <span>Mov.: <strong className="text-sky-300">{heroToken?.moveLeft ?? 0}/{heroToken?.moveRange ?? 4}</strong></span>
             </div>
             {battle.undoMoveSnapshot && (
@@ -977,7 +1130,7 @@ export function TacticalArena({
               value={battle.stance}
               aria-label="Postura de combate"
               onChange={(e) => onUpdateBattle({ ...battle, stance: e.target.value as CombatStance })}
-              className="hidden rounded border border-[#5a4326] bg-[#140d08] px-1.5 py-1 text-[9.5px] text-[#f3e6ca] xl:block"
+              className="hidden whitespace-nowrap rounded border border-[#8b6830] bg-[#140d08] px-2 py-1 text-[10px] text-[#f3e6ca] xl:block"
             >
               <option value="balanced">Equilibrada</option>
               <option value="offensive">Ofensiva</option>
@@ -986,7 +1139,7 @@ export function TacticalArena({
             <button
               type="button"
               onClick={() => setZoom((z) => (z === 1 ? 0.85 : 1))}
-              className="hidden cursor-pointer rounded border border-[#5a4326] px-1.5 py-1 text-[9.5px] text-[#ccb793] sm:block"
+              className="hidden cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-1.5 py-1 text-[9.5px] text-[#cbb48c] sm:block"
               title="Zoom"
             >
               ⌖
@@ -994,10 +1147,10 @@ export function TacticalArena({
             <button
               type="button"
               onClick={handleEndTurn}
-              className={`font-heading cursor-pointer rounded border border-[#cfa246] px-3.5 py-2 text-[10.5px] font-bold uppercase ${
+              className={`font-heading cursor-pointer rounded px-3.5 py-2 text-[10.5px] font-bold uppercase ${
                 !actionAvail
-                  ? 'bg-[#f2c96b] text-[#190f05] animate-pulse shadow-[0_0_16px_rgba(242,201,107,0.6)]'
-                  : 'bg-[#1a1109] text-[#f2c96b]'
+                  ? 'btn-brass animate-pulse'
+                  : 'border border-[#cfa246] bg-[#1a1109] text-[#f2c96b] hover:border-[#f2c96b]'
               }`}
             >
               Encerrar Turno

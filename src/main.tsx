@@ -10,7 +10,15 @@ import '@fontsource/eb-garamond/500.css';
 import '@fontsource/eb-garamond/400-italic.css';
 import '@fontsource/eb-garamond/700.css';
 import './index.css';
+import { TEXTURES } from './utils/assets';
 import App from './App';
+
+if (typeof document !== 'undefined') {
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--tex-oak', `url("${TEXTURES.oak}")`);
+  rootStyle.setProperty('--tex-leather', `url("${TEXTURES.leather}")`);
+  rootStyle.setProperty('--tex-parchment', `url("${TEXTURES.parchment}")`);
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -117,8 +117,8 @@ export function AtmosphericOverlay({
 
       {/* Cartão Cinemático de Capítulo + [126] Dica de Transição */}
       {chapterBanner && (
-        <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-4">
-          <div className="chapter-banner rounded-md border border-[var(--border-brass-bright)] bg-black/85 px-6 py-3 text-center shadow-2xl">
+        <div className="pointer-events-none fixed inset-x-0 top-28 z-40 flex justify-center px-4">
+          <div className="surface-leather rounded-md border-2 border-[#d9ac4e] px-6 py-2.5 text-center shadow-2xl">
             <span className="font-heading block text-[10px] tracking-[0.22em] uppercase text-[var(--border-brass-bright)]">
               ❖ Novo Capítulo ❖
             </span>

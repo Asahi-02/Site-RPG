@@ -13,6 +13,18 @@ import {
   type EnrichedTalentNode,
 } from '../engine/skillTreeDag';
 import type { TalentNode } from '../types/expansion';
+import {
+  BoltEmblem,
+  BowEmblem,
+  CrownEmblem,
+  FlameEmblem,
+  LockEmblem,
+  ShieldEmblem,
+  SkullEmblem,
+  SnowflakeEmblem,
+  SparkleEmblem,
+  SwordsEmblem,
+} from './icons/UiEmblems';
 
 interface ClassTreePanelProps {
   presetId?: string;
@@ -25,15 +37,20 @@ interface ClassTreePanelProps {
   gold: number;
   heroName?: string;
   previewOnly?: boolean;
+  expanded?: boolean;
   onUnlockTalent?: (node: TalentNode) => void;
-  onConfirmBuild?: (nextUnlocked: string[], nextRanks: Record<string, number>, pointsSpentDelta: number) => void;
+  onConfirmBuild?: (
+    nextUnlocked: string[],
+    nextRanks: Record<string, number>,
+    pointsSpentDelta: number,
+  ) => void;
   onRespec?: () => void;
 }
 
-const COL_W = 138;
-const ROW_H = 98;
-const PAD_X = 64;
-const PAD_Y = 58;
+const COL_W = 148;
+const ROW_H = 90;
+const PAD_X = 56;
+const PAD_Y = 44;
 const NODE_SZ = 58;
 
 const TIER_LABELS: Array<{ tier: number; label: string; col: number }> = [
@@ -54,41 +71,42 @@ function nodeCenter(node: EnrichedTalentNode) {
 function tierBorderClass(tier: number, unlocked: boolean, available: boolean) {
   if (tier === 5) {
     return unlocked
-      ? 'border-amber-200 ring-2 ring-amber-400/90 shadow-[0_0_20px_rgba(251,191,36,0.65)]'
-      : 'border-amber-500/80 ring-1 ring-amber-500/40';
+      ? 'border-[#e8be4f] ring-2 ring-[#f4d475] shadow-[0_0_22px_rgba(232,175,52,0.65)]'
+      : 'border-[#a67d2e] ring-1 ring-[#cfa246]/50';
   }
   if (tier >= 3) {
     return unlocked
-      ? 'border-[#f4cb6b] shadow-[0_0_16px_rgba(244,203,107,0.45)]'
+      ? 'border-[#d9ac4e] shadow-[0_0_16px_rgba(217,172,78,0.5)]'
       : available
-        ? 'border-[#cfa246] animate-pulse'
-        : 'border-[#8f7438]';
+        ? 'border-[#c99530] ring-2 ring-[#f2c96b]/60'
+        : 'border-[#7a6136]';
   }
   if (tier === 2) {
     return unlocked
-      ? 'border-slate-200 shadow-[0_0_12px_rgba(226,232,240,0.4)]'
+      ? 'border-[#d4dbe3] shadow-[0_0_14px_rgba(212,219,227,0.5)]'
       : available
-        ? 'border-[#cfa246] animate-pulse'
-        : 'border-slate-500';
+        ? 'border-[#c99530] ring-2 ring-[#f2c96b]/60'
+        : 'border-[#5a6066]';
   }
   return unlocked
-    ? 'border-[#f2c96b] shadow-[0_0_14px_rgba(242,201,107,0.45)]'
+    ? 'border-[#d9ac4e] shadow-[0_0_14px_rgba(217,172,78,0.5)]'
     : available
-      ? 'border-[#e6be5c] animate-pulse'
-      : 'border-[#7c5c34]';
+      ? 'border-[#b98628] ring-2 ring-[#f2c96b]/70'
+      : 'border-[#6d502e]';
 }
 
-function glyphForNode(node: EnrichedTalentNode): string {
-  if (node.weaponMastery) return '⚔';
-  if (node.element === 'fogo') return '🔥';
-  if (node.element === 'raio') return '⚡';
-  if (node.element === 'gelo') return '❄';
-  if (node.element === 'veneno') return '☠';
-  if (node.element === 'sagrado') return '✦';
-  if (node.element === 'sombrio') return '☽';
-  if (node.shape === 'ultimate') return '★';
-  if (node.shape === 'active') return '🏹';
-  return '🛡';
+function NodeGlyph({ node, locked }: { node: EnrichedTalentNode; locked: boolean }) {
+  const cls = `transition ${locked ? 'text-stone-400 opacity-50' : 'text-[#f8e1a2]'}`;
+  if (node.weaponMastery) return <SwordsEmblem size={24} className={cls} />;
+  if (node.element === 'fogo') return <FlameEmblem size={24} className={locked ? cls : 'text-amber-300'} />;
+  if (node.element === 'raio') return <BoltEmblem size={24} className={locked ? cls : 'text-sky-300'} />;
+  if (node.element === 'gelo') return <SnowflakeEmblem size={24} className={locked ? cls : 'text-cyan-200'} />;
+  if (node.element === 'veneno') return <SkullEmblem size={24} className={locked ? cls : 'text-emerald-300'} />;
+  if (node.element === 'sagrado') return <SparkleEmblem size={24} className={locked ? cls : 'text-amber-200'} />;
+  if (node.element === 'sombrio') return <SkullEmblem size={24} className={locked ? cls : 'text-violet-300'} />;
+  if (node.shape === 'ultimate') return <CrownEmblem size={24} className={locked ? cls : 'text-[#f5d06e]'} />;
+  if (node.shape === 'active') return <BowEmblem size={24} className={cls} />;
+  return <ShieldEmblem size={24} className={cls} />;
 }
 
 export function ClassTreePanel({
@@ -102,6 +120,7 @@ export function ClassTreePanel({
   gold,
   heroName = 'Herói',
   previewOnly = false,
+  expanded = false,
   onUnlockTalent,
   onConfirmBuild,
   onRespec,
@@ -117,7 +136,7 @@ export function ClassTreePanel({
   const [selectedId, setSelectedId] = useState<string>(tree.nodes[0]?.id || '');
   const [justUnlockedFlash, setJustUnlockedFlash] = useState(false);
   const [dagError, setDagError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(0.92);
+  const [zoom, setZoom] = useState(expanded ? 0.88 : 0.82);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
@@ -130,16 +149,27 @@ export function ClassTreePanel({
   const hoveredNode = tree.nodes.find((n) => n.id === hoveredId) || null;
   const selectedNode = tree.nodes.find((n) => n.id === selectedId) || tree.nodes[0];
   const trail = useMemo(
-    () => (hoveredId ? getPrerequisiteTrail(tree, hoveredId) : { nodeIds: new Set<string>(), edgeKeys: new Set<string>() }),
+    () =>
+      hoveredId
+        ? getPrerequisiteTrail(tree, hoveredId)
+        : { nodeIds: new Set<string>(), edgeKeys: new Set<string>() },
     [tree, hoveredId],
   );
-  const buildSummary = useMemo(() => computePassiveBuildSummary(tree, activeRanks), [tree, activeRanks]);
+  const buildSummary = useMemo(
+    () => computePassiveBuildSummary(tree, activeRanks),
+    [tree, activeRanks],
+  );
 
   const canvasW = PAD_X * 2 + 5 * COL_W + NODE_SZ;
   const canvasH = PAD_Y * 2 + 4 * ROW_H + NODE_SZ + 28;
 
   const edges = useMemo(() => {
-    const list: Array<{ key: string; from: EnrichedTalentNode; to: EnrichedTalentNode; unlocked: boolean }> = [];
+    const list: Array<{
+      key: string;
+      from: EnrichedTalentNode;
+      to: EnrichedTalentNode;
+      unlocked: boolean;
+    }> = [];
     for (const node of tree.nodes) {
       if (!node.requires) continue;
       for (const reqId of node.requires) {
@@ -226,22 +256,26 @@ export function ClassTreePanel({
 
   return (
     <section
-      className={`ornate-frame relative flex flex-col overflow-hidden rounded-lg bg-[#1b120b] text-[#f3e6ca] shadow-2xl ${
-        justUnlockedFlash ? 'ring-2 ring-amber-300' : ''
+      className={`surface-oak ornate-frame relative flex flex-col overflow-hidden rounded-lg text-[#26170b] ${
+        justUnlockedFlash ? 'ring-2 ring-[#f5d06e]' : ''
       }`}
     >
-      {/* Topo Ornamentado */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cfa246]/55 bg-gradient-to-r from-[#281b11] via-[#342316] to-[#281b11] px-4 py-2.5">
+      {/* Topo em Madeira Escura & Latão */}
+      <div
+        className={`surface-leather flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#a98137] px-4 py-2.5 text-[#f4e8ce] ${
+          expanded ? 'pr-14' : ''
+        }`}
+      >
         <div>
-          <span className="font-heading block text-[9.5px] tracking-[0.2em] uppercase text-[#cfa246]">
-            Árvore de Habilidades / {tree.className}
+          <span className="font-heading block text-[9.5px] tracking-[0.2em] uppercase text-[#d9ac4e]">
+            Árvore de Habilidades • {heroName}
           </span>
           <h3 className="font-display text-lg tracking-wide text-[#f2c96b]">
             RAMIFICAÇÕES DE CLASSE — {tree.className.toUpperCase()}
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-          <span className="font-heading rounded border border-indigo-400/60 bg-indigo-950/60 px-2 py-0.5 text-indigo-200">
+        <div className="flex flex-wrap items-center gap-2 text-[10px]">
+          <span className="font-heading rounded border border-[#5f82a3]/70 bg-[#13202e] px-2.5 py-0.5 font-bold text-sky-200">
             {tree.resourceType}: {currentResource}/{maxResource}
           </span>
           {!previewOnly && onRespec && (
@@ -249,7 +283,7 @@ export function ClassTreePanel({
               type="button"
               disabled={gold < 25 || committedSpent === 0}
               onClick={onRespec}
-              className="font-heading cursor-pointer rounded border border-[#cfa246]/60 bg-[#140d08] px-2 py-0.5 uppercase text-[#ccb793] disabled:opacity-40"
+              className="font-heading cursor-pointer rounded border border-[#9d7734] bg-[#140d08] px-2.5 py-0.5 uppercase text-[#dfcbab] hover:border-[#f2c96b] disabled:opacity-40"
             >
               Respec (25 PO)
             </button>
@@ -258,8 +292,8 @@ export function ClassTreePanel({
       </div>
 
       {/* Filtros & Zoom */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cfa246]/25 bg-[#140d08]/90 px-3 py-1.5 text-[10px]">
-        <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#8b6830]/50 bg-[#19110a]/95 px-3 py-1.5 text-[10px]">
+        <div className="flex flex-wrap gap-1.5">
           {([
             { id: 'all', label: 'Todas' },
             { id: 'active', label: 'Ativas' },
@@ -270,10 +304,10 @@ export function ClassTreePanel({
               key={f.id}
               type="button"
               onClick={() => setFilter(f.id)}
-              className={`font-heading cursor-pointer rounded border px-2 py-0.5 uppercase transition ${
+              className={`font-heading cursor-pointer rounded border px-2.5 py-0.5 uppercase transition ${
                 filter === f.id
-                  ? 'border-[#f2c96b] bg-[#cfa246] font-bold text-[#190f05]'
-                  : 'border-[#5a4326] bg-[#21160e] text-[#ccb793]'
+                  ? 'btn-brass font-bold'
+                  : 'border-[#6d5029] bg-[#24180f] text-[#cbb48c] hover:border-[#cfa246]'
               }`}
             >
               {f.label}
@@ -284,7 +318,7 @@ export function ClassTreePanel({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))))}
-            className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-2 py-0.5 text-[#f2c96b]"
+            className="cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#f2c96b]"
             title="Reduzir zoom"
           >
             −
@@ -292,10 +326,10 @@ export function ClassTreePanel({
           <button
             type="button"
             onClick={() => {
-              setZoom(0.92);
+              setZoom(expanded ? 1.0 : 0.88);
               setPan({ x: 0, y: 0 });
             }}
-            className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-2 py-0.5 text-[#ccb793]"
+            className="cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#dfcbab]"
             title="Centralizar árvore"
           >
             ⌖
@@ -303,7 +337,7 @@ export function ClassTreePanel({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))))}
-            className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-2 py-0.5 text-[#f2c96b]"
+            className="cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#f2c96b]"
             title="Aumentar zoom"
           >
             +
@@ -311,273 +345,272 @@ export function ClassTreePanel({
         </div>
       </div>
 
-      {/* Canvas Pan & Zoom */}
-      <div
-        className="relative h-[380px] w-full cursor-grab overflow-hidden active:cursor-grabbing sm:h-[440px]"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 48%, rgba(207,162,70,0.14) 0%, #1b120b 62%, #110b07 100%)',
-        }}
-        onPointerDown={(e) => {
-          if ((e.target as HTMLElement).closest('button')) return;
-          dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
-        }}
-        onPointerMove={(e) => {
-          if (!dragRef.current) return;
-          setPan({
-            x: dragRef.current.px + (e.clientX - dragRef.current.x),
-            y: dragRef.current.py + (e.clientY - dragRef.current.y),
-          });
-        }}
-        onPointerUp={() => {
-          dragRef.current = null;
-        }}
-        onPointerLeave={() => {
-          dragRef.current = null;
-        }}
-        onWheel={(e) => {
-          setZoom((z) => Math.max(0.55, Math.min(1.4, Number((z - e.deltaY * 0.0008).toFixed(2)))));
-        }}
-      >
-        {/* [14] Silhueta/Emblema Translúcido ao Fundo */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 260 260"
-          className="pointer-events-none absolute top-1/2 left-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 opacity-[0.09]"
-        >
-          <circle cx="130" cy="130" r="118" stroke="#cfa246" strokeWidth="2" strokeDasharray="8 6" fill="none" />
-          <circle cx="130" cy="130" r="88" stroke="#cfa246" strokeWidth="1.5" fill="none" />
-          <path d="M130 34L202 74V186L130 226L58 186V74L130 34Z" stroke="#cfa246" strokeWidth="2" fill="none" />
-          <text x="130" y="142" textAnchor="middle" fill="#cfa246" fontSize="30" fontFamily="Georgia, serif">
-            {heroName.slice(0, 1).toUpperCase()}
-          </text>
-        </svg>
-
+      {/* Pergaminho Desdobrado sobre a Mesa (Ref: ref-02-arvore-pergaminho) */}
+      <div className="p-2 sm:p-3">
         <div
-          className="relative"
-          style={{
-            width: `${canvasW}px`,
-            height: `${canvasH}px`,
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-            transformOrigin: 'top left',
+          className={`surface-parchment relative w-full cursor-grab overflow-auto rounded-md border-[3px] border-[#8b6830] active:cursor-grabbing ${
+            expanded ? 'h-[470px] sm:h-[490px]' : 'h-[380px]'
+          }`}
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('button')) return;
+            dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+          }}
+          onPointerMove={(e) => {
+            if (!dragRef.current) return;
+            setPan({
+              x: dragRef.current.px + (e.clientX - dragRef.current.x),
+              y: dragRef.current.py + (e.clientY - dragRef.current.y),
+            });
+          }}
+          onPointerUp={() => {
+            dragRef.current = null;
+          }}
+          onPointerLeave={() => {
+            dragRef.current = null;
+          }}
+          onWheel={(e) => {
+            if (!e.ctrlKey) return;
+            setZoom((z) =>
+              Math.max(0.55, Math.min(1.4, Number((z - e.deltaY * 0.001).toFixed(2)))),
+            );
           }}
         >
-          {/* Marcadores de Tier */}
-          {TIER_LABELS.map((tl) => (
-            <span
-              key={tl.tier}
-              style={{ left: `${PAD_X + tl.col * COL_W}px`, top: '14px' }}
-              className="font-heading absolute rounded border border-[#cfa246]/30 bg-black/50 px-2 py-0.5 text-[9px] uppercase text-[#cfa246]/80"
-            >
-              {tl.label}
-            </span>
-          ))}
-
-          {/* Placas de Ramo */}
-          {tree.branchPlates.map((plate) => (
-            <span
-              key={plate.label}
-              style={{
-                left: `${PAD_X + plate.col * COL_W - 8}px`,
-                top: `${PAD_Y + plate.row * ROW_H - 22}px`,
-              }}
-              className="font-heading pointer-events-none absolute z-10 rounded-sm border border-[#cfa246] bg-gradient-to-b from-[#3d2b1b] to-[#23170e] px-2 py-0.5 text-[8.5px] font-bold tracking-wider text-[#f2c96b] shadow"
-            >
-              {plate.label}
-            </span>
-          ))}
-
-          {/* [01][03][11] Caminhos Ortogonais SVG */}
+          {/* Marca d'água heráldica sutil no pergaminho */}
           <svg
-            width={canvasW}
-            height={canvasH}
-            className="pointer-events-none absolute inset-0"
+            aria-hidden="true"
+            viewBox="0 0 260 260"
+            className="pointer-events-none absolute top-1/2 left-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 opacity-[0.07]"
           >
-            {edges.map((edge) => {
-              const a = nodeCenter(edge.from);
-              const b = nodeCenter(edge.to);
-              const midX = (a.cx + b.cx) / 2;
-              const d = `M ${a.cx} ${a.cy} H ${midX} V ${b.cy} H ${b.cx}`;
-              const highlighted = trail.edgeKeys.has(edge.key);
-              const stroke = highlighted
-                ? '#fff1a8'
-                : edge.unlocked
-                  ? '#f2c96b'
-                  : '#5a4a38';
-              const strokeW = highlighted ? 5 : edge.unlocked ? 4 : 3;
-              return (
-                <g key={edge.key}>
-                  {(edge.unlocked || highlighted) && (
+            <circle cx="130" cy="130" r="118" stroke="#5e3e19" strokeWidth="2" strokeDasharray="8 6" fill="none" />
+            <circle cx="130" cy="130" r="88" stroke="#5e3e19" strokeWidth="1.5" fill="none" />
+            <path d="M130 34L202 74V186L130 226L58 186V74L130 34Z" stroke="#5e3e19" strokeWidth="2" fill="none" />
+          </svg>
+
+          <div
+            className="relative"
+            style={{
+              width: `${canvasW}px`,
+              height: `${canvasH}px`,
+              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+              transformOrigin: 'top left',
+            }}
+          >
+            {/* Marcadores de Tier */}
+            {TIER_LABELS.map((tl) => (
+              <span
+                key={tl.tier}
+                style={{ left: `${PAD_X + tl.col * COL_W}px`, top: '14px' }}
+                className="font-heading absolute rounded border border-[#8b6830]/60 bg-[#2b1a0c]/85 px-2 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b]"
+              >
+                {tl.label}
+              </span>
+            ))}
+
+            {/* Placas de Ramo em Pergaminho */}
+            {tree.branchPlates.map((plate) => (
+              <span
+                key={plate.label}
+                style={{
+                  left: `${PAD_X + plate.col * COL_W - 8}px`,
+                  top: `${PAD_Y + plate.row * ROW_H - 22}px`,
+                }}
+                className="font-heading pointer-events-none absolute z-10 rounded-sm border border-[#8b6830] bg-gradient-to-b from-[#f8ebd0] to-[#dfd0ad] px-2 py-0.5 text-[8.5px] font-bold tracking-wider text-[#3b2510] shadow-sm"
+              >
+                {plate.label}
+              </span>
+            ))}
+
+            {/* Caminhos Ortogonais Dourados / Ferro Forjado */}
+            <svg width={canvasW} height={canvasH} className="pointer-events-none absolute inset-0">
+              {edges.map((edge) => {
+                const a = nodeCenter(edge.from);
+                const b = nodeCenter(edge.to);
+                const midX = (a.cx + b.cx) / 2;
+                const d = `M ${a.cx} ${a.cy} H ${midX} V ${b.cy} H ${b.cx}`;
+                const highlighted = trail.edgeKeys.has(edge.key);
+                const outer = highlighted || edge.unlocked ? '#6e4910' : '#4a433d';
+                const inner = highlighted ? '#ffe994' : edge.unlocked ? '#e5b84b' : '#7b746d';
+                return (
+                  <g key={edge.key}>
                     <path
                       d={d}
                       fill="none"
-                      stroke="rgba(242,201,107,0.35)"
-                      strokeWidth={strokeW + 5}
+                      stroke={outer}
+                      strokeWidth={highlighted ? 8 : 7}
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
-                  )}
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke={stroke}
-                    strokeWidth={strokeW}
-                    strokeDasharray={edge.unlocked || highlighted ? undefined : '6 4'}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </g>
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke={inner}
+                      strokeWidth={highlighted ? 4.5 : 3.5}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle
+                      cx={midX}
+                      cy={(a.cy + b.cy) / 2}
+                      r="5"
+                      fill={edge.unlocked ? '#f2c96b' : '#857e76'}
+                      stroke={outer}
+                      strokeWidth="1.8"
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+
+            {/* Nós com Molduras Metálicas & Correntes Reais */}
+            {tree.nodes.map((node) => {
+              const rank = activeRanks[node.id] || 0;
+              const unlocked = rank > 0;
+              const available =
+                !previewOnly &&
+                canAllocateNode(tree, activeRanks, node.id, heroLevel, pointsRemaining);
+              const locked = !unlocked && !available;
+              const inTrail = trail.nodeIds.has(node.id);
+              const faded = !matchesFilter(node);
+              const x = PAD_X + node.gridCol * COL_W;
+              const y = PAD_Y + node.gridRow * ROW_H;
+
+              return (
+                <div
+                  key={node.id}
+                  style={{ left: `${x}px`, top: `${y}px`, width: `${NODE_SZ}px` }}
+                  className={`absolute flex flex-col items-center transition-opacity ${faded ? 'opacity-25' : 'opacity-100'}`}
+                  onMouseEnter={() => setHoveredId(node.id)}
+                  onMouseLeave={() => setHoveredId(null)}
+                >
+                  <button
+                    type="button"
+                    aria-label={`${node.name} ${rank}/${node.maxRank}`}
+                    onClick={() => handleAllocate(node)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      handleDeallocate(node);
+                    }}
+                    className={`relative flex h-[60px] w-[60px] cursor-pointer items-center justify-center rounded-md border-[2.5px] bg-gradient-to-b shadow-[0_6px_14px_rgba(38,23,11,0.45)] transition-transform hover:scale-105 ${
+                      unlocked
+                        ? 'from-[#5a3b1a] to-[#28180a]'
+                        : available
+                          ? 'from-[#422b14] to-[#1f1308]'
+                          : 'from-[#302b27] to-[#1a1614]'
+                    } ${tierBorderClass(node.tier, unlocked, available)} ${
+                      inTrail ? 'ring-2 ring-[#ffe994]' : ''
+                    } ${selectedId === node.id ? 'scale-105' : ''}`}
+                  >
+                    <NodeGlyph node={node} locked={locked} />
+
+                    {locked && (
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 60 60"
+                        className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)]"
+                      >
+                        <line x1="2" y1="6" x2="58" y2="54" stroke="#6c737c" strokeWidth="5" strokeDasharray="6 2.5" />
+                        <line x1="2" y1="6" x2="58" y2="54" stroke="#cdd4dc" strokeWidth="1.2" strokeDasharray="6 2.5" opacity="0.65" />
+                        <line x1="58" y1="6" x2="2" y2="54" stroke="#6c737c" strokeWidth="5" strokeDasharray="6 2.5" />
+                        <line x1="58" y1="6" x2="2" y2="54" stroke="#cdd4dc" strokeWidth="1.2" strokeDasharray="6 2.5" opacity="0.65" />
+                        <rect x="20" y="25" width="20" height="16" rx="2.5" fill="#cfa246" stroke="#2c1a06" strokeWidth="2" />
+                        <path d="M24 25v-4.5a6 6 0 0 1 12 0V25" fill="none" stroke="#c0c7d0" strokeWidth="3" />
+                        <circle cx="30" cy="32.5" r="2" fill="#241506" />
+                      </svg>
+                    )}
+
+                    {node.recommended && !unlocked && (
+                      <span className="absolute -top-2 -right-2 flex h-4 w-4 items-center justify-center rounded-full border border-[#5e3d0a] bg-[#f2c96b] text-[9px] font-bold text-[#1a1005] shadow">
+                        ★
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Selo Numérico de Rank na Base */}
+                  <span
+                    className={`font-heading -mt-2 z-10 rounded border px-1.5 py-px text-[9px] font-bold shadow ${
+                      unlocked
+                        ? 'border-[#e5b84b] bg-[#2a190a] text-[#f5d06e]'
+                        : 'border-[#6d5c46] bg-[#efe1be] text-[#3b2612]'
+                    }`}
+                  >
+                    {rank}/{node.maxRank}
+                  </span>
+                </div>
               );
             })}
-          </svg>
-
-          {/* Nós da Árvore */}
-          {tree.nodes.map((node) => {
-            const rank = activeRanks[node.id] || 0;
-            const unlocked = rank > 0;
-            const available = !previewOnly && canAllocateNode(tree, activeRanks, node.id, heroLevel, pointsRemaining);
-            const locked = !unlocked && !available;
-            const inTrail = trail.nodeIds.has(node.id);
-            const faded = !matchesFilter(node);
-            const x = PAD_X + node.gridCol * COL_W;
-            const y = PAD_Y + node.gridRow * ROW_H;
-
-            return (
-              <div
-                key={node.id}
-                style={{ left: `${x}px`, top: `${y}px`, width: `${NODE_SZ}px` }}
-                className={`absolute flex flex-col items-center transition-opacity ${faded ? 'opacity-25' : 'opacity-100'}`}
-                onMouseEnter={() => setHoveredId(node.id)}
-                onMouseLeave={() => setHoveredId(null)}
-              >
-                <button
-                  type="button"
-                  aria-label={`${node.name} ${rank}/${node.maxRank}`}
-                  onClick={() => handleAllocate(node)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    handleDeallocate(node);
-                  }}
-                  className={`relative flex h-[58px] w-[58px] cursor-pointer items-center justify-center rounded-md border-2 bg-gradient-to-b transition-transform hover:scale-105 ${
-                    unlocked
-                      ? 'from-[#4b3519] to-[#23170b]'
-                      : available
-                        ? 'from-[#3a2815] to-[#1a1109]'
-                        : 'from-[#221d1a] to-[#13100e]'
-                  } ${tierBorderClass(node.tier, unlocked, available)} ${
-                    inTrail ? 'ring-2 ring-[#fff1a8]' : ''
-                  } ${selectedId === node.id ? 'scale-105' : ''}`}
-                >
-                  <span className={`text-2xl ${locked ? 'opacity-45 grayscale' : ''}`}>
-                    {glyphForNode(node)}
-                  </span>
-
-                  {/* [02] Correntes Metálicas e Cadeado Dourado em Nós Bloqueados */}
-                  {locked && (
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 60 60"
-                      className="pointer-events-none absolute inset-0 h-full w-full"
-                    >
-                      <line x1="2" y1="6" x2="58" y2="54" stroke="#7f8791" strokeWidth="4" strokeDasharray="6 3" />
-                      <line x1="58" y1="6" x2="2" y2="54" stroke="#7f8791" strokeWidth="4" strokeDasharray="6 3" />
-                      <rect x="21" y="26" width="18" height="15" rx="2.5" fill="#cfa246" stroke="#3b260c" strokeWidth="1.5" />
-                      <path d="M24 26v-4a6 6 0 0 1 12 0v4" fill="none" stroke="#9ea6b0" strokeWidth="2.5" />
-                      <circle cx="30" cy="33" r="2" fill="#2b1b0a" />
-                    </svg>
-                  )}
-
-                  {node.recommended && !unlocked && (
-                    <span className="absolute -top-1.5 -right-1.5 rounded-full bg-amber-400 px-1 text-[8px] font-bold text-black">
-                      ★
-                    </span>
-                  )}
-                </button>
-
-                {/* [04] Selo Numérico de Rank na Base */}
-                <span
-                  className={`font-heading -mt-2 z-10 rounded border px-1.5 py-px text-[9px] font-bold ${
-                    unlocked
-                      ? 'border-[#f2c96b] bg-[#362411] text-[#f2c96b]'
-                      : 'border-[#5a4a38] bg-[#16120e] text-[#9b8d79]'
-                  }`}
-                >
-                  {rank}/{node.maxRank}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* [09] Tooltip Rico Flutuante */}
-        {hoveredNode && (
-          <div className="pointer-events-none absolute top-3 right-3 z-20 w-64 rounded-md border border-[#cfa246] bg-[#1a120b]/95 p-3 text-xs shadow-2xl">
-            <strong className="font-heading block text-sm text-[#f2c96b]">
-              {hoveredNode.name} ({activeRanks[hoveredNode.id] || 0}/{hoveredNode.maxRank})
-            </strong>
-            <span className="block text-[10px] uppercase text-[#cfa246]/80">
-              {hoveredNode.nodeType} • Tier {hoveredNode.tier} • Nv.{hoveredNode.levelReq}
-              {hoveredNode.resourceCost > 0 ? ` • ${hoveredNode.resourceCost} ${tree.resourceType}` : ''}
-              {hoveredNode.range ? ` • Alcance ${hoveredNode.range}` : ''}
-            </span>
-            <p className="mt-1.5 text-[11px] text-[#f3e6ca]">{hoveredNode.description}</p>
-            {getMissingRequirements(tree, activeRanks, hoveredNode.id, heroLevel).map((m) => (
-              <span key={m} className="mt-1 block text-[10px] text-rose-300">
-                🔒 {m}
-              </span>
-            ))}
           </div>
-        )}
+
+          {/* Tooltip Rico Flutuante */}
+          {hoveredNode && (
+            <div className="surface-leather pointer-events-none absolute top-3 right-3 z-20 w-64 rounded-md border-2 border-[#cfa246] p-3 text-xs text-[#f4e8ce] shadow-2xl">
+              <strong className="font-heading block text-sm text-[#f2c96b]">
+                {hoveredNode.name} ({activeRanks[hoveredNode.id] || 0}/{hoveredNode.maxRank})
+              </strong>
+              <span className="block text-[10px] uppercase text-[#d9ac4e]">
+                {hoveredNode.nodeType} • Tier {hoveredNode.tier} • Nv.{hoveredNode.levelReq}
+                {hoveredNode.resourceCost > 0
+                  ? ` • ${hoveredNode.resourceCost} ${tree.resourceType}`
+                  : ''}
+              </span>
+              <p className="mt-1.5 text-[11px] text-[#efe0c4]">{hoveredNode.description}</p>
+              {getMissingRequirements(tree, activeRanks, hoveredNode.id, heroLevel).map((m) => (
+                <span key={m} className="mt-1 flex items-center gap-1 text-[10px] text-rose-300">
+                  <LockEmblem size={10} /> {m}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* [20] Resumo Lateral / Faixa de Bônus Passivos + Detalhe do Selecionado */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#cfa246]/30 bg-[#140d08] px-3.5 py-2 text-[11px]">
+      {/* Resumo de Bônus Passivos + Detalhe do Selecionado */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#8b6830]/45 bg-[#19110a] px-4 py-2 text-[11px] text-[#f3e6ca]">
         <div className="min-w-0 flex-1">
           {selectedNode && (
             <>
               <strong className="font-heading text-[#f2c96b]">{selectedNode.name}</strong>
-              <span className="ml-2 text-[#ccb793]">{selectedNode.description}</span>
+              <span className="ml-2 text-[#d9c49d]">{selectedNode.description}</span>
             </>
           )}
-          {dagError && <span className="ml-2 font-bold text-rose-300">⚠ {dagError}</span>}
+          {dagError && <span className="ml-2 font-bold text-rose-300">{dagError}</span>}
         </div>
         <div className="flex flex-wrap gap-1.5 text-[9.5px]">
           {buildSummary.acBonus > 0 && (
-            <span className="rounded border border-emerald-500/40 bg-emerald-950/40 px-1.5 py-0.5 text-emerald-200">
+            <span className="rounded border border-emerald-500/45 bg-emerald-950/60 px-1.5 py-0.5 text-emerald-200">
               +{buildSummary.acBonus} CA
             </span>
           )}
           {buildSummary.atkBonus > 0 && (
-            <span className="rounded border border-amber-500/40 bg-amber-950/40 px-1.5 py-0.5 text-amber-200">
+            <span className="rounded border border-[#cfa246]/55 bg-[#2a1b0c] px-1.5 py-0.5 text-[#f2c96b]">
               +{buildSummary.atkBonus} ATQ
             </span>
           )}
           {buildSummary.critExpanded && (
-            <span className="rounded border border-rose-500/40 bg-rose-950/40 px-1.5 py-0.5 text-rose-200">
+            <span className="rounded border border-rose-500/45 bg-rose-950/60 px-1.5 py-0.5 text-rose-200">
               Crítico 19–20
             </span>
           )}
           {buildSummary.masteries.length > 0 && (
-            <span className="rounded border border-sky-500/40 bg-sky-950/40 px-1.5 py-0.5 text-sky-200">
+            <span className="rounded border border-sky-500/45 bg-sky-950/60 px-1.5 py-0.5 text-sky-200">
               Maestrias: {buildSummary.masteries.join(', ')}
             </span>
           )}
         </div>
       </div>
 
-      {/* [05][06] Barra Inferior Fixa: PONTOS RESTANTES • Desfazer • Confirmar */}
+      {/* Barra Inferior Fixa: PONTOS RESTANTES • Desfazer • Confirmar */}
       {!previewOnly && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#cfa246] bg-gradient-to-r from-[#22160d] via-[#2e1e12] to-[#22160d] px-4 py-2.5">
-          <div className="font-heading rounded border border-[#cfa246]/60 bg-[#120b07] px-3 py-1 text-xs font-bold tracking-wider uppercase text-[#f2c96b]">
-            {pointsRemaining} PONTOS RESTANTES
-            <span className="ml-2 text-[10px] font-normal text-[#ccb793]">(Nv. {heroLevel})</span>
+        <div className="surface-leather flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#a98137] px-4 py-2.5">
+          <div className="surface-parchment font-heading rounded border border-[#a98137] px-4 py-1 text-xs font-bold tracking-wider uppercase text-[#26170b]">
+            {pointsRemaining} {pointsRemaining === 1 ? 'PONTO RESTANTE' : 'PONTOS RESTANTES'}
+            <span className="ml-2 text-[10px] font-normal text-[#5a3d20]">(Nv. {heroLevel})</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={!draftRanks && !dagError}
               onClick={handleUndo}
-              className="font-heading cursor-pointer rounded border border-[#cfa246]/60 bg-[#1b120b] px-4 py-1.5 text-xs font-bold uppercase text-[#ccb793] disabled:opacity-40"
+              className="btn-wax font-heading cursor-pointer rounded px-4 py-1.5 text-xs font-bold uppercase disabled:opacity-40"
             >
               ✕ Desfazer
             </button>
@@ -585,7 +618,7 @@ export function ClassTreePanel({
               type="button"
               disabled={pendingDelta <= 0}
               onClick={handleConfirm}
-              className="font-heading cursor-pointer rounded border border-[#f8df95] bg-gradient-to-b from-[#e4be63] to-[#b4862d] px-5 py-1.5 text-xs font-bold uppercase text-[#190f05] shadow-lg disabled:opacity-40"
+              className="btn-brass font-heading cursor-pointer rounded px-5 py-1.5 text-xs font-bold uppercase disabled:opacity-40"
             >
               Confirmar
             </button>

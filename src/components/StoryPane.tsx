@@ -630,7 +630,7 @@ export function StoryPane({
 
       {/* Sugestões do Mestre com Preview de Teste [163] + Opção Exclusiva de Classe/Raça [164] */}
       {state.suggestions?.length > 0 && (
-        <div className="flex shrink-0 gap-1.5 overflow-x-auto px-3.5 pb-1.5">
+        <div className="flex shrink-0 flex-wrap gap-1.5 px-3.5 pb-1.5">
           {state.suggestions.map((sug, i) => {
             const badge = inferChoiceCheckBadge(sug);
             return (

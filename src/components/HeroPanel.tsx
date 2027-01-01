@@ -4,7 +4,6 @@ import { CONDITION_META, STAT_INFO, STAT_KEYS, getProficiencyBonus } from '../da
 import type { DiceRollResult, DiceSkinKey, Hero, RollHistoryEntry, StatKey } from '../types/rpg';
 import { D20Canvas } from './D20Canvas';
 import { getClassTreeForPreset } from '../data/classTrees';
-import { CharacterAvatarRenderer } from './character/CharacterAvatarRenderer';
 import { HeroPortrait } from './icons/HeroPortrait';
 
 interface HeroPanelProps {
@@ -74,30 +73,14 @@ export function HeroPanel({
     <section className="ornate-frame flex shrink-0 flex-col gap-3 rounded-md bg-[var(--bg-scroll)] p-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          {hero.appearance ? (
-            <CharacterAvatarRenderer
-              appearance={hero.appearance}
-              equipped={{
-                head: hero.equipped.head?.name,
-                armor: hero.equipped.armor?.name,
-                melee: hero.equipped.melee?.name,
-                ranged: hero.equipped.ranged?.name,
-                offhand: hero.equipped.offhand?.name,
-              }}
-              hpRatio={hero.hp / Math.max(1, hero.maxHp)}
-              blessed={hero.conditions.some((c) => c.type === 'abencoado')}
-              stealth={hero.conditions.some((c) => c.type === 'furtivo')}
-              size={48}
-              viewModeOverride="bust"
-            />
-          ) : (
-            <HeroPortrait
-              portraitId={hero.portraitId}
-              portraitUrl={hero.portraitUrl}
-              name={hero.name}
-              size={44}
-            />
-          )}
+          <HeroPortrait
+            portraitId={hero.portraitId}
+            portraitUrl={hero.portraitUrl}
+            raceVisual={hero.appearance?.raceVisual}
+            archetype={hero.archetype}
+            name={hero.name}
+            size={48}
+          />
           <div className="min-w-0">
             <h3 className="font-heading truncate text-base font-bold text-[var(--text-ink)]">
               {hero.name} {hero.title ? <span className="text-[11px] font-normal italic text-amber-300">{hero.title}</span> : null}

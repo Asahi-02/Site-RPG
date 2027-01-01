@@ -22,6 +22,7 @@ import {
   resetPointBuyStats,
   roll4d6DropLowest,
 } from '../../data/rules';
+import { resolveHeroPortraitUrl } from '../../utils/assets';
 import type {
   AvatarBeardStyle,
   AvatarExpression,
@@ -37,6 +38,7 @@ import {
   HAIR_STYLE_NAMES,
   SKIN_TONES,
 } from './CharacterAvatarRenderer';
+import { SparkleEmblem, SwordsEmblem } from '../icons/UiEmblems';
 
 type WizardStep = 1 | 2 | 3 | 4;
 type StudioTab = 'rosto' | 'cabelo' | 'vestimenta' | 'antecedente';
@@ -63,6 +65,9 @@ export interface Dnd55eStartPayload {
 
 interface Dnd55eCreatorWizardProps {
   unlockedFrames?: PortraitFrameKey[];
+  scenarioLabel?: string;
+  difficultyLabel?: string;
+  targetSlot?: number;
   onStartWithHero: (payload: Dnd55eStartPayload) => void;
   onCancelToHall?: () => void;
 }
@@ -78,25 +83,33 @@ const STANDARD_ARRAY_55E = [15, 14, 13, 12, 10, 8];
 
 export function Dnd55eCreatorWizard({
   unlockedFrames = ['bronze'],
+  scenarioLabel = 'Estrada Real de Valedor',
+  difficultyLabel = 'Padrão',
+  targetSlot = 0,
   onStartWithHero,
   onCancelToHall,
 }: Dnd55eCreatorWizardProps) {
   const [step, setStep] = useState<WizardStep>(2);
   const [studioTab, setStudioTab] = useState<StudioTab>('rosto');
+  const [portraitMode, setPortraitMode] = useState<'painted' | 'paperdoll'>('painted');
   const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
 
   const [name, setName] = useState('Aelar Valenor');
-  const [speciesKey, setSpeciesKey] = useState(SPECIES_55E[1].key); // Elfo
-  const [classKey, setClassKey] = useState(CLASSES_55E[1].key); // Arqueiro
-  const [bgKey, setBgKey] = useState(BACKGROUNDS_55E[5].key); // Forasteiro
+  const [speciesKey, setSpeciesKey] = useState(SPECIES_55E[1].key);
+  const [classKey, setClassKey] = useState(CLASSES_55E[1].key);
+  const [bgKey, setBgKey] = useState(BACKGROUNDS_55E[5].key);
   const [bgMode, setBgMode] = useState<'2_1' | '1_1_1'>('2_1');
   const [bgPrimary, setBgPrimary] = useState<StatKey>('SAB');
   const [bgSecondary, setBgSecondary] = useState<StatKey>('CON');
   const [statMethod, setStatMethod] = useState<StatMethod>('pointbuy');
-  const [baseStats, setBaseStats] = useState<Record<StatKey, number>>(
-    () => normalizePointBuyStats({ ...CLASSES_55E[1].recommendedPointBuy }),
+  const [baseStats, setBaseStats] = useState<Record<StatKey, number>>(() =>
+    normalizePointBuyStats({ ...CLASSES_55E[1].recommendedPointBuy }),
   );
-  const [selectedSkills, setSelectedSkills] = useState<SkillName[]>(['Furtividade', 'Percepção', 'Sobrevivência']);
+  const [selectedSkills, setSelectedSkills] = useState<SkillName[]>([
+    'Furtividade',
+    'Percepção',
+    'Sobrevivência',
+  ]);
   const [pkgIdx, setPkgIdx] = useState(0);
   const [cantrips, setCantrips] = useState<string[]>(['Orientação']);
   const [spells, setSpells] = useState<string[]>(['Marca do Caçador']);
@@ -125,6 +138,12 @@ export function Dnd55eCreatorWizard({
   const hasShield = Boolean(eqPkg.equipped.offhand && /escudo/i.test(eqPkg.equipped.offhand));
   const startHp = computeStartingHp55e(cls, species, bg, totalStats);
   const startAc = computeStartingAc55e(cls, totalStats, hasShield);
+
+  const paintedPortrait = resolveHeroPortraitUrl({
+    raceVisual: species.visualRace,
+    archetype: cls.name,
+    portraitId: cls.portraitId,
+  });
 
   const handlePickSpecies = (key: string) => {
     setSpeciesKey(key);
@@ -269,13 +288,15 @@ export function Dnd55eCreatorWizard({
   };
 
   return (
-    <div className="ornate-frame flex flex-col overflow-hidden rounded-lg bg-[#1b120b] text-[#f3e6ca] shadow-2xl">
-      {/* Cabeçalho + Stepper 4 Etapas (Ref: Imagem 2) */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#cfa246]/55 bg-gradient-to-r from-[#24180f] via-[#312115] to-[#24180f] px-4 py-2.5">
+    <div className="surface-leather ornate-frame flex flex-col overflow-hidden rounded-lg text-[#f3e6ca]">
+      {/* Cabeçalho em Faixa de Couro & Stepper 4 Etapas (Ref: ref-02-folio-criacao-dnd55e) */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#a98137] bg-gradient-to-r from-[#1d120a] via-[#342214] to-[#1d120a] px-4 py-3 shadow-md">
         <div>
-          <h2 className="font-display text-lg text-[#f2c96b]">CRÔNICAS D20</h2>
-          <span className="font-heading block text-[9px] tracking-[0.18em] uppercase text-[#ccb793]">
-            Criação de Personagem • D&amp;D 5.5e
+          <h2 className="font-display text-lg tracking-wide text-[#f2c96b]">
+            CRÔNICAS D20 — CRIAÇÃO DE PERSONAGEM
+          </h2>
+          <span className="font-heading block text-[9.5px] tracking-[0.2em] uppercase text-[#d8c196]">
+            Fólio Oficial • Edição D&amp;D 5.5e
           </span>
         </div>
 
@@ -287,10 +308,10 @@ export function Dnd55eCreatorWizard({
               onClick={() => setStep(s.step)}
               className={`font-heading cursor-pointer rounded-sm border px-3 py-1.5 text-[10.5px] font-bold transition ${
                 step === s.step
-                  ? 'border-[#f4cb6b] bg-gradient-to-b from-[#cfa246] to-[#8c6724] text-[#190f05] shadow'
+                  ? 'btn-brass'
                   : step > s.step
-                    ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-200'
-                    : 'border-[#5a4326] bg-[#160f0a] text-[#ccb793]'
+                    ? 'border-[#4b8059] bg-[#162d1f] text-emerald-200'
+                    : 'border-[#6d5029] bg-[#150d08]/85 text-[#cbb48c] hover:border-[#cfa246]'
               }`}
             >
               {step > s.step ? '✓ ' : ''}
@@ -302,20 +323,21 @@ export function Dnd55eCreatorWizard({
         <button
           type="button"
           onClick={() => setShowPresetsDrawer((v) => !v)}
-          className="font-heading cursor-pointer rounded border border-[#cfa246]/70 bg-[#140d08] px-2.5 py-1 text-[10px] uppercase text-[#f2c96b]"
+          className="font-heading cursor-pointer rounded border border-[#b68d3f]/75 bg-[#140d08] px-3 py-1 text-[10px] font-bold uppercase text-[#f2c96b] hover:border-[#f2c96b]"
         >
-          Carregar Herói Pronto (Opcional)
+          Herói Pronto (Opcional)
         </button>
       </header>
 
       {showPresetsDrawer && (
-        <div className="flex flex-wrap gap-2 border-b border-[#cfa246]/30 bg-[#140d08] px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#8b6830]/50 bg-[#140c07]/95 px-4 py-2.5">
+          <span className="font-heading text-[10px] uppercase text-[#cbb48c]">Arquétipos:</span>
           {HERO_PRESETS.slice(0, 4).map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => loadOptionalPreset(p)}
-              className="font-heading cursor-pointer rounded border border-[#cfa246]/60 bg-[#271b12] px-3 py-1 text-[10.5px] text-[#f3e6ca] hover:border-[#f2c96b]"
+              className="font-heading cursor-pointer rounded border border-[#9d7734]/75 bg-[#2a1c11] px-3 py-1 text-[10.5px] text-[#f3e6ca] hover:border-[#f2c96b]"
             >
               {p.name} • {p.archetype}
             </button>
@@ -323,508 +345,641 @@ export function Dnd55eCreatorWizard({
         </div>
       )}
 
-      {/* Corpo Split: Esquerda Pergaminho + Direita Retrato em Arco Rúnico */}
-      <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-[minmax(0,1.25fr)_340px]">
-        {/* Coluna Esquerda */}
-        <div className="flex flex-col gap-4">
-          {step === 1 && (
-            <div className="flex flex-col gap-3 rounded-md border border-[#cfa246]/45 bg-[#241910] p-4">
-              <label className="flex flex-col gap-1">
-                <span className="font-heading text-[10.5px] uppercase text-[#f2c96b]">Nome do Aventureiro</span>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="rounded border border-[#cfa246]/60 bg-[#f4e8cc] px-3 py-2 text-sm font-bold text-[#1f150c]"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-heading text-[10.5px] uppercase text-[#f2c96b]">História & Juramento (Opcional)</span>
-                <textarea
-                  rows={3}
-                  value={backstory}
-                  onChange={(e) => setBackstory(e.target.value)}
-                  placeholder="De onde você veio e o que busca nas terras de Valedor..."
-                  className="rounded border border-[#cfa246]/60 bg-[#f4e8cc] px-3 py-2 text-sm text-[#1f150c]"
-                />
-              </label>
-              <p className="text-xs italic text-[#ccb793]">
-                Use as abas do estúdio à direita (<strong>Rosto, Cabelo, Vestimenta, Antecedente</strong>) para moldar sua aparência em tempo real.
-              </p>
-            </div>
-          )}
+      {/* Miolo: Fólio Aberto em Pergaminho sobre Mesa de Couro */}
+      <div className="p-3 sm:p-5">
+        <div className="surface-parchment relative grid grid-cols-1 gap-5 rounded-md border-[3px] border-[#6f4f22] p-4 shadow-[0_18px_40px_rgba(0,0,0,0.75)] lg:grid-cols-[minmax(0,1.28fr)_340px] lg:gap-7 lg:p-6">
+          {/* Sombra central da dobra do livro (posicionada no vão entre as páginas) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-3 right-[374px] bottom-3 hidden w-6 bg-gradient-to-r from-transparent via-[#5e3c16]/24 to-transparent lg:block"
+          />
 
-          {step === 2 && (
-            <>
-              {/* ESPÉCIE */}
-              <section>
-                <span className="font-heading mb-1.5 block text-[11px] font-bold tracking-widest uppercase text-[#f2c96b]">
-                  Espécie (D&amp;D 5.5e)
-                </span>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {SPECIES_55E.map((sp) => (
-                    <button
-                      key={sp.key}
-                      type="button"
-                      onClick={() => handlePickSpecies(sp.key)}
-                      className={`cursor-pointer rounded-md border p-2.5 text-center transition ${
-                        speciesKey === sp.key
-                          ? 'border-[#f4cb6b] bg-[#f4e8cc] text-[#1f150c] ring-2 ring-[#f4cb6b]/70 shadow-lg'
-                          : 'border-[#8f7443] bg-[#e9d8b3]/90 text-[#2a1d11] hover:bg-[#f4e8cc]'
-                      }`}
-                    >
-                      <strong className="font-heading block text-xs uppercase">{sp.name}</strong>
-                      <span className="block text-[9.5px] text-[#5e4429]">{sp.roleHint}</span>
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-1 text-[10.5px] italic text-[#ccb793]">
-                  Traços de {species.name}: {species.traits.join(' • ')} • Deslocamento {species.speedMeters}m
+          {/* Página Esquerda: Regras D&D 5.5e */}
+          <div className="flex flex-col gap-4 text-[#26170b]">
+            {step === 1 && (
+              <div className="flex flex-col gap-3 rounded border border-[#b08e52] bg-[#f7ecd2]/80 p-4 shadow-inner">
+                <label className="flex flex-col gap-1">
+                  <span className="font-heading text-[11px] font-bold tracking-wider uppercase text-[#4d3318]">
+                    Nome do Aventureiro
+                  </span>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="rounded border border-[#8e6d36] bg-[#fdf7e6] px-3 py-2 text-sm font-bold text-[#22140a] shadow-inner focus:border-[#b88628] focus:outline-none"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-heading text-[11px] font-bold tracking-wider uppercase text-[#4d3318]">
+                    História &amp; Juramento (Opcional)
+                  </span>
+                  <textarea
+                    rows={4}
+                    value={backstory}
+                    onChange={(e) => setBackstory(e.target.value)}
+                    placeholder="De onde você veio e o que busca nas terras de Valedor..."
+                    className="rounded border border-[#8e6d36] bg-[#fdf7e6] px-3 py-2 text-sm text-[#22140a] shadow-inner focus:border-[#b88628] focus:outline-none"
+                  />
+                </label>
+                <p className="text-xs italic text-[#5c3e1f]">
+                  Use a moldura à direita para alternar entre o <strong>Retrato Pintado</strong> e o{' '}
+                  <strong>Estúdio Paper-Doll</strong> (Rosto, Cabelo, Vestimenta e Fundo).
                 </p>
-              </section>
-
-              {/* CLASSE */}
-              <section>
-                <span className="font-heading mb-1.5 block text-[11px] font-bold tracking-widest uppercase text-[#f2c96b]">
-                  Classe (D&amp;D 5.5e)
-                </span>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                  {CLASSES_55E.map((c) => (
-                    <button
-                      key={c.key}
-                      type="button"
-                      onClick={() => handlePickClass(c.key)}
-                      className={`cursor-pointer rounded-md border p-2 text-center transition ${
-                        classKey === c.key
-                          ? 'border-emerald-400 bg-gradient-to-b from-[#2f6e49] to-[#1f4d32] text-[#f8f0dc] ring-2 ring-emerald-300/70 shadow-lg'
-                          : 'border-[#8f7443] bg-[#e9d8b3]/90 text-[#2a1d11] hover:bg-[#f4e8cc]'
-                      }`}
-                    >
-                      <strong className="font-heading block text-[11px] uppercase">{c.name}</strong>
-                      <span className={`block text-[9px] ${classKey === c.key ? 'text-emerald-200' : 'text-[#5e4429]'}`}>
-                        d{c.hitDie} • {c.roleBadges[0]}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              {/* COMPRA DE ATRIBUTOS (POINT BUY) DIRETO NA ETAPA 2 COMO NA IMAGEM 2 */}
-              <section className="rounded-md border border-[#cfa246] bg-[#e9d8b3] p-3 text-[#1f150c] shadow-inner">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-heading text-xs font-bold tracking-wider uppercase text-[#3b2814]">
-                    Compra de Atributos (Point Buy)
-                  </span>
-                  <span
-                    data-testid="point-buy-remaining"
-                    className="font-heading rounded border border-[#8f6c28] bg-[#2a1c11] px-2.5 py-0.5 text-[11px] font-bold text-[#f2c96b]"
-                  >
-                    {remaining} / {POINT_BUY_BUDGET} PONTOS RESTANTES
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  {STAT_KEYS.map((stat) => {
-                    const base = baseStats[stat];
-                    const total = totalStats[stat];
-                    const bgDelta = total - base;
-                    const stepCost = pointBuyNextStepCost(base);
-                    const isPrimary = cls.primaryStats.includes(stat);
-                    const canInc =
-                      statMethod === 'pointbuy'
-                        ? canIncrementPointBuy(baseStats, stat)
-                        : base < 18;
-                    return (
-                      <div
-                        key={stat}
-                        className="flex items-center justify-between gap-2 rounded border border-[#b99c68] bg-[#f4e8cc] px-2.5 py-1 text-xs"
-                      >
-                        <div className="flex min-w-[130px] items-center gap-1">
-                          {isPrimary && <span className="text-amber-600" title="Atributo primário">★</span>}
-                          <strong className="font-heading text-[#2a1c11]">{stat}</strong>
-                          {stepCost !== null && statMethod === 'pointbuy' && (
-                            <span className="text-[9px] text-[#6d5434]">(+1: {stepCost}pt)</span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            aria-label={`Diminuir ${stat}`}
-                            disabled={base <= (statMethod === 'pointbuy' ? POINT_BUY_MIN : 3)}
-                            onClick={() => handleStatStep(stat, -1)}
-                            className="h-6 w-6 cursor-pointer rounded bg-[#2a1c11] font-bold text-[#f2c96b] disabled:opacity-35"
-                          >
-                            −
-                          </button>
-                          <strong className="font-heading w-6 text-center text-sm">{base}</strong>
-                          <button
-                            type="button"
-                            aria-label={`Aumentar ${stat}`}
-                            disabled={!canInc}
-                            onClick={() => handleStatStep(stat, 1)}
-                            className="h-6 w-6 cursor-pointer rounded bg-[#2a1c11] font-bold text-[#f2c96b] disabled:opacity-35"
-                          >
-                            +
-                          </button>
-                        </div>
-                        <div className="min-w-[130px] text-right font-bold">
-                          <span className={bgDelta > 0 ? 'text-emerald-700' : 'text-[#3b2814]'}>
-                            {fmtMod(statMod(base))}
-                            {bgDelta > 0 ? ` (+${bgDelta} Bônus)` : ''} [{fmtMod(statMod(total))}]
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap justify-between gap-2">
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleApplyStandard}
-                      className="font-heading cursor-pointer rounded border border-[#7c5c34] bg-[#f4e8cc] px-2 py-1 text-[9.5px] font-bold uppercase text-[#2a1c11]"
-                    >
-                      Array Padrão
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRoll4d6}
-                      className="font-heading cursor-pointer rounded border border-[#7c5c34] bg-[#f4e8cc] px-2 py-1 text-[9.5px] font-bold uppercase text-[#2a1c11]"
-                    >
-                      Rolar 4d6
-                    </button>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleResetStats}
-                      className="font-heading cursor-pointer rounded border border-[#7c5c34] bg-[#dcc89d] px-3 py-1 text-[10px] font-bold uppercase text-[#2a1c11]"
-                    >
-                      Resetar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleApplyRecommended}
-                      className="font-heading cursor-pointer rounded border border-[#cfa246] bg-[#2a1c11] px-3 py-1 text-[10px] font-bold uppercase text-[#f2c96b]"
-                    >
-                      Recomendado
-                    </button>
-                  </div>
-                </div>
-              </section>
-            </>
-          )}
-
-          {step === 3 && (
-            <div className="flex flex-col gap-3 rounded-md border border-[#cfa246]/45 bg-[#241910] p-4 text-xs">
-              <div>
-                <h4 className="font-heading mb-1.5 text-xs font-bold uppercase text-[#f2c96b]">
-                  Antecedente &amp; Talento de Origem
-                </h4>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {BACKGROUNDS_55E.map((b) => (
-                    <button
-                      key={b.key}
-                      type="button"
-                      onClick={() => {
-                        setBgKey(b.key);
-                        setBgPrimary(b.eligibleStats[0]);
-                        setBgSecondary(b.eligibleStats[1]);
-                      }}
-                      className={`cursor-pointer rounded border p-2 text-left ${
-                        bgKey === b.key
-                          ? 'border-[#f2c96b] bg-[#3a2816] text-[#f3e6ca]'
-                          : 'border-[#5a4326] bg-[#160f0a] text-[#ccb793]'
-                      }`}
-                    >
-                      <strong className="font-heading block text-[11px]">{b.name}</strong>
-                      <span className="text-[9.5px] text-amber-300">✦ {b.originFeat}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="text-[#ccb793]">Distribuição:</span>
-                  <button
-                    type="button"
-                    onClick={() => setBgMode('2_1')}
-                    className={`cursor-pointer rounded border px-2 py-0.5 ${bgMode === '2_1' ? 'border-[#f2c96b] bg-[#cfa246] text-black font-bold' : 'border-[#5a4326]'}`}
-                  >
-                    +2 / +1
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBgMode('1_1_1')}
-                    className={`cursor-pointer rounded border px-2 py-0.5 ${bgMode === '1_1_1' ? 'border-[#f2c96b] bg-[#cfa246] text-black font-bold' : 'border-[#5a4326]'}`}
-                  >
-                    +1 / +1 / +1
-                  </button>
-                  <span className="text-emerald-300 italic">{bg.originFeatDesc}</span>
-                </div>
               </div>
+            )}
 
-              <div>
-                <h4 className="font-heading mb-1.5 text-xs font-bold uppercase text-[#f2c96b]">
-                  Perícias da Classe ({selectedSkills.length}/{cls.skillLimit})
-                </h4>
-                <div className="flex flex-wrap gap-1.5">
-                  {cls.skillChoices.map((sk) => {
-                    const active = selectedSkills.includes(sk);
-                    return (
+            {step === 2 && (
+              <>
+                <section>
+                  <div className="mb-1.5 flex items-center gap-2 border-b border-[#8e6d36]/45 pb-1">
+                    <span className="font-heading text-xs font-bold tracking-[0.14em] uppercase text-[#3b2510]">
+                      Espécie (D&amp;D 5.5e)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {SPECIES_55E.map((sp) => (
                       <button
-                        key={sk}
+                        key={sp.key}
                         type="button"
-                        onClick={() => toggleSkill(sk)}
-                        className={`cursor-pointer rounded border px-2.5 py-1 text-[10.5px] ${
-                          active
-                            ? 'border-[#f2c96b] bg-[#cfa246] font-bold text-black'
-                            : 'border-[#5a4326] bg-[#160f0a] text-[#ccb793]'
+                        onClick={() => handlePickSpecies(sp.key)}
+                        className={`cursor-pointer rounded border px-2 py-2 text-center transition ${
+                          speciesKey === sp.key
+                            ? 'border-[#8f241d] bg-[#fdf3d7] text-[#1f1308] ring-2 ring-[#b88628] shadow-md'
+                            : 'border-[#a7874f] bg-[#efe1be]/75 text-[#3b2612] hover:bg-[#faf0d6]'
                         }`}
                       >
-                        {active ? '✓ ' : ''}
-                        {sk}
+                        <strong className="font-heading block text-[11px] uppercase">{sp.name}</strong>
+                        <span className="block text-[9.5px] text-[#66492a]">{sp.roleHint}</span>
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[10.5px] italic text-[#5a3d20]">
+                    Traços de {species.name}: {species.traits.join(' • ')} • Deslocamento {species.speedMeters}m
+                  </p>
+                </section>
 
-              <div>
-                <h4 className="font-heading mb-1.5 text-xs font-bold uppercase text-[#f2c96b]">
-                  Pacote de Equipamento Inicial
-                </h4>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {cls.equipmentPackages.map((pk, idx) => (
+                <section>
+                  <div className="mb-1.5 flex items-center gap-2 border-b border-[#8e6d36]/45 pb-1">
+                    <SwordsEmblem size={13} className="text-[#5c3c1b]" />
+                    <span className="font-heading text-xs font-bold tracking-[0.14em] uppercase text-[#3b2510]">
+                      Classe (D&amp;D 5.5e)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    {CLASSES_55E.map((c) => (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => handlePickClass(c.key)}
+                        className={`cursor-pointer rounded border px-1.5 py-2 text-center transition ${
+                          classKey === c.key
+                            ? 'border-[#2f5d3c] bg-gradient-to-b from-[#2e6340] to-[#1f442b] text-[#f9f0dc] ring-2 ring-[#cfa246] shadow-md'
+                            : 'border-[#a7874f] bg-[#efe1be]/75 text-[#3b2612] hover:bg-[#faf0d6]'
+                        }`}
+                      >
+                        <strong className="font-heading block text-[10.5px] uppercase">{c.name}</strong>
+                        <span
+                          className={`block text-[9px] ${classKey === c.key ? 'text-[#cde6d1]' : 'text-[#66492a]'}`}
+                        >
+                          d{c.hitDie} • {c.roleBadges[0]}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Compra de Atributos (Point Buy) em Estilo Manuscrito */}
+                <section className="rounded border border-[#8f6c30] bg-[#f8eed4]/85 p-3 shadow-inner">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-heading text-xs font-bold tracking-wider uppercase text-[#3b2510]">
+                      Compra de Atributos (Point Buy)
+                    </span>
+                    <span
+                      data-testid="point-buy-remaining"
+                      className="font-heading rounded border border-[#a98137] bg-[#26170c] px-2.5 py-0.5 text-[10.5px] font-bold text-[#f2c96b]"
+                    >
+                      {remaining} / {POINT_BUY_BUDGET} PONTOS RESTANTES
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {STAT_KEYS.map((stat) => {
+                      const base = baseStats[stat];
+                      const total = totalStats[stat];
+                      const bgDelta = total - base;
+                      const stepCost = pointBuyNextStepCost(base);
+                      const isPrimary = cls.primaryStats.includes(stat);
+                      const canInc =
+                        statMethod === 'pointbuy'
+                          ? canIncrementPointBuy(baseStats, stat)
+                          : base < 18;
+                      return (
+                        <div
+                          key={stat}
+                          className="flex items-center justify-between gap-2 rounded border border-[#c3a56d] bg-[#fff8e6]/90 px-2.5 py-1 text-xs"
+                        >
+                          <div className="flex min-w-[125px] items-center gap-1">
+                            {isPrimary && (
+                              <SparkleEmblem size={11} className="text-[#a8761d]" />
+                            )}
+                            <strong className="font-heading text-[#26170b]">{stat}</strong>
+                            {stepCost !== null && statMethod === 'pointbuy' && (
+                              <span className="text-[9px] text-[#6d4e2e]">({stepCost}pt)</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              aria-label={`Diminuir ${stat}`}
+                              disabled={base <= (statMethod === 'pointbuy' ? POINT_BUY_MIN : 3)}
+                              onClick={() => handleStatStep(stat, -1)}
+                              className="h-6 w-6 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35"
+                            >
+                              −
+                            </button>
+                            <strong className="font-heading w-6 text-center text-sm text-[#1e1208]">
+                              {base}
+                            </strong>
+                            <button
+                              type="button"
+                              aria-label={`Aumentar ${stat}`}
+                              disabled={!canInc}
+                              onClick={() => handleStatStep(stat, 1)}
+                              className="h-6 w-6 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <div className="min-w-[125px] text-right font-bold">
+                            <span className={bgDelta > 0 ? 'text-emerald-800' : 'text-[#3b2510]'}>
+                              {fmtMod(statMod(base))}
+                              {bgDelta > 0 ? ` (+${bgDelta} Bônus)` : ''} [{fmtMod(statMod(total))}]
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-2.5 flex flex-wrap justify-between gap-2">
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleApplyStandard}
+                        className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#efe0bb] px-2.5 py-1 text-[9.5px] font-bold uppercase text-[#2d1c0c] hover:bg-[#f9efd3]"
+                      >
+                        Array Padrão
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRoll4d6}
+                        className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#efe0bb] px-2.5 py-1 text-[9.5px] font-bold uppercase text-[#2d1c0c] hover:bg-[#f9efd3]"
+                      >
+                        Rolar 4d6
+                      </button>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleResetStats}
+                        className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#dfc899] px-3 py-1 text-[10px] font-bold uppercase text-[#26170b] hover:bg-[#ead6aa]"
+                      >
+                        Resetar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleApplyRecommended}
+                        className="btn-brass font-heading cursor-pointer rounded px-3 py-1 text-[10px] font-bold uppercase"
+                      >
+                        Recomendado
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              </>
+            )}
+
+            {step === 3 && (
+              <div className="flex flex-col gap-3 rounded border border-[#b08e52] bg-[#f7ecd2]/80 p-4 text-xs shadow-inner">
+                <div>
+                  <h4 className="font-heading mb-1.5 text-xs font-bold uppercase text-[#3b2510]">
+                    Antecedente &amp; Talento de Origem
+                  </h4>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {BACKGROUNDS_55E.map((b) => (
+                      <button
+                        key={b.key}
+                        type="button"
+                        onClick={() => {
+                          setBgKey(b.key);
+                          setBgPrimary(b.eligibleStats[0]);
+                          setBgSecondary(b.eligibleStats[1]);
+                        }}
+                        className={`cursor-pointer rounded border p-2 text-left transition ${
+                          bgKey === b.key
+                            ? 'border-[#8f241d] bg-[#26170c] text-[#f4e8ce] ring-1 ring-[#cfa246]'
+                            : 'border-[#a7874f] bg-[#fff8e6]/80 text-[#3b2612]'
+                        }`}
+                      >
+                        <strong className="font-heading block text-[11px]">{b.name}</strong>
+                        <span className={`text-[9.5px] ${bgKey === b.key ? 'text-[#f2c96b]' : 'text-[#8c5e17]'}`}>
+                          ✦ {b.originFeat}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="font-bold text-[#4a3219]">Distribuição:</span>
                     <button
-                      key={pk.id}
                       type="button"
-                      onClick={() => setPkgIdx(idx)}
-                      className={`cursor-pointer rounded border p-2 text-left ${
-                        pkgIdx === idx
-                          ? 'border-[#f2c96b] bg-[#3a2816]'
-                          : 'border-[#5a4326] bg-[#160f0a]'
+                      onClick={() => setBgMode('2_1')}
+                      className={`cursor-pointer rounded border px-2 py-0.5 ${
+                        bgMode === '2_1'
+                          ? 'btn-brass font-bold'
+                          : 'border-[#8e6d36] bg-[#fff8e6] text-[#26170b]'
                       }`}
                     >
-                      <strong className="font-heading block text-[11px] text-[#f2c96b]">{pk.label}</strong>
-                      <span className="text-[10px] text-[#ccb793]">{pk.desc}</span>
+                      +2 / +1
                     </button>
-                  ))}
-                </div>
-              </div>
-
-              {cls.isCaster && (
-                <div>
-                  <h4 className="font-heading mb-1 text-xs font-bold uppercase text-[#f2c96b]">
-                    Truques &amp; Magias Nível 1
-                  </h4>
-                  <p className="text-[11px] text-indigo-200">
-                    Truques: {cls.cantrips.join(', ')} • Magias Nv.1: {cls.level1Spells.join(', ')}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {step === 4 && (
-            <div className="flex flex-col gap-3 rounded-md border border-[#cfa246] bg-[#241910] p-4 text-sm">
-              <h3 className="font-display text-2xl text-[#f2c96b]">{name}</h3>
-              <p className="text-[#ccb793]">
-                <strong>{species.name} {cls.name}</strong> • Antecedente: <strong>{bg.name}</strong> ({bg.originFeat})
-              </p>
-              <div className="grid grid-cols-6 gap-1.5 text-center">
-                {STAT_KEYS.map((k) => (
-                  <div key={k} className="rounded border border-[#cfa246]/40 bg-[#140d08] py-1.5">
-                    <span className="block text-[9.5px] text-[#cfa246]">{k}</span>
-                    <strong className="font-heading block text-base">{totalStats[k]}</strong>
-                    <span className="text-[10px] text-emerald-300">{fmtMod(statMod(totalStats[k]))}</span>
+                    <button
+                      type="button"
+                      onClick={() => setBgMode('1_1_1')}
+                      className={`cursor-pointer rounded border px-2 py-0.5 ${
+                        bgMode === '1_1_1'
+                          ? 'btn-brass font-bold'
+                          : 'border-[#8e6d36] bg-[#fff8e6] text-[#26170b]'
+                      }`}
+                    >
+                      +1 / +1 / +1
+                    </button>
+                    <span className="italic text-[#2f5d3c]">{bg.originFeatDesc}</span>
                   </div>
-                ))}
-              </div>
-              <p className="text-xs text-[#ccb793]">
-                Equipamento: <strong>{eqPkg.label}</strong> • Perícias: {Array.from(new Set([...selectedSkills, ...bg.skills])).join(', ')}
-              </p>
-            </div>
-          )}
-
-          {validationError && (
-            <p className="rounded border border-rose-500/70 bg-rose-950/50 px-3 py-1.5 text-xs text-rose-200">
-              ⚠ {validationError}
-            </p>
-          )}
-        </div>
-
-        {/* Coluna Direita: Estúdio de Retrato Vivo em Arco Rúnico */}
-        <aside className="flex flex-col overflow-hidden rounded-md border border-[#cfa246] bg-[#140d08]">
-          <div className="grid grid-cols-4 border-b border-[#cfa246]/45 bg-[#24180f]">
-            {([
-              { id: 'rosto', label: 'Rosto' },
-              { id: 'cabelo', label: 'Cabelo' },
-              { id: 'vestimenta', label: 'Vestes' },
-              { id: 'antecedente', label: 'Fundo' },
-            ] as const).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setStudioTab(t.id)}
-                className={`font-heading cursor-pointer py-2 text-[10px] font-bold uppercase ${
-                  studioTab === t.id
-                    ? 'bg-[#cfa246] text-[#190f05]'
-                    : 'text-[#ccb793] hover:text-[#f2c96b]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-1 flex-col items-center justify-center p-4" style={{ background: 'radial-gradient(circle, rgba(207,162,70,0.18), #140d08 75%)' }}>
-            <div className="rounded-t-full border-2 border-[#cfa246] bg-black/40 p-2 shadow-[0_0_24px_rgba(207,162,70,0.2)]">
-              <CharacterAvatarRenderer
-                appearance={appearance}
-                equipped={{
-                  melee: eqPkg.equipped.melee,
-                  ranged: eqPkg.equipped.ranged,
-                  armor: eqPkg.equipped.armor,
-                  offhand: eqPkg.equipped.offhand,
-                }}
-                size={215}
-                viewModeOverride="bust"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-[#cfa246]/35 bg-[#1e140c] p-3 text-[11px]">
-            {studioTab === 'rosto' && (
-              <>
-                <select
-                  value={appearance.expression}
-                  aria-label="Expressão facial"
-                  onChange={(e) => setAppearance({ ...appearance, expression: e.target.value as AvatarExpression })}
-                  className="rounded border border-[#5a4326] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
-                >
-                  <option value="determinado">Determinado</option>
-                  <option value="sombrio">Sombrio</option>
-                  <option value="sereno">Sereno</option>
-                  <option value="ladino">Sorriso Ladino</option>
-                  <option value="feroz">Feroz</option>
-                </select>
-                <div className="flex flex-wrap gap-1">
-                  {SKIN_TONES.slice(0, 8).map((tone) => (
-                    <button
-                      key={tone}
-                      type="button"
-                      onClick={() => setAppearance({ ...appearance, skinTone: tone })}
-                      style={{ backgroundColor: tone }}
-                      className={`h-5 w-5 cursor-pointer rounded-full border ${appearance.skinTone === tone ? 'ring-2 ring-[#f2c96b]' : 'border-black/40'}`}
-                    />
-                  ))}
                 </div>
-                <select
-                  value={appearance.facialDetail}
-                  aria-label="Detalhe facial"
-                  onChange={(e) => setAppearance({ ...appearance, facialDetail: e.target.value as AvatarFacialDetail })}
-                  className="rounded border border-[#5a4326] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
-                >
-                  <option value="none">Sem detalhe</option>
-                  <option value="cicatriz">Cicatriz</option>
-                  <option value="tatuagem_runica">Tatuagem Rúnica</option>
-                  <option value="pintura_guerra">Pintura de Guerra</option>
-                  <option value="tapa_olho">Tapa-olho</option>
-                </select>
-              </>
-            )}
-            {studioTab === 'cabelo' && (
-              <>
-                <select
-                  value={appearance.hairStyle}
-                  aria-label="Estilo de cabelo"
-                  onChange={(e) => setAppearance({ ...appearance, hairStyle: Number(e.target.value) })}
-                  className="rounded border border-[#5a4326] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
-                >
-                  {HAIR_STYLE_NAMES.map((n, i) => (
-                    <option key={n} value={i}>{n}</option>
-                  ))}
-                </select>
-                <div className="flex flex-wrap gap-1">
-                  {HAIR_COLORS.map((col) => (
-                    <button
-                      key={col}
-                      type="button"
-                      onClick={() => setAppearance({ ...appearance, hairColor: col })}
-                      style={{ backgroundColor: col }}
-                      className={`h-5 w-5 cursor-pointer rounded-full border ${appearance.hairColor === col ? 'ring-2 ring-[#f2c96b]' : 'border-white/25'}`}
-                    />
-                  ))}
+
+                <div>
+                  <h4 className="font-heading mb-1.5 text-xs font-bold uppercase text-[#3b2510]">
+                    Perícias da Classe ({selectedSkills.length}/{cls.skillLimit})
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {cls.skillChoices.map((sk) => {
+                      const active = selectedSkills.includes(sk);
+                      return (
+                        <button
+                          key={sk}
+                          type="button"
+                          onClick={() => toggleSkill(sk)}
+                          className={`cursor-pointer rounded border px-2.5 py-1 text-[10.5px] font-bold ${
+                            active
+                              ? 'border-[#8f241d] bg-[#26170c] text-[#f2c96b]'
+                              : 'border-[#a7874f] bg-[#fff8e6] text-[#3b2612]'
+                          }`}
+                        >
+                          {active ? '✓ ' : ''}
+                          {sk}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <select
-                  value={appearance.beardStyle}
-                  aria-label="Barba"
-                  onChange={(e) => setAppearance({ ...appearance, beardStyle: e.target.value as AvatarBeardStyle })}
-                  className="rounded border border-[#5a4326] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
-                >
-                  <option value="none">Sem barba</option>
-                  <option value="trancada">Trançada Anã</option>
-                  <option value="cavanhaque">Cavanhaque</option>
-                  <option value="cerrada">Cerrada</option>
-                </select>
-              </>
-            )}
-            {studioTab === 'vestimenta' && (
-              <div className="grid grid-cols-3 gap-2">
-                <label className="flex flex-col text-[9.5px] uppercase text-[#ccb793]">
-                  Roupa
-                  <input type="color" value={appearance.primaryColor} onChange={(e) => setAppearance({ ...appearance, primaryColor: e.target.value })} className="h-7 w-full cursor-pointer rounded bg-transparent" />
-                </label>
-                <label className="flex flex-col text-[9.5px] uppercase text-[#ccb793]">
-                  Capa
-                  <input type="color" value={appearance.cloakColor} onChange={(e) => setAppearance({ ...appearance, cloakColor: e.target.value })} className="h-7 w-full cursor-pointer rounded bg-transparent" />
-                </label>
-                <label className="flex flex-col text-[9.5px] uppercase text-[#ccb793]">
-                  Moldura
-                  <select value={appearance.frameKey} onChange={(e) => setAppearance({ ...appearance, frameKey: e.target.value as PortraitFrameKey })} className="h-7 rounded border border-[#5a4326] bg-[#140d08] px-1 text-[10px] text-[#f3e6ca]">
-                    {unlockedFrames.map((f) => (
-                      <option key={f} value={f}>{f}</option>
+
+                <div>
+                  <h4 className="font-heading mb-1.5 text-xs font-bold uppercase text-[#3b2510]">
+                    Pacote de Equipamento Inicial
+                  </h4>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {cls.equipmentPackages.map((pk, idx) => (
+                      <button
+                        key={pk.id}
+                        type="button"
+                        onClick={() => setPkgIdx(idx)}
+                        className={`cursor-pointer rounded border p-2 text-left ${
+                          pkgIdx === idx
+                            ? 'border-[#8f241d] bg-[#26170c] text-[#f4e8ce]'
+                            : 'border-[#a7874f] bg-[#fff8e6] text-[#3b2612]'
+                        }`}
+                      >
+                        <strong className={`font-heading block text-[11px] ${pkgIdx === idx ? 'text-[#f2c96b]' : 'text-[#26170b]'}`}>
+                          {pk.label}
+                        </strong>
+                        <span className={`text-[10px] ${pkgIdx === idx ? 'text-[#d9c49d]' : 'text-[#5c4022]'}`}>
+                          {pk.desc}
+                        </span>
+                      </button>
                     ))}
-                  </select>
-                </label>
+                  </div>
+                </div>
+
+                {cls.isCaster && (
+                  <p className="rounded border border-[#6a6394]/50 bg-[#ece5f7]/75 px-3 py-1.5 text-[11px] text-[#2d234d]">
+                    <strong>Truques:</strong> {cls.cantrips.join(', ')} • <strong>Magias Nv.1:</strong>{' '}
+                    {cls.level1Spells.join(', ')}
+                  </p>
+                )}
               </div>
             )}
-            {studioTab === 'antecedente' && (
-              <select
-                value={appearance.backdrop}
-                aria-label="Fundo do retrato"
-                onChange={(e) => setAppearance({ ...appearance, backdrop: e.target.value as CharacterAppearance['backdrop'] })}
-                className="rounded border border-[#5a4326] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
-              >
-                <option value="bosque">Bosque Iluminado</option>
-                <option value="fortaleza">Fortaleza Real</option>
-                <option value="taverna">Taverna Acolhedora</option>
-                <option value="noite_estrelada">Noite Estrelada</option>
-                <option value="caverna_brasas">Caverna de Brasas</option>
-              </select>
+
+            {step === 4 && (
+              <div className="flex flex-col gap-3 rounded border border-[#8f6c30] bg-[#f8eed4]/90 p-5 text-sm shadow-inner">
+                <span className="font-heading text-[10px] font-bold tracking-[0.16em] uppercase text-[#8f241d]">
+                  ❖ Resumo da Crônica • Slot {targetSlot + 1} ❖
+                </span>
+                <h3 className="font-display text-2xl text-[#26170b]">{name}</h3>
+                <p className="text-[#4a3219]">
+                  <strong>
+                    {species.name} {cls.name}
+                  </strong>{' '}
+                  • Antecedente: <strong>{bg.name}</strong> ({bg.originFeat})
+                </p>
+                <div className="grid grid-cols-6 gap-1.5 text-center">
+                  {STAT_KEYS.map((k) => (
+                    <div
+                      key={k}
+                      className="rounded border border-[#9d7734] bg-[#24160b] py-1.5 text-[#f4e8ce]"
+                    >
+                      <span className="block text-[9.5px] text-[#cfa246]">{k}</span>
+                      <strong className="font-heading block text-base">{totalStats[k]}</strong>
+                      <span className="text-[10px] text-emerald-300">{fmtMod(statMod(totalStats[k]))}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-[#4a3219]">
+                  <strong>Equipamento:</strong> {eqPkg.label} • <strong>Perícias:</strong>{' '}
+                  {Array.from(new Set([...selectedSkills, ...bg.skills])).join(', ')}
+                </p>
+                <p className="rounded border border-[#9d7734]/60 bg-[#efe0bb] px-3 py-1.5 text-xs text-[#3b2510]">
+                  <strong>Cenário Selecionado:</strong> {scenarioLabel} • <strong>Dificuldade:</strong>{' '}
+                  {difficultyLabel}
+                </p>
+              </div>
+            )}
+
+            {validationError && (
+              <p className="rounded border border-[#8f241d] bg-[#6e1c17] px-3 py-1.5 text-xs font-bold text-[#fbece0]">
+                {validationError}
+              </p>
             )}
           </div>
-        </aside>
+
+          {/* Página Direita: Moldura Entalhada + Retrato a Óleo / Estúdio SVG */}
+          <aside className="flex flex-col gap-3">
+            {/* Abas em marcador de pergaminho */}
+            <div className="grid grid-cols-4 gap-1">
+              {([
+                { id: 'rosto', label: 'Rosto' },
+                { id: 'cabelo', label: 'Cabelo' },
+                { id: 'vestimenta', label: 'Vestes' },
+                { id: 'antecedente', label: 'Fundo' },
+              ] as const).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setStudioTab(t.id);
+                    setPortraitMode('paperdoll');
+                  }}
+                  className={`font-heading cursor-pointer rounded-t border-x border-t py-1.5 text-[9.5px] font-bold uppercase transition ${
+                    studioTab === t.id && portraitMode === 'paperdoll'
+                      ? 'border-[#8f6c30] bg-[#2a1b10] text-[#f2c96b]'
+                      : 'border-[#a7874f] bg-[#e2cfa4] text-[#3b2510] hover:bg-[#f2e4c2]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Moldura de Madeira Entalhada & Latão */}
+            <div
+              className="relative flex flex-col items-center justify-center rounded-md border-[6px] border-[#4b3119] bg-[#1a110a] p-2 shadow-[inset_0_0_18px_rgba(0,0,0,0.85),0_12px_26px_rgba(0,0,0,0.55)] ring-2 ring-[#cfa246]/70"
+            >
+              {portraitMode === 'painted' ? (
+                <img
+                  src={paintedPortrait}
+                  alt={`Retrato ilustrado de ${name}, ${species.name} ${cls.name}`}
+                  className="aspect-square w-full max-w-[285px] rounded-sm border-2 border-[#a98137] object-cover object-top shadow-inner"
+                />
+              ) : (
+                <CharacterAvatarRenderer
+                  appearance={appearance}
+                  equipped={{
+                    melee: eqPkg.equipped.melee,
+                    ranged: eqPkg.equipped.ranged,
+                    armor: eqPkg.equipped.armor,
+                    offhand: eqPkg.equipped.offhand,
+                  }}
+                  size={250}
+                  viewModeOverride="bust"
+                />
+              )}
+
+              <div className="mt-2 flex w-full items-center justify-between gap-1 px-1">
+                <span className="font-heading truncate text-[10px] font-bold uppercase text-[#e5be67]">
+                  {species.name} • {cls.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPortraitMode((m) => (m === 'painted' ? 'paperdoll' : 'painted'))
+                  }
+                  className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#2a1c11] px-2 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b] hover:border-[#f2c96b]"
+                >
+                  {portraitMode === 'painted' ? 'Personalizar' : 'Ver Pintura'}
+                </button>
+              </div>
+            </div>
+
+            {portraitMode === 'paperdoll' && (
+              <div className="flex flex-col gap-2 rounded border border-[#8f6c30] bg-[#24170e] p-3 text-[11px] text-[#f3e6ca]">
+                {studioTab === 'rosto' && (
+                  <>
+                    <select
+                      value={appearance.expression}
+                      aria-label="Expressão facial"
+                      onChange={(e) =>
+                        setAppearance({
+                          ...appearance,
+                          expression: e.target.value as AvatarExpression,
+                        })
+                      }
+                      className="rounded border border-[#8b6830] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
+                    >
+                      <option value="determinado">Determinado</option>
+                      <option value="sombrio">Sombrio</option>
+                      <option value="sereno">Sereno</option>
+                      <option value="ladino">Sorriso Ladino</option>
+                      <option value="feroz">Feroz</option>
+                    </select>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SKIN_TONES.slice(0, 8).map((tone) => (
+                        <button
+                          key={tone}
+                          type="button"
+                          onClick={() => setAppearance({ ...appearance, skinTone: tone })}
+                          style={{ backgroundColor: tone }}
+                          className={`h-5 w-5 cursor-pointer rounded-full border ${
+                            appearance.skinTone === tone
+                              ? 'ring-2 ring-[#f2c96b]'
+                              : 'border-black/40'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <select
+                      value={appearance.facialDetail}
+                      aria-label="Detalhe facial"
+                      onChange={(e) =>
+                        setAppearance({
+                          ...appearance,
+                          facialDetail: e.target.value as AvatarFacialDetail,
+                        })
+                      }
+                      className="rounded border border-[#8b6830] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
+                    >
+                      <option value="none">Sem detalhe</option>
+                      <option value="cicatriz">Cicatriz</option>
+                      <option value="tatuagem_runica">Tatuagem Rúnica</option>
+                      <option value="pintura_guerra">Pintura de Guerra</option>
+                      <option value="tapa_olho">Tapa-olho</option>
+                    </select>
+                  </>
+                )}
+                {studioTab === 'cabelo' && (
+                  <>
+                    <select
+                      value={appearance.hairStyle}
+                      aria-label="Estilo de cabelo"
+                      onChange={(e) =>
+                        setAppearance({ ...appearance, hairStyle: Number(e.target.value) })
+                      }
+                      className="rounded border border-[#8b6830] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
+                    >
+                      {HAIR_STYLE_NAMES.map((n, i) => (
+                        <option key={n} value={i}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex flex-wrap gap-1.5">
+                      {HAIR_COLORS.map((col) => (
+                        <button
+                          key={col}
+                          type="button"
+                          onClick={() => setAppearance({ ...appearance, hairColor: col })}
+                          style={{ backgroundColor: col }}
+                          className={`h-5 w-5 cursor-pointer rounded-full border ${
+                            appearance.hairColor === col
+                              ? 'ring-2 ring-[#f2c96b]'
+                              : 'border-white/25'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <select
+                      value={appearance.beardStyle}
+                      aria-label="Barba"
+                      onChange={(e) =>
+                        setAppearance({
+                          ...appearance,
+                          beardStyle: e.target.value as AvatarBeardStyle,
+                        })
+                      }
+                      className="rounded border border-[#8b6830] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
+                    >
+                      <option value="none">Sem barba</option>
+                      <option value="trancada">Trançada Anã</option>
+                      <option value="cavanhaque">Cavanhaque</option>
+                      <option value="cerrada">Cerrada</option>
+                    </select>
+                  </>
+                )}
+                {studioTab === 'vestimenta' && (
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className="flex flex-col text-[9.5px] uppercase text-[#ccb793]">
+                      Roupa
+                      <input
+                        type="color"
+                        value={appearance.primaryColor}
+                        onChange={(e) =>
+                          setAppearance({ ...appearance, primaryColor: e.target.value })
+                        }
+                        className="h-7 w-full cursor-pointer rounded bg-transparent"
+                      />
+                    </label>
+                    <label className="flex flex-col text-[9.5px] uppercase text-[#ccb793]">
+                      Capa
+                      <input
+                        type="color"
+                        value={appearance.cloakColor}
+                        onChange={(e) =>
+                          setAppearance({ ...appearance, cloakColor: e.target.value })
+                        }
+                        className="h-7 w-full cursor-pointer rounded bg-transparent"
+                      />
+                    </label>
+                    <label className="flex flex-col text-[9.5px] uppercase text-[#ccb793]">
+                      Moldura
+                      <select
+                        value={appearance.frameKey}
+                        onChange={(e) =>
+                          setAppearance({
+                            ...appearance,
+                            frameKey: e.target.value as PortraitFrameKey,
+                          })
+                        }
+                        className="h-7 rounded border border-[#8b6830] bg-[#140d08] px-1 text-[10px] text-[#f3e6ca]"
+                      >
+                        {unlockedFrames.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+                {studioTab === 'antecedente' && (
+                  <select
+                    value={appearance.backdrop}
+                    aria-label="Fundo do retrato"
+                    onChange={(e) =>
+                      setAppearance({
+                        ...appearance,
+                        backdrop: e.target.value as CharacterAppearance['backdrop'],
+                      })
+                    }
+                    className="rounded border border-[#8b6830] bg-[#140d08] px-2 py-1 text-[#f3e6ca]"
+                  >
+                    <option value="bosque">Bosque Iluminado</option>
+                    <option value="fortaleza">Fortaleza Real</option>
+                    <option value="taverna">Taverna Acolhedora</option>
+                    <option value="noite_estrelada">Noite Estrelada</option>
+                    <option value="caverna_brasas">Caverna de Brasas</option>
+                  </select>
+                )}
+              </div>
+            )}
+          </aside>
+        </div>
       </div>
 
-      {/* Barra Inferior de Resumo (Ref: Imagem 2) */}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#cfa246] bg-gradient-to-r from-[#22160d] via-[#312115] to-[#22160d] px-4 py-2.5">
+      {/* Barra Inferior de Resumo */}
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#a98137] bg-gradient-to-r from-[#1d120a] via-[#342214] to-[#1d120a] px-4 py-2.5">
         <button
           type="button"
           onClick={() => (step > 1 ? setStep((s) => (s - 1) as WizardStep) : onCancelToHall?.())}
-          className="font-heading cursor-pointer rounded border border-[#cfa246]/60 bg-[#140d08] px-4 py-1.5 text-xs font-bold uppercase text-[#ccb793]"
+          className="font-heading cursor-pointer rounded border border-[#9d7734] bg-[#140d08] px-4 py-1.5 text-xs font-bold uppercase text-[#d9c49d] hover:border-[#f2c96b]"
         >
-          {step > 1 ? '← Voltar' : 'Voltar à Home'}
+          {step > 1 ? '← Voltar' : 'Voltar ao Salão'}
         </button>
 
-        <div className="font-heading rounded border border-[#cfa246]/60 bg-[#f4e8cc] px-4 py-1 text-xs font-bold tracking-wider uppercase text-[#26180c]">
+        <div className="surface-parchment font-heading rounded border border-[#a98137] px-4 py-1 text-xs font-bold tracking-wider uppercase text-[#26170b]">
           NÍVEL 1 • PV: {startHp} • CA: {startAc} • DESLOCAMENTO: {species.speedMeters}m
         </div>
 
         <button
           type="button"
           onClick={handleAdvance}
-          className="font-heading cursor-pointer rounded border border-[#f8df95] bg-gradient-to-b from-[#e4be63] to-[#b4862d] px-6 py-1.5 text-xs font-bold uppercase text-[#190f05] shadow-lg"
+          className="btn-brass font-heading cursor-pointer rounded px-6 py-1.5 text-xs font-bold uppercase"
         >
           {step < 4 ? 'Avançar' : 'Iniciar Aventura →'}
         </button>

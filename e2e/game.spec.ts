@@ -11,7 +11,8 @@ test.describe('Crônicas D20 — Fluxo Completo E2E (D&D 5.5e)', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByText(/Criação de Personagem • D&D 5.5e/i)).toBeVisible();
+    await expect(page.getByText(/CRIAÇÃO DE PERSONAGEM/i)).toBeVisible();
+    expect(await page.locator('img').count()).toBeGreaterThanOrEqual(6);
 
     // Verify Point Buy is strictly non-negative and shows remaining budget
     const pbText = await page.getByTestId('point-buy-remaining').textContent();

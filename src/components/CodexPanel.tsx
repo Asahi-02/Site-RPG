@@ -189,22 +189,32 @@ export function CodexPanel({
             {quests.map((q) => (
               <li
                 key={q.id}
-                className="flex flex-col gap-1 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-2"
+                className="surface-parchment relative flex flex-col gap-1 rounded border-2 border-[#9d7734] px-3 py-2.5 text-[#26170b] shadow-md"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <strong className="font-heading text-[11px] text-[var(--border-brass-bright)]">
+                <div className="flex items-center justify-between gap-2 border-b border-[#8e6d36]/40 pb-1">
+                  <strong className="font-heading flex items-center gap-1.5 text-[11px] font-bold text-[#2b1a0c]">
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-2.5 w-2.5 rounded-full border border-[#f5d06e]/70 shadow-sm ${
+                        q.status === 'concluida'
+                          ? 'bg-emerald-700'
+                          : q.status === 'falha'
+                            ? 'bg-stone-600'
+                            : 'bg-[#94231b]'
+                      }`}
+                    />
                     {q.title}
                   </strong>
                   <select
                     value={q.status}
                     onChange={(e) => onUpdateQuestStatus(q.id, e.target.value as QuestStatus)}
                     aria-label={`Status de ${q.title}`}
-                    className={`rounded border px-1 py-0.5 text-[9.5px] font-bold uppercase ${
+                    className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold uppercase ${
                       q.status === 'concluida'
-                        ? 'border-emerald-500/70 bg-emerald-950/60 text-emerald-200'
+                        ? 'border-emerald-700 bg-emerald-900 text-emerald-100'
                         : q.status === 'falha'
-                          ? 'border-rose-500/70 bg-rose-950/60 text-rose-200'
-                          : 'border-amber-400/70 bg-amber-950/60 text-amber-200'
+                          ? 'border-rose-700 bg-rose-950 text-rose-100'
+                          : 'border-[#8e241d] bg-[#781d16] text-[#f9ebd2]'
                     }`}
                   >
                     <option value="ativa">Ativa</option>
@@ -212,7 +222,7 @@ export function CodexPanel({
                     <option value="falha">Falha</option>
                   </select>
                 </div>
-                <span className="text-[var(--text-sub)]">{q.description}</span>
+                <span className="text-[11px] text-[#4a3219]">{q.description}</span>
               </li>
             ))}
           </ul>

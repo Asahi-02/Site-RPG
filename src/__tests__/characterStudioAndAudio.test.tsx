@@ -38,7 +38,7 @@ describe('Estúdio Visual, Class Tree, Cofre de Dados & Áudio Adaptativo', () =
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: /Olho de Caçador 0\/3/i }));
-    expect(screen.getByText(/1 PONTOS RESTANTES/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 PONTO RESTANTE/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Confirmar/i }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });

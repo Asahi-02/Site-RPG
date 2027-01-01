@@ -104,8 +104,9 @@ type MobileTab = 'story' | SideTab;
 export default function App() {
   const [view, setView] = useState<ViewMode>('home');
   const [gameMode, setGameMode] = useState<GameMode>('exploration');
-  const [combatViewMode, setCombatViewMode] = useState<CombatViewMode>('split');
+  const [combatViewMode, setCombatViewMode] = useState<CombatViewMode>('tactical');
   const [sideTab, setSideTab] = useState<SideTab>('hero');
+  const [treeModalOpen, setTreeModalOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>('story');
   const [sideCollapsed, setSideCollapsed] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
@@ -1493,10 +1494,13 @@ export default function App() {
                     <button
                       key={tab.id}
                       type="button"
-                      onClick={() => setSideTab(tab.id)}
+                      onClick={() => {
+                        setSideTab(tab.id);
+                        if (tab.id === 'tree') setTreeModalOpen(true);
+                      }}
                       className={`font-heading relative cursor-pointer rounded px-1.5 py-1.5 text-[10px] font-bold uppercase transition ${
                         sideTab === tab.id
-                          ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                          ? 'btn-brass'
                           : 'text-[var(--text-sub)] hover:text-[var(--text-ink)]'
                       }`}
                     >
@@ -1565,64 +1569,25 @@ export default function App() {
 
                   {(sideTab === 'tree' || mobileTab === 'tree') && (
                     <div className={`space-y-2 ${sideTab === 'tree' ? 'block' : 'hidden lg:hidden'} ${mobileTab === 'tree' ? '!block' : ''}`}>
-                      <ContextualHintBanner
-                        hintKey="tree"
-                        dismissedHints={meta.dismissedHints}
-                        onDismiss={(k) => {
-                          const next = { ...meta, dismissedHints: Array.from(new Set([...meta.dismissedHints, k])) };
-                          setMeta(next);
-                          saveMetaProfile(next);
-                        }}
-                      />
-                      <ClassTreePanel
-                        presetId={state.hero.presetId}
-                        heroLevel={state.hero.level}
-                        heroName={state.hero.name}
-                        talentPoints={state.hero.talentPoints ?? 0}
-                        unlockedTalents={state.hero.unlockedTalents ?? []}
-                        talentRanks={state.hero.talentRanks}
-                        currentResource={state.hero.classResource ?? classTree.maxResourceBase}
-                        maxResource={state.hero.maxClassResource ?? classTree.maxResourceBase}
-                        gold={state.hero.currency.gold}
-                        onConfirmBuild={(nextUnlocked, nextRanks, spentDelta) => {
-                          mutateCampaign((prev) => ({
-                            ...prev,
-                            hero: {
-                              ...prev.hero,
-                              talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - spentDelta),
-                              unlockedTalents: nextUnlocked,
-                              talentRanks: nextRanks,
-                            },
-                          }));
-                          persistMeta(incrementAchievementProgress(meta, 'skill_tree_3', spentDelta));
-                          pushToast('success', 'Árvore Atualizada!', `${spentDelta} ponto(s) confirmado(s).`);
-                        }}
-                        onUnlockTalent={(node) => {
-                          mutateCampaign((prev) => ({
-                            ...prev,
-                            hero: {
-                              ...prev.hero,
-                              talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - node.costPoints),
-                              unlockedTalents: Array.from(new Set([...(prev.hero.unlockedTalents || []), node.id])),
-                            },
-                          }));
-                          persistMeta(incrementAchievementProgress(meta, 'skill_tree_3', 1));
-                          pushToast('success', 'Talento Desbloqueado!', node.name);
-                        }}
-                        onRespec={() => {
-                          if (state.hero.currency.gold < 25) return;
-                          const refunded = (state.hero.unlockedTalents || []).length;
-                          mutateCampaign((prev) => ({
-                            ...prev,
-                            hero: {
-                              ...prev.hero,
-                              currency: { ...prev.hero.currency, gold: prev.hero.currency.gold - 25 },
-                              unlockedTalents: [],
-                              talentPoints: (prev.hero.talentPoints || 0) + refunded,
-                            },
-                          }));
-                        }}
-                      />
+                      <div className="surface-parchment flex flex-col gap-3 rounded-md border-2 border-[#a98137] p-4 text-center text-[#26170b]">
+                        <span className="font-heading text-[10px] font-bold tracking-[0.16em] uppercase text-[#7c531b]">
+                          ❖ Pergaminho de Talentos ❖
+                        </span>
+                        <h4 className="font-display text-lg text-[#26170b]">
+                          Árvore de {classTree.className}
+                        </h4>
+                        <p className="text-xs text-[#4f361e]">
+                          <strong>{state.hero.talentPoints ?? 0}</strong> ponto(s) disponível(is) •{' '}
+                          <strong>{(state.hero.unlockedTalents || []).length}</strong> talento(s) desbloqueado(s).
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setTreeModalOpen(true)}
+                          className="btn-brass font-heading cursor-pointer rounded px-4 py-2 text-xs font-bold uppercase"
+                        >
+                          Abrir Árvore Completa
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -1686,19 +1651,21 @@ export default function App() {
             )}
           </main>
 
-          {/* Action Dock Inferior */}
-          <ActionDock
-            unlockedActiveTalents={unlockedActiveTalents}
-            consumables={quickConsumables}
-            onQuickAction={handleSubmitAction}
-            onUseTalent={handleUseTalent}
-            onUsePotion={(item) => dispatch({ type: 'CONSUME_ITEM', bagItemId: item.id })}
-            onRollD20={() =>
-              openDiceRoll({ mode: 'game', stat: state.pendingCheck?.stat || 'DES', pending: state.pendingCheck })
-            }
-            onOpenCamp={() => setGameMode('camp')}
-            onOpenCity={() => setGameMode('city')}
-          />
+          {/* Action Dock Inferior (oculta durante batalha tática para evitar barra duplicada) */}
+          {gameMode !== 'tactical' && (
+            <ActionDock
+              unlockedActiveTalents={unlockedActiveTalents}
+              consumables={quickConsumables}
+              onQuickAction={handleSubmitAction}
+              onUseTalent={handleUseTalent}
+              onUsePotion={(item) => dispatch({ type: 'CONSUME_ITEM', bagItemId: item.id })}
+              onRollD20={() =>
+                openDiceRoll({ mode: 'game', stat: state.pendingCheck?.stat || 'DES', pending: state.pendingCheck })
+              }
+              onOpenCamp={() => setGameMode('camp')}
+              onOpenCity={() => setGameMode('city')}
+            />
+          )}
 
           {/* Bottom Tab Bar Mobile */}
           <nav aria-label="Navegação mobile" className="grid shrink-0 grid-cols-6 gap-0.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-leather)] p-1 lg:hidden">
@@ -1718,6 +1685,7 @@ export default function App() {
                   if (item.id !== 'story') setSideTab(item.id);
                   if (item.id === 'inventory') setMobileBadges((b) => ({ ...b, inventory: false }));
                   if (item.id === 'codex') setMobileBadges((b) => ({ ...b, codex: false }));
+                  if (item.id === 'tree') setTreeModalOpen(true);
                 }}
                 className={`font-heading relative cursor-pointer rounded px-1 py-1.5 text-[9.5px] font-bold uppercase ${
                   mobileTab === item.id ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]' : 'text-[var(--text-sub)]'
@@ -1835,6 +1803,80 @@ export default function App() {
           updateSettings({ onboardingSeen: true });
         }}
       />
+
+      {treeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3 backdrop-blur-xs sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Árvore de Habilidades"
+          onClick={() => setTreeModalOpen(false)}
+        >
+          <div
+            className="relative max-h-[94dvh] w-full max-w-6xl overflow-y-auto rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setTreeModalOpen(false)}
+              aria-label="Fechar árvore de habilidades"
+              className="btn-wax absolute top-3 right-3 z-30 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-lg font-bold"
+            >
+              ×
+            </button>
+            <ClassTreePanel
+              presetId={state.hero.presetId}
+              heroLevel={state.hero.level}
+              heroName={state.hero.name}
+              talentPoints={state.hero.talentPoints ?? 0}
+              unlockedTalents={state.hero.unlockedTalents ?? []}
+              talentRanks={state.hero.talentRanks}
+              currentResource={state.hero.classResource ?? classTree.maxResourceBase}
+              maxResource={state.hero.maxClassResource ?? classTree.maxResourceBase}
+              gold={state.hero.currency.gold}
+              expanded
+              onConfirmBuild={(nextUnlocked, nextRanks, spentDelta) => {
+                mutateCampaign((prev) => ({
+                  ...prev,
+                  hero: {
+                    ...prev.hero,
+                    talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - spentDelta),
+                    unlockedTalents: nextUnlocked,
+                    talentRanks: nextRanks,
+                  },
+                }));
+                persistMeta(incrementAchievementProgress(meta, 'skill_tree_3', spentDelta));
+                pushToast('success', 'Árvore Atualizada!', `${spentDelta} ponto(s) confirmado(s).`);
+              }}
+              onUnlockTalent={(node) => {
+                mutateCampaign((prev) => ({
+                  ...prev,
+                  hero: {
+                    ...prev.hero,
+                    talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - node.costPoints),
+                    unlockedTalents: Array.from(new Set([...(prev.hero.unlockedTalents || []), node.id])),
+                  },
+                }));
+                persistMeta(incrementAchievementProgress(meta, 'skill_tree_3', 1));
+                pushToast('success', 'Talento Desbloqueado!', node.name);
+              }}
+              onRespec={() => {
+                if (state.hero.currency.gold < 25) return;
+                const refunded = (state.hero.unlockedTalents || []).length;
+                mutateCampaign((prev) => ({
+                  ...prev,
+                  hero: {
+                    ...prev.hero,
+                    currency: { ...prev.hero.currency, gold: prev.hero.currency.gold - 25 },
+                    unlockedTalents: [],
+                    talentPoints: (prev.hero.talentPoints || 0) + refunded,
+                  },
+                }));
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       <DiceVaultModal
         open={diceVaultOpen}

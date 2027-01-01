@@ -1,5 +1,14 @@
 import type { GameMode } from '../../types/expansion';
 import type { WeatherType, WorldTime } from '../../types/rpg';
+import {
+  CastleEmblem,
+  CogEmblem,
+  CoinEmblem,
+  FlameEmblem,
+  ScrollEmblem,
+  SoundEmblem,
+  SwordsEmblem,
+} from '../icons/UiEmblems';
 
 interface CompactHeaderProps {
   scenarioTitle: string;
@@ -19,12 +28,19 @@ interface CompactHeaderProps {
   onBackHome: () => void;
 }
 
-const MODE_ITEMS: Array<{ key: GameMode; label: string; icon: string }> = [
-  { key: 'exploration', label: 'Exploração', icon: '📜' },
-  { key: 'tactical', label: 'Batalha', icon: '⚔' },
-  { key: 'camp', label: 'Acampamento', icon: '🔥' },
-  { key: 'city', label: 'Cidade', icon: '🏰' },
+const MODE_ITEMS: Array<{ key: GameMode; label: string }> = [
+  { key: 'exploration', label: 'Exploração' },
+  { key: 'tactical', label: 'Batalha' },
+  { key: 'camp', label: 'Acampamento' },
+  { key: 'city', label: 'Cidade' },
 ];
+
+function ModeIcon({ mode }: { mode: GameMode }) {
+  if (mode === 'tactical') return <SwordsEmblem size={13} />;
+  if (mode === 'camp') return <FlameEmblem size={13} />;
+  if (mode === 'city') return <CastleEmblem size={13} />;
+  return <ScrollEmblem size={13} />;
+}
 
 export function CompactHeader({
   scenarioTitle,
@@ -44,66 +60,71 @@ export function CompactHeader({
   onBackHome,
 }: CompactHeaderProps) {
   return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-leather)] px-3 py-1.5 shadow-lg">
+    <header className="surface-leather flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-[#9d7734] px-3 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.58)]">
       {/* Esquerda: Voltar + Cenário + Relógio/Clima */}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           onClick={onBackHome}
           title="Voltar ao início"
-          className="font-heading shrink-0 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10.5px] font-bold uppercase text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
+          className="font-heading shrink-0 cursor-pointer rounded border border-[#9d7734] bg-[#140d07]/90 px-2.5 py-1 text-xs font-bold text-[#e5be67] transition hover:border-[#f2c96b] hover:bg-[#2a1c11]"
         >
           ←
         </button>
         <div className="min-w-0">
-          <h2 className="font-heading truncate text-xs font-bold text-[var(--border-brass-bright)] sm:text-sm">
+          <h2 className="font-heading truncate text-xs font-bold tracking-wide text-[#f2c96b] sm:text-sm">
             {scenarioTitle}
           </h2>
-          <span className="block truncate text-[10px] italic text-[var(--text-sub)]">
+          <span className="block truncate text-[10px] italic text-[#cbb48c]">
             {worldTime} • {weather} • {oracleLabel}
           </span>
         </div>
       </div>
 
       {/* Centro: Modos Contextuais */}
-      <nav aria-label="Modos de jogo" className="hidden items-center gap-1 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-0.5 md:flex">
+      <nav
+        aria-label="Modos de jogo"
+        className="hidden items-center gap-1 rounded border border-[#8b6830]/60 bg-[#120b06]/90 p-0.5 md:flex"
+      >
         {MODE_ITEMS.map((m) => (
           <button
             key={m.key}
             type="button"
             onClick={() => onChangeMode(m.key)}
-            className={`font-heading cursor-pointer rounded px-2.5 py-1 text-[10px] font-bold uppercase transition ${
+            className={`font-heading flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-[10px] font-bold tracking-wide uppercase transition ${
               gameMode === m.key
-                ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
-                : 'text-[var(--text-sub)] hover:text-[var(--text-ink)]'
+                ? 'btn-brass'
+                : 'text-[#cbb48c] hover:bg-[#2a1c11] hover:text-[#f4e8ce]'
             }`}
           >
-            {m.icon} {m.label}
+            <ModeIcon mode={m.key} />
+            {m.label}
           </button>
         ))}
       </nav>
 
       {/* Direita: Ouro, Ctrl+K, Foco, Áudio, Config, Pausa */}
       <div className="flex items-center gap-1.5">
-        <span className="font-heading rounded border border-amber-500/40 bg-amber-950/40 px-2 py-1 text-[10.5px] font-bold text-amber-300">
-          🪙 {gold}
+        <span className="font-heading flex items-center gap-1.5 rounded border border-[#b98c36]/60 bg-[#23160a]/90 px-2.5 py-1 text-[10.5px] font-bold text-[#f2c96b] shadow-inner">
+          <CoinEmblem size={13} className="text-[#e5be67]" />
+          {gold} PO
         </span>
         <button
           type="button"
           onClick={onOpenCommandPalette}
           title="Paleta de Comandos (Ctrl+K)"
-          className="font-heading hidden cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] text-[var(--text-sub)] hover:border-[var(--border-brass)] sm:inline-block"
+          className="font-heading hidden cursor-pointer rounded border border-[#8b6830]/55 bg-[#140d07]/90 px-2 py-1 text-[10px] text-[#cbb48c] hover:border-[#d9ac4e] hover:text-[#f4e8ce] sm:inline-block"
         >
-          ⌘K
+          Ctrl+K
         </button>
         <button
           type="button"
           onClick={onToggleFocus}
           title="Modo Foco / Imersão"
-          className={`font-heading hidden cursor-pointer rounded border px-2 py-1 text-[10.5px] sm:inline-block ${
+          className={`font-heading hidden cursor-pointer rounded border px-2 py-1 text-[10px] sm:inline-block ${
             focusMode
-              ? 'border-[var(--border-brass-bright)] bg-[var(--gold-primary)] text-[var(--gold-ink)]'
-              : 'border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
+              ? 'btn-brass'
+              : 'border-[#8b6830]/55 bg-[#140d07]/90 text-[#cbb48c] hover:border-[#d9ac4e]'
           }`}
         >
           ⛶
@@ -112,23 +133,23 @@ export function CompactHeader({
           type="button"
           onClick={onToggleMute}
           title={muted ? 'Desmutar áudio' : 'Mutar áudio'}
-          className="cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--border-brass-bright)]"
+          className="flex cursor-pointer items-center justify-center rounded border border-[#8b6830]/55 bg-[#140d07]/90 px-2 py-1 text-[#e5be67] hover:border-[#d9ac4e]"
         >
-          {muted ? '🔇' : '🔊'}
+          <SoundEmblem muted={muted} size={14} />
         </button>
         <button
           type="button"
           onClick={onOpenSettings}
           title="Configurações & Oráculo IA"
-          className="cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-xs text-[var(--text-ink)] hover:border-[var(--border-brass)]"
+          className="flex cursor-pointer items-center justify-center rounded border border-[#8b6830]/55 bg-[#140d07]/90 px-2 py-1 text-[#e8d5b3] hover:border-[#d9ac4e]"
         >
-          ⚙
+          <CogEmblem size={14} />
         </button>
         <button
           type="button"
           onClick={onOpenPause}
           title="Grimório Central / Pausa (ESC)"
-          className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
+          className="btn-brass font-heading cursor-pointer rounded px-2.5 py-1 text-[10px] font-bold uppercase"
         >
           Menu
         </button>
