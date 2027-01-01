@@ -86,7 +86,7 @@ export function CompactHeader({
       {/* Centro: Modos Contextuais (Desktop + Mobile compacto!) */}
       <nav
         aria-label="Modos de jogo"
-        className="order-3 flex w-full items-center justify-between gap-1 rounded border border-[#8b6830]/60 bg-[#120b06]/90 p-0.5 md:order-none md:w-auto md:justify-start"
+        className="order-3 grid w-full grid-cols-4 items-center gap-0.5 rounded border border-[#8b6830]/60 bg-[#120b06]/90 p-0.5 md:order-none md:flex md:w-auto md:gap-1"
       >
         {MODE_ITEMS.map((m) => {
           const blockedInCombat = inCombat && (m.key === 'camp' || m.key === 'city');
@@ -97,13 +97,15 @@ export function CompactHeader({
               disabled={blockedInCombat}
               title={blockedInCombat ? 'Indisponível durante combate ativo' : m.label}
               onClick={() => onChangeMode(m.key)}
-              className={`font-heading flex flex-1 cursor-pointer items-center justify-center gap-1 rounded px-2 py-1.5 text-[10px] font-bold tracking-wide uppercase transition disabled:cursor-not-allowed disabled:opacity-40 md:flex-none md:px-2.5 md:py-1 ${
+              className={`font-heading flex min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 text-[8.5px] font-bold tracking-tight uppercase transition disabled:cursor-not-allowed disabled:opacity-40 sm:px-2 sm:text-[9.5px] md:px-2.5 md:py-1 md:text-[10px] md:tracking-wide ${
                 gameMode === m.key
                   ? 'btn-brass'
                   : 'text-[#cbb48c] hover:bg-[#2a1c11] hover:text-[#f4e8ce]'
               }`}
             >
-              <ModeIcon mode={m.key} />
+              <span className="hidden sm:inline-flex">
+                <ModeIcon mode={m.key} />
+              </span>
               <span className="truncate">{m.key === 'camp' ? 'Acampar' : m.label}</span>
             </button>
           );

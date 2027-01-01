@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { fmtMod, statMod } from '../data/items';
 import { CONDITION_META, STAT_INFO, STAT_KEYS, getProficiencyBonus } from '../data/rules';
 import { SRD_WEAPONS } from '../data/srd52/equipment';
+import { getExhaustionEffects } from '../engine/srd52/conditions';
 import type { DiceRollResult, DiceSkinKey, Hero, RollHistoryEntry, StatKey } from '../types/rpg';
 import { D20Canvas } from './D20Canvas';
 import { getClassTreeForPreset } from '../data/classTrees';
 import { HeroPortrait } from './icons/HeroPortrait';
+import { FlameEmblem, SkullEmblem, SparkleEmblem } from './icons/UiEmblems';
 
 interface HeroPanelProps {
   hero: Hero;
@@ -20,6 +22,8 @@ interface HeroPanelProps {
   onRestShort: () => void;
   onRestLong: () => void;
   onOpenLevelUp: () => void;
+  onToggleInspiration?: () => void;
+  onClearConcentration?: () => void;
 }
 
 export function HeroPanel({
@@ -35,6 +39,8 @@ export function HeroPanel({
   onRestShort,
   onRestLong,
   onOpenLevelUp,
+  onToggleInspiration,
+  onClearConcentration,
 }: HeroPanelProps) {
   const [selectedStat, setSelectedStat] = useState<StatKey>('DES');
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -191,8 +197,8 @@ export function HeroPanel({
       {/* Testes de Resistência contra a Morte */}
       {hero.hp <= 0 && (
         <div className="flex flex-col gap-2 rounded-md border border-rose-500 bg-rose-950/60 p-2.5 animate-fade-slide">
-          <strong className="font-heading text-xs uppercase text-rose-200">
-            ☠ Morrendo — Testes contra a Morte
+          <strong className="font-heading flex items-center gap-1.5 text-xs uppercase text-rose-200">
+            <SkullEmblem size={13} /> Morrendo — Testes contra a Morte
           </strong>
           <div className="flex justify-between text-xs">
             <span className="text-emerald-200">
@@ -231,6 +237,51 @@ export function HeroPanel({
           })}
         </div>
       )}
+
+      {/* Estado SRD 5.2 (Inspiração Heroica, Concentração, Exaustão 2024) */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onToggleInspiration}
+          title="Inspiração Heroica (SRD 5.2): clique para marcar ou gastar em uma rerrolagem de D20."
+          className={`font-heading inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[9.5px] font-bold uppercase transition ${
+            hero.heroicInspiration
+              ? 'border-[#f2c96b] bg-[#3a280e] text-[#f6d98a] shadow-[0_0_8px_rgba(242,201,107,0.35)]'
+              : 'border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-faint)] hover:border-[var(--border-brass)]'
+          }`}
+        >
+          <SparkleEmblem size={10} /> Inspiração {hero.heroicInspiration ? 'Ativa' : '—'}
+        </button>
+
+        {hero.concentratingOn && (
+          <span className="font-heading inline-flex items-center gap-1 rounded border border-sky-400/60 bg-sky-950/50 px-2 py-0.5 text-[9.5px] font-bold text-sky-200">
+            Concentrando: {hero.concentratingOn}
+            {onClearConcentration && (
+              <button
+                type="button"
+                onClick={onClearConcentration}
+                aria-label="Encerrar concentração"
+                className="ml-0.5 cursor-pointer font-bold text-sky-100 hover:text-rose-300"
+              >
+                ×
+              </button>
+            )}
+          </span>
+        )}
+
+        {(hero.exhaustion ?? 0) > 0 && (() => {
+          const eff = getExhaustionEffects(hero.exhaustion ?? 0);
+          const speedPenaltyM = Math.round(eff.speedPenaltyFt * 0.3 * 10) / 10;
+          return (
+            <span
+              title="Exaustão (SRD 5.2 / 2024): -2 por nível em todos os Testes D20 e -1,5m de deslocamento por nível (morte no nível 6)."
+              className="font-heading inline-flex items-center gap-1 rounded border border-rose-500/70 bg-rose-950/60 px-2 py-0.5 text-[9.5px] font-bold text-rose-200"
+            >
+              Exaustão Nv.{hero.exhaustion} ({eff.d20Penalty} D20 • -{speedPenaltyM}m)
+            </span>
+          );
+        })()}
+      </div>
 
       {/* Palco D20 */}
       <div
@@ -283,7 +334,7 @@ export function HeroPanel({
           <div className="flex flex-col gap-1.5 rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] p-2 text-[10px] animate-fade-slide">
             <div className="font-heading flex justify-between text-[var(--border-brass-bright)]">
               <span>Média d20: {avgRaw}</span>
-              <span>✦20: {count20} • ☠1: {count1}</span>
+              <span>✦20: {count20} • 1: {count1}</span>
             </div>
             {rollHistory.length === 0 ? (
               <span className="italic text-[var(--text-faint)]">Nenhuma rolagem ainda.</span>
@@ -359,18 +410,18 @@ export function HeroPanel({
             onClick={onRestShort}
             disabled={inCombat}
             title={inCombat ? 'Bloqueado durante combate' : 'Recupera 1d6+CON PV e recarrega habilidades curtas'}
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] disabled:opacity-40"
+            className="font-heading inline-flex cursor-pointer items-center justify-center gap-1 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] disabled:opacity-40"
           >
-            🔥 Descanso Curto
+            <FlameEmblem size={11} /> Descanso Curto
           </button>
           <button
             type="button"
             onClick={onRestLong}
             disabled={inCombat}
             title={inCombat ? 'Bloqueado durante combate' : 'Restaura PV total e avança o dia'}
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] disabled:opacity-40"
+            className="font-heading inline-flex cursor-pointer items-center justify-center gap-1 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] disabled:opacity-40"
           >
-            🌙 Descanso Longo
+            <SparkleEmblem size={11} /> Descanso Longo
           </button>
         </div>
       </div>

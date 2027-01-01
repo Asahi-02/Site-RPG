@@ -115,9 +115,9 @@ export function AtmosphericOverlay({
         </div>
       )}
 
-      {/* Cartão de Capítulo Compacto (não cobre HeroMiniHud no mobile) */}
+      {/* Cartão de Capítulo Compacto (abaixo do header, não cobre botões de modo) */}
       {chapterBanner && (
-        <div className="pointer-events-none fixed inset-x-0 top-1.5 z-40 flex justify-center px-3 sm:top-3">
+        <div className="pointer-events-none fixed inset-x-0 top-[62px] z-40 flex justify-center px-3">
           <div className="surface-leather rounded-md border border-[#d9ac4e] px-4 py-1.5 text-center shadow-xl">
             <span className="font-heading text-[9px] tracking-[0.18em] uppercase text-[var(--border-brass-bright)]">
               ❖ Novo Capítulo • {chapterBanner} ❖

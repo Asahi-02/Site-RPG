@@ -14,6 +14,8 @@ export const RACES = [
   'Draconato',
   'Tiefling',
   'Gnomo',
+  'Orc',
+  'Golias',
 ];
 
 export const BACKGROUNDS = [

@@ -183,6 +183,10 @@ export interface Hero {
   campBuff?: string | null;
   bagCapacity?: number;
   activeAmmo?: 'normal' | 'incendiaria' | 'perfurante' | 'gelo';
+  exhaustion?: number;
+  heroicInspiration?: boolean;
+  concentratingOn?: string | null;
+  subclass?: string;
 }
 
 export interface Enemy {

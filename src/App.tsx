@@ -1632,6 +1632,21 @@ export default function App() {
                         onRestShort={() => dispatch({ type: 'REST_SHORT' })}
                         onRestLong={() => dispatch({ type: 'REST_LONG' })}
                         onOpenLevelUp={() => setLevelUpOpen(true)}
+                        onToggleInspiration={() =>
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            hero: {
+                              ...prev.hero,
+                              heroicInspiration: !prev.hero.heroicInspiration,
+                            },
+                          }))
+                        }
+                        onClearConcentration={() =>
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            hero: { ...prev.hero, concentratingOn: null },
+                          }))
+                        }
                       />
                     </div>
                   )}
@@ -2109,10 +2124,28 @@ export default function App() {
         }}
         onCastSpell={(spell) => {
           const pt = getSpellDisplayNamePt(spell);
+          const circleLabel = spell.level === 0 ? 'Truque' : `Círculo ${spell.level}`;
+          if (view === 'game') {
+            mutateCampaign((prev) => ({
+              ...prev,
+              hero: spell.concentration
+                ? { ...prev.hero, concentratingOn: pt }
+                : prev.hero,
+              messages: [
+                ...prev.messages,
+                {
+                  id: generateId(),
+                  role: 'system',
+                  text: `Conjuração SRD 5.2: ${pt} (${circleLabel} • ${spell.school}${spell.concentration ? ' • Concentração' : ''} • ${spell.range})`,
+                  timestamp: Date.now(),
+                },
+              ],
+            }));
+          }
           pushToast(
             'info',
             `Magia: ${pt}`,
-            `${spell.level === 0 ? 'Truque' : `Círculo ${spell.level}`} • ${spell.school}${spell.concentration ? ' • Concentração' : ''} (${spell.range}).`,
+            `${circleLabel} • ${spell.school}${spell.concentration ? ' • Concentração' : ''} (${spell.range}).`,
           );
         }}
       />

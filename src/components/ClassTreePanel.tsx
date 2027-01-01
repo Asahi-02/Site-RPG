@@ -412,7 +412,7 @@ export function ClassTreePanel({
                 key={plate.label}
                 style={{
                   left: `${PAD_X + plate.col * COL_W - 8}px`,
-                  top: `${Math.max(46, PAD_Y + plate.row * ROW_H - 26)}px`,
+                  top: `${Math.max(38, PAD_Y + plate.row * ROW_H - 30)}px`,
                 }}
                 className="font-heading pointer-events-none absolute z-10 rounded-sm border border-[#8b6830] bg-gradient-to-b from-[#f8ebd0] to-[#dfd0ad] px-2 py-0.5 text-[8.5px] font-bold tracking-wider text-[#3b2510] shadow-sm"
               >
@@ -535,7 +535,7 @@ export function ClassTreePanel({
                   >
                     {rank}/{node.maxRank}
                   </span>
-                  <span className="font-heading mt-0.5 max-w-[78px] truncate text-center text-[8.5px] font-bold leading-tight text-[#3b2510]">
+                  <span className="font-heading z-20 mt-0.5 max-w-[82px] truncate rounded-xs bg-[#f4e8cc]/92 px-1 text-center text-[8.5px] font-bold leading-tight text-[#3b2510]">
                     {node.name}
                   </span>
                 </div>
