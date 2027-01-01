@@ -51,10 +51,17 @@ export const PORTRAIT_ART = {
   enemyUndead: assetUrl('portraits/enemy-undead.jpg'),
 } as const;
 
-export const DICE_ART: Partial<Record<DiceSkinKey, string>> = {
-  obsidian: assetUrl('icons/dice-obsidian.jpg'),
-  emerald: assetUrl('icons/dice-emerald.jpg'),
-  arcane: assetUrl('icons/dice-crystal.jpg'),
+export const DICE_ART: Record<DiceSkinKey, string> = {
+  obsidian: assetUrl('dice/obsidiana-classica.webp'),
+  steel: assetUrl('dice/aco-forjado.webp'),
+  ivory: assetUrl('dice/marfim-real.webp'),
+  arcane: assetUrl('dice/cristal-arcano.webp'),
+  bone: assetUrl('dice/osso-antigo.webp'),
+  ruby: assetUrl('dice/rubi-draconico.webp'),
+  emerald: assetUrl('dice/esmeralda-elfica.webp'),
+  celestial: assetUrl('dice/ouro-celestial.webp'),
+  shattered: assetUrl('dice/dado-destino-partido.webp'),
+  luckyGold: assetUrl('dice/dado-dourado-sorte.webp'),
 };
 
 export function resolveHeroPortraitUrl(

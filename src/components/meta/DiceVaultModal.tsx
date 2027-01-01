@@ -91,7 +91,7 @@ export function DiceVaultModal({
                     <img
                       src={heroArt}
                       alt={`Prévia da skin ${info?.label || previewKey}`}
-                      className={`h-full w-full object-cover ${!unlocked ? 'grayscale opacity-75' : ''}`}
+                      className={`h-full w-full object-cover ${!unlocked ? 'brightness-90 opacity-90' : ''}`}
                     />
                   ) : (
                     <D20Canvas
@@ -197,7 +197,7 @@ export function DiceVaultModal({
                       <img
                         src={thumbArt}
                         alt={sk.label}
-                        className={`h-full w-full object-cover ${!isOpen ? 'brightness-90 saturate-75 opacity-85' : ''}`}
+                        className={`h-full w-full object-cover ${!isOpen ? 'brightness-90 opacity-90' : ''}`}
                       />
                     ) : (
                       <div className={!isOpen ? 'opacity-85 saturate-75' : ''}>
