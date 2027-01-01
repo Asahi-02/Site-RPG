@@ -446,7 +446,7 @@ export function Dnd55eCreatorWizard({
                 step === s.step
                   ? 'btn-brass'
                   : step > s.step
-                    ? 'border-[#4b8059] bg-[#162d1f] text-emerald-200'
+                    ? 'border-[#5e9e6f] bg-[#183823] text-[#e6f7ea]'
                     : 'border-[#6d5029] bg-[#150d08]/85 text-[#cbb48c] hover:border-[#cfa246]'
               }`}
             >
@@ -586,13 +586,13 @@ export function Dnd55eCreatorWizard({
                         onClick={() => handlePickClass(c.key)}
                         className={`cursor-pointer rounded border px-1.5 py-2 text-center transition ${
                           classKey === c.key
-                            ? 'border-[#2f5d3c] bg-gradient-to-b from-[#2e6340] to-[#1f442b] text-[#f9f0dc] ring-2 ring-[#cfa246] shadow-md'
+                            ? 'border-[#cfa246] bg-[#1f442b] text-[#f9f0dc] ring-2 ring-[#cfa246] shadow-md'
                             : 'border-[#a7874f] bg-[#efe1be]/75 text-[#3b2612] hover:bg-[#faf0d6]'
                         }`}
                       >
                         <strong className="font-heading block text-[10.5px] uppercase">{c.name}</strong>
                         <span
-                          className={`block text-[9px] ${classKey === c.key ? 'text-[#cde6d1]' : 'text-[#66492a]'}`}
+                          className={`block text-[9px] ${classKey === c.key ? 'text-[#e5f3e7]' : 'text-[#66492a]'}`}
                         >
                           d{c.hitDie} • {c.roleBadges[0]}
                         </span>

@@ -50,7 +50,7 @@ interface ClassTreePanelProps {
 const COL_W = 148;
 const ROW_H = 90;
 const PAD_X = 56;
-const PAD_Y = 44;
+const PAD_Y = 64;
 const NODE_SZ = 58;
 
 const TIER_LABELS: Array<{ tier: number; label: string; col: number }> = [
@@ -418,7 +418,7 @@ export function ClassTreePanel({
                 key={plate.label}
                 style={{
                   left: `${PAD_X + plate.col * COL_W - 8}px`,
-                  top: `${Math.max(38, PAD_Y + plate.row * ROW_H - 30)}px`,
+                  top: `${Math.max(32, PAD_Y + plate.row * ROW_H - 36)}px`,
                 }}
                 className="font-heading pointer-events-none absolute z-10 rounded-sm border border-[#8b6830] bg-gradient-to-b from-[#f8ebd0] to-[#dfd0ad] px-2 py-0.5 text-[8.5px] font-bold tracking-wider text-[#3b2510] shadow-sm"
               >

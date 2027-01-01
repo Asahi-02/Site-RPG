@@ -190,7 +190,9 @@ export default function App() {
   const [lastUnlockedSkinLabel, setLastUnlockedSkinLabel] = useState<string | null>(null);
   const [veteranCandidate, setVeteranCandidate] = useState<CampaignState['hero'] | null>(null);
 
-  const [tacticalBattle, setTacticalBattle] = useState<TacticalState | null>(null);
+  const [tacticalBattle, setTacticalBattle] = useState<TacticalState | null>(() =>
+    state.activeTacticalBattle?.active ? state.activeTacticalBattle : null,
+  );
   const [bossBanner, setBossBanner] = useState<{ name: string; title: string } | null>(null);
   const [chapterBanner, setChapterBanner] = useState<string | null>(null);
   const [rareLootReveal, setRareLootReveal] = useState<{ name: string; rarity: string } | null>(null);
@@ -1112,7 +1114,9 @@ export default function App() {
                   xpReward: 40,
                   goldReward: 15,
                 };
-                setTacticalBattle(createTacticalBattle(state.hero, demoEnemy, prog.biome));
+                const created = createTacticalBattle(state.hero, demoEnemy, prog.biome);
+                setTacticalBattle(created);
+                mutateCampaign((prev) => ({ ...prev, activeTacticalBattle: created }));
               }
               setGameMode(m);
               setMobileTab('story');
@@ -1449,6 +1453,7 @@ export default function App() {
                     <TacticalArena
                       battle={tacticalBattle}
                       heroArchetype={state.hero.archetype}
+                      heroRaceVisual={state.hero.appearance?.raceVisual}
                       combatViewMode={combatViewMode}
                       animationIntensity={settings.animationIntensity}
                       onChangeViewMode={setCombatViewMode}
@@ -1855,7 +1860,7 @@ export default function App() {
                   if (item.id === 'codex') setMobileBadges((b) => ({ ...b, codex: false }));
                   if (item.id === 'tree') setTreeModalOpen(true);
                 }}
-                className={`font-heading relative cursor-pointer rounded px-1 py-1.5 text-[9.5px] font-bold uppercase ${
+                className={`font-heading relative flex min-h-[44px] cursor-pointer items-center justify-center rounded px-1 py-1.5 text-[9.5px] font-bold uppercase ${
                   mobileTab === item.id ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]' : 'text-[var(--text-sub)]'
                 }`}
               >

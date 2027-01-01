@@ -156,12 +156,14 @@ export function migrateCampaignState(raw: unknown): CampaignState {
       : fallback.hero.archetype;
 
   return {
+    ...(input as Partial<CampaignState>),
     schemaVersion: CURRENT_SCHEMA_VERSION,
     id: typeof input.id === 'string' && input.id ? input.id : generateId(),
     scenarioKey,
     title: typeof input.title === 'string' && input.title.trim() ? input.title : scenario.title,
     memory: typeof input.memory === 'string' && input.memory.trim() ? input.memory : scenario.memory,
     hero: {
+      ...(rawHero as Partial<CampaignState['hero']>),
       name: heroName,
       race: typeof rawHero.race === 'string' && rawHero.race.trim() ? rawHero.race.trim() : undefined,
       archetype: heroArchetype,
@@ -245,6 +247,10 @@ export function migrateCampaignState(raw: unknown): CampaignState {
     activeEnemy:
       input.activeEnemy && typeof input.activeEnemy === 'object'
         ? (input.activeEnemy as CampaignState['activeEnemy'])
+        : null,
+    activeTacticalBattle:
+      input.activeTacticalBattle && typeof input.activeTacticalBattle === 'object'
+        ? (input.activeTacticalBattle as CampaignState['activeTacticalBattle'])
         : null,
     pendingCheck:
       input.pendingCheck && typeof input.pendingCheck === 'object'

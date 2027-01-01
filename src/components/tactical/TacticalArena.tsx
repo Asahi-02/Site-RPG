@@ -42,6 +42,7 @@ import {
 interface TacticalArenaProps {
   battle: TacticalState;
   heroArchetype?: string;
+  heroRaceVisual?: string;
   combatViewMode?: CombatViewMode;
   animationIntensity?: AnimationIntensity;
   onChangeViewMode?: (mode: CombatViewMode) => void;
@@ -215,6 +216,7 @@ type CastPhase = 'idle' | 'aiming' | 'confirming';
 export function TacticalArena({
   battle,
   heroArchetype = '',
+  heroRaceVisual,
   animationIntensity = 'balanced',
   onUpdateBattle,
   onLootCollected,
@@ -660,24 +662,34 @@ export function TacticalArena({
     pushSummaryCheck(working);
   };
 
+  // Capture Escape before App.tsx global Pause toggle so focus/aim cancels cleanly
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (photoMode) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setPhotoMode(false);
+        return;
+      }
+      if (phase !== 'idle') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        handleCancelAim();
+      }
+    };
+    window.addEventListener('keydown', onEsc, true);
+    return () => window.removeEventListener('keydown', onEsc, true);
+  });
+
   // [55][84][85] Keyboard combat shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-      if (e.key === 'Escape') {
-        if (photoMode) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          setPhotoMode(false);
-          return;
-        }
-        if (phase !== 'idle') {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          handleCancelAim();
-          return;
-        }
-      } else if ((e.key === 'Enter' || e.key === ' ') && phase === 'confirming') {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if ((e.key === 'Enter' || e.key === ' ') && phase === 'confirming') {
         e.preventDefault();
         handleLaunchPrepared();
       } else if (e.key === 'Tab' && aliveEnemies.length > 0) {
@@ -767,6 +779,8 @@ export function TacticalArena({
                     : resolveHeroPortraitUrl({
                         customUrl: tok.portraitUrl,
                         portraitId: tok.portraitId as PortraitId | undefined,
+                        raceVisual: tok.id === 'hero' ? heroRaceVisual : undefined,
+                        archetype: tok.id === 'hero' ? heroArchetype : undefined,
                       });
                 return (
                   <button
@@ -933,6 +947,8 @@ export function TacticalArena({
                             : resolveHeroPortraitUrl({
                                 customUrl: token.portraitUrl,
                                 portraitId: token.portraitId as PortraitId | undefined,
+                                raceVisual: token.id === 'hero' ? heroRaceVisual : undefined,
+                                archetype: token.id === 'hero' ? heroArchetype : undefined,
                               })
                         }
                         alt={token.name}
