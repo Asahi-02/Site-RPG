@@ -1,0 +1,502 @@
+[
+  {
+    "roll": "01",
+    "id": "trinket_01",
+    "textEn": "A mummified goblin hand"
+  },
+  {
+    "roll": "02",
+    "id": "trinket_02",
+    "textEn": "A crystal that faintly glows in moonlight"
+  },
+  {
+    "roll": "03",
+    "id": "trinket_03",
+    "textEn": "A gold coin minted in an unknown land"
+  },
+  {
+    "roll": "04",
+    "id": "trinket_04",
+    "textEn": "A diary written in a language you don't know"
+  },
+  {
+    "roll": "05",
+    "id": "trinket_05",
+    "textEn": "A brass ring that never tarnishes"
+  },
+  {
+    "roll": "06",
+    "id": "trinket_06",
+    "textEn": "An old chess piece made from glass"
+  },
+  {
+    "roll": "07",
+    "id": "trinket_07",
+    "textEn": "A pair of knucklebone dice, each with a skull symbol on the side that would normally show six pips"
+  },
+  {
+    "roll": "08",
+    "id": "trinket_08",
+    "textEn": "A small idol depicting a nightmarish creature that gives you unsettling dreams when you sleep near it"
+  },
+  {
+    "roll": "09",
+    "id": "trinket_09",
+    "textEn": "A lock of someone's hair"
+  },
+  {
+    "roll": "10",
+    "id": "trinket_10",
+    "textEn": "The deed for a parcel of land in a realm unknown to you"
+  },
+  {
+    "roll": "11",
+    "id": "trinket_11",
+    "textEn": "A 1-ounce block made from an unknown material"
+  },
+  {
+    "roll": "12",
+    "id": "trinket_12",
+    "textEn": "A small cloth doll skewered with needles"
+  },
+  {
+    "roll": "13",
+    "id": "trinket_13",
+    "textEn": "A tooth from an unknown beast"
+  },
+  {
+    "roll": "14",
+    "id": "trinket_14",
+    "textEn": "An enormous scale, perhaps from a dragon"
+  },
+  {
+    "roll": "15",
+    "id": "trinket_15",
+    "textEn": "A bright-green feather"
+  },
+  {
+    "roll": "16",
+    "id": "trinket_16",
+    "textEn": "An old divination card bearing your likeness"
+  },
+  {
+    "roll": "17",
+    "id": "trinket_17",
+    "textEn": "A glass orb filled with moving smoke"
+  },
+  {
+    "roll": "18",
+    "id": "trinket_18",
+    "textEn": "A 1-pound egg with a bright-red shell"
+  },
+  {
+    "roll": "19",
+    "id": "trinket_19",
+    "textEn": "A pipe that blows bubbles"
+  },
+  {
+    "roll": "20",
+    "id": "trinket_20",
+    "textEn": "A glass jar containing a bit of flesh floating in pickling fluid"
+  },
+  {
+    "roll": "21",
+    "id": "trinket_21",
+    "textEn": "A gnome-crafted music box that plays a song you dimly remember from your childhood"
+  },
+  {
+    "roll": "22",
+    "id": "trinket_22",
+    "textEn": "A wooden statuette of a smug halfling"
+  },
+  {
+    "roll": "23",
+    "id": "trinket_23",
+    "textEn": "A brass orb etched with strange runes"
+  },
+  {
+    "roll": "24",
+    "id": "trinket_24",
+    "textEn": "A multicolored stone disk"
+  },
+  {
+    "roll": "25",
+    "id": "trinket_25",
+    "textEn": "A silver icon of a raven"
+  },
+  {
+    "roll": "26",
+    "id": "trinket_26",
+    "textEn": "A bag containing forty-seven teeth, one of which is rotten"
+  },
+  {
+    "roll": "27",
+    "id": "trinket_27",
+    "textEn": "A shard of obsidian that always feels warm to the touch"
+  },
+  {
+    "roll": "28",
+    "id": "trinket_28",
+    "textEn": "A dragon's talon strung on a leather necklace"
+  },
+  {
+    "roll": "29",
+    "id": "trinket_29",
+    "textEn": "A pair of old socks"
+  },
+  {
+    "roll": "30",
+    "id": "trinket_30",
+    "textEn": "A blank book whose pages refuse to hold ink, chalk, graphite, or any other marking"
+  },
+  {
+    "roll": "31",
+    "id": "trinket_31",
+    "textEn": "A silver badge that is a five-pointed star"
+  },
+  {
+    "roll": "32",
+    "id": "trinket_32",
+    "textEn": "A knife that belonged to a relative"
+  },
+  {
+    "roll": "33",
+    "id": "trinket_33",
+    "textEn": "A glass vial filled with nail clippings"
+  },
+  {
+    "roll": "34",
+    "id": "trinket_34",
+    "textEn": "A rectangular metal device with two tiny metal cups on one end that throws sparks when wet"
+  },
+  {
+    "roll": "35",
+    "id": "trinket_35",
+    "textEn": "A white, sequined glove sized for a human"
+  },
+  {
+    "roll": "36",
+    "id": "trinket_36",
+    "textEn": "A vest with one hundred tiny pockets"
+  },
+  {
+    "roll": "37",
+    "id": "trinket_37",
+    "textEn": "A weightless stone"
+  },
+  {
+    "roll": "38",
+    "id": "trinket_38",
+    "textEn": "A sketch of a goblin"
+  },
+  {
+    "roll": "39",
+    "id": "trinket_39",
+    "textEn": "An empty glass vial that smells of perfume"
+  },
+  {
+    "roll": "40",
+    "id": "trinket_40",
+    "textEn": "A gemstone that looks like a lump of coal when examined by anyone but you"
+  },
+  {
+    "roll": "41",
+    "id": "trinket_41",
+    "textEn": "A scrap of cloth from an old banner"
+  },
+  {
+    "roll": "42",
+    "id": "trinket_42",
+    "textEn": "A rank insignia from a lost legionnaire"
+  },
+  {
+    "roll": "43",
+    "id": "trinket_43",
+    "textEn": "A silver bell without a clapper"
+  },
+  {
+    "roll": "44",
+    "id": "trinket_44",
+    "textEn": "A mechanical canary inside a lamp"
+  },
+  {
+    "roll": "45",
+    "id": "trinket_45",
+    "textEn": "A miniature chest carved to look like it has numerous feet on the bottom"
+  },
+  {
+    "roll": "46",
+    "id": "trinket_46",
+    "textEn": "A dead sprite inside a clear glass bottle"
+  },
+  {
+    "roll": "47",
+    "id": "trinket_47",
+    "textEn": "A metal can that has no opening but sounds as if it is filled with liquid, sand, spiders, or broken glass (your choice)"
+  },
+  {
+    "roll": "48",
+    "id": "trinket_48",
+    "textEn": "A glass orb filled with water, in which swims a clockwork goldfish"
+  },
+  {
+    "roll": "49",
+    "id": "trinket_49",
+    "textEn": "A silver spoon with an M engraved on the handle"
+  },
+  {
+    "roll": "50",
+    "id": "trinket_50",
+    "textEn": "A whistle made from gold-colored wood"
+  },
+  {
+    "roll": "51",
+    "id": "trinket_51",
+    "textEn": "A dead scarab beetle the size of your hand"
+  },
+  {
+    "roll": "52",
+    "id": "trinket_52",
+    "textEn": "Two toy soldiers, one missing a head"
+  },
+  {
+    "roll": "53",
+    "id": "trinket_53",
+    "textEn": "A small box filled with different-sized buttons"
+  },
+  {
+    "roll": "54",
+    "id": "trinket_54",
+    "textEn": "A candle that can't be lit"
+  },
+  {
+    "roll": "55",
+    "id": "trinket_55",
+    "textEn": "A miniature cage with no door"
+  },
+  {
+    "roll": "56",
+    "id": "trinket_56",
+    "textEn": "An old key"
+  },
+  {
+    "roll": "57",
+    "id": "trinket_57",
+    "textEn": "An indecipherable treasure map"
+  },
+  {
+    "roll": "58",
+    "id": "trinket_58",
+    "textEn": "A hilt from a broken sword"
+  },
+  {
+    "roll": "59",
+    "id": "trinket_59",
+    "textEn": "A rabbit's foot"
+  },
+  {
+    "roll": "60",
+    "id": "trinket_60",
+    "textEn": "A glass eye"
+  },
+  {
+    "roll": "61",
+    "id": "trinket_61",
+    "textEn": "A cameo of a hideous person"
+  },
+  {
+    "roll": "62",
+    "id": "trinket_62",
+    "textEn": "A silver skull the size of a coin"
+  },
+  {
+    "roll": "63",
+    "id": "trinket_63",
+    "textEn": "An alabaster mask"
+  },
+  {
+    "roll": "64",
+    "id": "trinket_64",
+    "textEn": "A cone of sticky black incense that stinks"
+  },
+  {
+    "roll": "65",
+    "id": "trinket_65",
+    "textEn": "A nightcap that gives you pleasant dreams when you wear it"
+  },
+  {
+    "roll": "66",
+    "id": "trinket_66",
+    "textEn": "A single caltrop made from bone"
+  },
+  {
+    "roll": "67",
+    "id": "trinket_67",
+    "textEn": "A gold monocle frame without the lens"
+  },
+  {
+    "roll": "68",
+    "id": "trinket_68",
+    "textEn": "A 1-inch cube, each side a different color"
+  },
+  {
+    "roll": "69",
+    "id": "trinket_69",
+    "textEn": "A crystal doorknob"
+  },
+  {
+    "roll": "70",
+    "id": "trinket_70",
+    "textEn": "A packet filled with pink dust"
+  },
+  {
+    "roll": "71",
+    "id": "trinket_71",
+    "textEn": "A fragment of a beautiful song, written as musical notes on two pieces of parchment"
+  },
+  {
+    "roll": "72",
+    "id": "trinket_72",
+    "textEn": "A silver teardrop earring containing a real teardrop"
+  },
+  {
+    "roll": "73",
+    "id": "trinket_73",
+    "textEn": "An eggshell painted with scenes of misery in disturbing detail"
+  },
+  {
+    "roll": "74",
+    "id": "trinket_74",
+    "textEn": "A fan that, when unfolded, shows a sleepy cat"
+  },
+  {
+    "roll": "75",
+    "id": "trinket_75",
+    "textEn": "A set of bone pipes"
+  },
+  {
+    "roll": "76",
+    "id": "trinket_76",
+    "textEn": "A four-leaf clover pressed inside a book discussing manners and etiquette"
+  },
+  {
+    "roll": "77",
+    "id": "trinket_77",
+    "textEn": "A sheet of parchment upon which is drawn a mechanical contraption"
+  },
+  {
+    "roll": "78",
+    "id": "trinket_78",
+    "textEn": "An ornate scabbard that fits no blade you have found"
+  },
+  {
+    "roll": "79",
+    "id": "trinket_79",
+    "textEn": "An invitation to a party where a murder happened"
+  },
+  {
+    "roll": "80",
+    "id": "trinket_80",
+    "textEn": "A bronze pentacle with an etching of a rat's head in its center"
+  },
+  {
+    "roll": "81",
+    "id": "trinket_81",
+    "textEn": "A purple handkerchief embroidered with the name of an archmage"
+  },
+  {
+    "roll": "82",
+    "id": "trinket_82",
+    "textEn": "Half a floor plan for a temple, a castle, or another structure"
+  },
+  {
+    "roll": "83",
+    "id": "trinket_83",
+    "textEn": "A bit of folded cloth that, when unfolded, turns into a stylish cap"
+  },
+  {
+    "roll": "84",
+    "id": "trinket_84",
+    "textEn": "A receipt of deposit at a bank in a far-off city"
+  },
+  {
+    "roll": "85",
+    "id": "trinket_85",
+    "textEn": "A diary with seven missing pages"
+  },
+  {
+    "roll": "86",
+    "id": "trinket_86",
+    "textEn": "An empty silver snuffbox bearing the inscription \"dreams\" on its lid"
+  },
+  {
+    "roll": "87",
+    "id": "trinket_87",
+    "textEn": "An iron holy symbol devoted to an unknown god"
+  },
+  {
+    "roll": "88",
+    "id": "trinket_88",
+    "textEn": "A book about a legendary hero's rise and fall, with the last chapter missing"
+  },
+  {
+    "roll": "89",
+    "id": "trinket_89",
+    "textEn": "A vial of dragon blood"
+  },
+  {
+    "roll": "90",
+    "id": "trinket_90",
+    "textEn": "An ancient arrow of elven design"
+  },
+  {
+    "roll": "91",
+    "id": "trinket_91",
+    "textEn": "A needle that never bends"
+  },
+  {
+    "roll": "92",
+    "id": "trinket_92",
+    "textEn": "An ornate brooch of dwarven design"
+  },
+  {
+    "roll": "93",
+    "id": "trinket_93",
+    "textEn": "An empty wine bottle bearing a pretty label that says, \"The Wizard of Wines Winery, Red Dragon Crush, 331422-W\""
+  },
+  {
+    "roll": "94",
+    "id": "trinket_94",
+    "textEn": "A mosaic tile with a multicolored, glazed surface"
+  },
+  {
+    "roll": "95",
+    "id": "trinket_95",
+    "textEn": "A petrified mouse"
+  },
+  {
+    "roll": "96",
+    "id": "trinket_96",
+    "textEn": "A black pirate flag adorned with a dragon's skull and crossbones"
+  },
+  {
+    "roll": "97",
+    "id": "trinket_97",
+    "textEn": "A tiny mechanical crab or spider that moves about when it's not being observed"
+  },
+  {
+    "roll": "98",
+    "id": "trinket_98",
+    "textEn": "A glass jar containing lard with a label that reads, \"Griffon Grease\""
+  },
+  {
+    "roll": "99",
+    "id": "trinket_99",
+    "textEn": "A wooden box with a ceramic bottom that holds a living worm with a head on each end of its body"
+  },
+  {
+    "roll": "00",
+    "id": "trinket_00",
+    "textEn": "A metal urn containing the ashes of a hero"
+  }
+]
