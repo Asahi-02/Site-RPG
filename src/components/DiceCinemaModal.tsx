@@ -210,11 +210,14 @@ export function DiceCinemaModal({
           onFinish(result);
         }
       } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         if (!rollConfig.pending && rollConfig.mode !== 'death' && rollConfig.mode !== 'damage') {
-          e.preventDefault();
           clearTimers();
           diceRef.current?.cancelRoll();
           onCloseFree();
+        } else if (stage < 3) {
+          handleSkipAnimation();
         }
       }
     };
@@ -501,6 +504,11 @@ export function DiceCinemaModal({
             </button>
           )}
         </div>
+        {stage >= 3 && !canCloseFree && (
+          <span className="text-[10px] italic text-[var(--text-faint)]">
+            Pressione Enter ou clique no botão acima para concluir este teste.
+          </span>
+        )}
       </div>
     </div>
   );

@@ -611,7 +611,7 @@ export function ClassTreePanel({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={!draftRanks && !dagError}
+              disabled={!draftRanks}
               onClick={handleUndo}
               className="btn-wax font-heading cursor-pointer rounded px-4 py-1.5 text-xs font-bold uppercase disabled:opacity-40"
             >

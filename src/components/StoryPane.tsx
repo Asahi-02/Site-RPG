@@ -120,6 +120,19 @@ export function StoryPane({
     }
   }, [state.messages.length, isNarrating, searchQuery]);
 
+  useEffect(() => {
+    if (!optionsOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setOptionsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc, true);
+    return () => window.removeEventListener('keydown', onEsc, true);
+  }, [optionsOpen]);
+
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;

@@ -7,14 +7,14 @@ interface NarrativePanelExtrasProps {
   reputation: ReputationValues;
   selectedTone: EmotionalTone;
   onSelectTone: (tone: EmotionalTone) => void;
-  onSendToneAction: (text: string) => void;
+  onSendToneAction?: (text: string) => void;
   onRumorUnlocked?: (rumor: string) => void;
   onPuzzleSolved?: () => void;
 }
 
 const TONE_BUTTONS: Array<{ key: EmotionalTone; label: string }> = [
   { key: 'diplomatico', label: 'Diplomático' },
-  { key: 'ameacador', label: '😠 Ameaçador' },
+  { key: 'ameacador', label: 'Ameaçador' },
   { key: 'sarcastico', label: 'Sarcástico' },
   { key: 'cauteloso', label: 'Cauteloso' },
 ];
@@ -23,7 +23,6 @@ export function NarrativePanelExtras({
   reputation,
   selectedTone,
   onSelectTone,
-  onSendToneAction,
   onRumorUnlocked,
   onPuzzleSolved,
 }: NarrativePanelExtrasProps) {
@@ -52,20 +51,22 @@ export function NarrativePanelExtras({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[10.5px]">
-      {/* Tons emocionais */}
+      {/* Tons emocionais (seleciona a postura da próxima ação sem gastar o turno) */}
       <div className="flex flex-wrap items-center gap-1">
+        <span className="font-heading mr-0.5 text-[9px] uppercase text-[var(--text-faint)]">
+          Tom:
+        </span>
         {TONE_BUTTONS.map((t) => (
           <button
             key={t.key}
             type="button"
-            onClick={() => {
-              onSelectTone(t.key);
-              onSendToneAction(`[Tom ${t.label.split(' ')[1]}] Quero abordar a situação de modo ${t.key}.`);
-            }}
-            className={`font-heading cursor-pointer rounded border px-2 py-0.5 text-[9.5px] uppercase ${
+            aria-pressed={selectedTone === t.key}
+            title={`Definir tom ${t.label} para sua próxima ação`}
+            onClick={() => onSelectTone(t.key)}
+            className={`font-heading min-h-[32px] cursor-pointer rounded border px-2 py-0.5 text-[9.5px] uppercase transition md:min-h-0 ${
               selectedTone === t.key
-                ? 'border-[var(--border-brass-bright)] bg-[var(--bg-scroll-card)] text-[var(--border-brass-bright)]'
-                : 'border-[var(--border-faint)] bg-[var(--bg-scroll)] text-[var(--text-sub)]'
+                ? 'border-[var(--border-brass-bright)] bg-[var(--bg-scroll-card)] font-bold text-[var(--border-brass-bright)]'
+                : 'border-[var(--border-faint)] bg-[var(--bg-scroll)] text-[var(--text-sub)] hover:border-[var(--border-brass)]'
             }`}
           >
             {t.label}

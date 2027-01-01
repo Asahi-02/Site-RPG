@@ -319,6 +319,7 @@ export default function App() {
           setLastEquippedSlot(eff.slot);
           break;
         case 'toast':
+          if (/mochila cheia/i.test(eff.title)) break;
           pushToast(eff.kind, eff.title, eff.message);
           break;
         case 'mobileBadge':
@@ -366,6 +367,11 @@ export default function App() {
     }
     if (lastEnemyIdRef.current !== enemy.id) {
       lastEnemyIdRef.current = enemy.id;
+      if (state.activeTacticalBattle?.active) {
+        setTacticalBattle(state.activeTacticalBattle);
+        setGameMode('tactical');
+        return;
+      }
       const prog = SCENARIO_PROGRESSION[state.scenarioKey] || SCENARIO_PROGRESSION.general;
       const biome = (state.customScenarioMeta?.biome as ArenaBiome) || prog.biome;
       const companions = RECRUITABLE_COMPANIONS.map((c) => ({
@@ -386,7 +392,7 @@ export default function App() {
         window.setTimeout(() => setBossBanner(null), 3200);
       }
     }
-  }, [state.activeEnemy, state.hero, state.scenarioKey, state.customScenarioMeta]);
+  }, [state.activeEnemy, state.activeTacticalBattle, state.hero, state.scenarioKey, state.customScenarioMeta]);
 
   // Auto TTS for new DM messages if enabled
   const lastSpokenIdRef = useRef<string | null>(null);
@@ -951,8 +957,16 @@ export default function App() {
         setManualOpen(true);
         return;
       }
-      if (e.key === 'Escape' && view === 'game' && !rollConfig && !settingsOpen && !merchantOpen && !mapOpen && !levelUpOpen && !onboardingOpen && !backpackOverflow && !diceVaultOpen && !achievementsOpen && !trainingArenaOpen && !prologueOpen && !tourOpen && !manualOpen && !commandPaletteOpen && !runRecapOpen) {
-        setPauseOpen((o) => !o);
+      if (e.key === 'Escape') {
+        if (e.defaultPrevented) return;
+        if (treeModalOpen) {
+          e.preventDefault();
+          setTreeModalOpen(false);
+          return;
+        }
+        if (view === 'game' && !rollConfig && !settingsOpen && !merchantOpen && !mapOpen && !levelUpOpen && !onboardingOpen && !backpackOverflow && !diceVaultOpen && !achievementsOpen && !trainingArenaOpen && !prologueOpen && !tourOpen && !manualOpen && !commandPaletteOpen && !runRecapOpen) {
+          setPauseOpen((o) => !o);
+        }
         return;
       }
       if (view !== 'game') return;
@@ -1005,6 +1019,7 @@ export default function App() {
     prologueOpen,
     tourOpen,
     manualOpen,
+    treeModalOpen,
     pauseOpen,
     commandPaletteOpen,
     runRecapOpen,
@@ -1397,6 +1412,27 @@ export default function App() {
                       saveMetaProfile(next);
                     }}
                   />
+                  <div className="surface-leather flex shrink-0 items-center justify-between gap-2 rounded-md border border-[#8b6830]/60 px-2.5 py-1">
+                    <span className="font-heading text-[10px] font-bold uppercase text-[#e5be67]">
+                      Modo de Combate
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(['split', 'tactical', 'narrative'] as CombatViewMode[]).map((vm) => (
+                        <button
+                          key={vm}
+                          type="button"
+                          onClick={() => setCombatViewMode(vm)}
+                          className={`font-heading min-h-[32px] cursor-pointer rounded px-2.5 py-1 text-[10px] uppercase md:min-h-0 md:py-0.5 ${
+                            combatViewMode === vm
+                              ? 'btn-brass font-bold'
+                              : 'border border-[#6d5029] bg-[#1e140c] text-[#cbb48c] hover:text-[#f4e8ce]'
+                          }`}
+                        >
+                          {vm === 'split' ? 'Dividido' : vm === 'tactical' ? 'Mapa' : 'Texto'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   {combatViewMode !== 'narrative' && (
                     <TacticalArena
                       battle={tacticalBattle}
@@ -1871,8 +1907,12 @@ export default function App() {
             source: backpackOverflow.source,
           });
           setBackpackOverflowQueue((q) => q.slice(1));
+          setToasts((cur) => cur.filter((t) => !/mochila cheia/i.test(t.title)));
         }}
-        onCancel={() => setBackpackOverflowQueue((q) => q.slice(1))}
+        onCancel={() => {
+          setBackpackOverflowQueue((q) => q.slice(1));
+          setToasts((cur) => cur.filter((t) => !/mochila cheia/i.test(t.title)));
+        }}
       />
 
       <FallenHeroModal

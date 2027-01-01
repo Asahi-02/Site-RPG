@@ -89,8 +89,17 @@ function readWizardDraft(): Partial<{
   speciesKey: string;
   classKey: string;
   bgKey: string;
+  bgMode: '2_1' | '1_1_1';
+  bgPrimary: StatKey;
+  bgSecondary: StatKey;
+  statMethod: StatMethod;
   backstory: string;
   baseStats: Record<StatKey, number>;
+  selectedSkills: SkillName[];
+  pkgIdx: number;
+  cantrips: string[];
+  spells: string[];
+  appearance: CharacterAppearance;
 }> {
   try {
     const raw = sessionStorage.getItem(WIZARD_DRAFT_KEY);
@@ -112,52 +121,103 @@ export function Dnd55eCreatorWizard({
   onCancelToHall,
 }: Dnd55eCreatorWizardProps) {
   const draft = useMemo(() => readWizardDraft(), []);
-  const [step, setStep] = useState<WizardStep>(draft.step ?? 2);
+  const initialClass = CLASSES_55E.find((c) => c.key === draft.classKey) || CLASSES_55E[1];
+  const [step, setStep] = useState<WizardStep>(draft.step ?? 1);
   const [studioTab, setStudioTab] = useState<StudioTab>('rosto');
   const [portraitMode, setPortraitMode] = useState<'painted' | 'paperdoll'>('painted');
   const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
 
   const [name, setName] = useState(draft.name ?? 'Aelar Valenor');
   const [speciesKey, setSpeciesKey] = useState(draft.speciesKey ?? SPECIES_55E[1].key);
-  const [classKey, setClassKey] = useState(draft.classKey ?? CLASSES_55E[1].key);
+  const [classKey, setClassKey] = useState(initialClass.key);
   const [bgKey, setBgKey] = useState(draft.bgKey ?? BACKGROUNDS_55E[5].key);
-  const [bgMode, setBgMode] = useState<'2_1' | '1_1_1'>('2_1');
-  const [bgPrimary, setBgPrimary] = useState<StatKey>('SAB');
-  const [bgSecondary, setBgSecondary] = useState<StatKey>('CON');
-  const [statMethod, setStatMethod] = useState<StatMethod>('pointbuy');
+  const [bgMode, setBgMode] = useState<'2_1' | '1_1_1'>(draft.bgMode ?? '2_1');
+  const [bgPrimary, setBgPrimary] = useState<StatKey>(draft.bgPrimary ?? 'SAB');
+  const [bgSecondary, setBgSecondary] = useState<StatKey>(draft.bgSecondary ?? 'CON');
+  const [statMethod, setStatMethod] = useState<StatMethod>(draft.statMethod ?? 'pointbuy');
   const [baseStats, setBaseStats] = useState<Record<StatKey, number>>(() =>
-    normalizePointBuyStats({ ...(draft.baseStats ?? CLASSES_55E[1].recommendedPointBuy) }),
+    normalizePointBuyStats({ ...(draft.baseStats ?? initialClass.recommendedPointBuy) }),
   );
-  const [selectedSkills, setSelectedSkills] = useState<SkillName[]>([
-    'Furtividade',
-    'Percepção',
-    'Sobrevivência',
-  ]);
-  const [pkgIdx, setPkgIdx] = useState(0);
-  const [cantrips, setCantrips] = useState<string[]>(['Orientação']);
-  const [spells, setSpells] = useState<string[]>(['Marca do Caçador']);
-  const [appearance, setAppearance] = useState<CharacterAppearance>({
-    ...DEFAULT_APPEARANCE,
-    raceVisual: 'elfo',
-    cloakColor: '#1f4d36',
-    hairColor: '#e5d4a8',
-    hairStyle: 2,
-    backdrop: 'bosque',
+  const [selectedSkills, setSelectedSkills] = useState<SkillName[]>(() => {
+    const raw = Array.isArray(draft.selectedSkills) ? draft.selectedSkills : [];
+    const valid = Array.from(new Set(raw.filter((s) => initialClass.skillChoices.includes(s)))).slice(
+      0,
+      initialClass.skillLimit,
+    );
+    return valid.length > 0 ? valid : initialClass.skillChoices.slice(0, initialClass.skillLimit);
   });
+  const [pkgIdx, setPkgIdx] = useState(() => {
+    const idx = typeof draft.pkgIdx === 'number' ? draft.pkgIdx : 0;
+    return Math.max(0, Math.min(initialClass.equipmentPackages.length - 1, idx));
+  });
+  const [cantrips, setCantrips] = useState<string[]>(() =>
+    Array.isArray(draft.cantrips) && draft.cantrips.length > 0
+      ? draft.cantrips.filter((c) => initialClass.cantrips.includes(c))
+      : initialClass.cantrips.slice(0, 2),
+  );
+  const [spells, setSpells] = useState<string[]>(() =>
+    Array.isArray(draft.spells) && draft.spells.length > 0
+      ? draft.spells.filter((s) => initialClass.level1Spells.includes(s))
+      : initialClass.level1Spells.slice(0, 2),
+  );
+  const [appearance, setAppearance] = useState<CharacterAppearance>(
+    draft.appearance ?? {
+      ...DEFAULT_APPEARANCE,
+      raceVisual: 'elfo',
+      cloakColor: '#1f4d36',
+      hairColor: '#e5d4a8',
+      hairStyle: 2,
+      backdrop: 'bosque',
+    },
+  );
   const [backstory, setBackstory] = useState(draft.backstory ?? '');
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Persiste rascunho no sessionStorage para sobreviver a F5
+  // Persiste rascunho completo no sessionStorage para sobreviver a F5 sem corromper perícias/pacotes
   useEffect(() => {
     try {
       sessionStorage.setItem(
         WIZARD_DRAFT_KEY,
-        JSON.stringify({ step, name, speciesKey, classKey, bgKey, backstory, baseStats }),
+        JSON.stringify({
+          step,
+          name,
+          speciesKey,
+          classKey,
+          bgKey,
+          bgMode,
+          bgPrimary,
+          bgSecondary,
+          statMethod,
+          backstory,
+          baseStats,
+          selectedSkills,
+          pkgIdx,
+          cantrips,
+          spells,
+          appearance,
+        }),
       );
     } catch {
       // ignore
     }
-  }, [step, name, speciesKey, classKey, bgKey, backstory, baseStats]);
+  }, [
+    step,
+    name,
+    speciesKey,
+    classKey,
+    bgKey,
+    bgMode,
+    bgPrimary,
+    bgSecondary,
+    statMethod,
+    backstory,
+    baseStats,
+    selectedSkills,
+    pkgIdx,
+    cantrips,
+    spells,
+    appearance,
+  ]);
 
   const species = SPECIES_55E.find((s) => s.key === speciesKey) || SPECIES_55E[0];
   const cls = CLASSES_55E.find((c) => c.key === classKey) || CLASSES_55E[0];
@@ -356,7 +416,25 @@ export function Dnd55eCreatorWizard({
             <button
               key={s.step}
               type="button"
-              onClick={() => setStep(s.step)}
+              onClick={() => {
+                if (s.step > 1 && name.trim().length < 2) {
+                  setValidationError('Informe um nome válido para o herói (mínimo 2 letras).');
+                  setStep(1);
+                  return;
+                }
+                if (s.step > 2 && statMethod === 'pointbuy' && spent > POINT_BUY_BUDGET) {
+                  setValidationError('Gasto acima de 27 pontos. Reduza um atributo ou clique em Resetar.');
+                  setStep(2);
+                  return;
+                }
+                if (s.step > 3 && selectedSkills.length === 0) {
+                  setValidationError('Escolha pelo menos 1 perícia de classe.');
+                  setStep(3);
+                  return;
+                }
+                setValidationError(null);
+                setStep(s.step);
+              }}
               className={`font-heading cursor-pointer rounded-sm border px-3 py-1.5 text-[10.5px] font-bold transition ${
                 step === s.step
                   ? 'btn-brass'
@@ -1032,13 +1110,17 @@ export function Dnd55eCreatorWizard({
 
       {/* Barra Inferior de Resumo */}
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#a98137] bg-gradient-to-r from-[#1d120a] via-[#342214] to-[#1d120a] px-4 py-2.5">
-        <button
-          type="button"
-          onClick={() => (step > 1 ? setStep((s) => (s - 1) as WizardStep) : onCancelToHall?.())}
-          className="font-heading cursor-pointer rounded border border-[#9d7734] bg-[#140d08] px-4 py-1.5 text-xs font-bold uppercase text-[#d9c49d] hover:border-[#f2c96b]"
-        >
-          {step > 1 ? '← Voltar' : 'Voltar ao Salão'}
-        </button>
+        {step > 1 || onCancelToHall ? (
+          <button
+            type="button"
+            onClick={() => (step > 1 ? setStep((s) => (s - 1) as WizardStep) : onCancelToHall?.())}
+            className="font-heading cursor-pointer rounded border border-[#9d7734] bg-[#140d08] px-4 py-1.5 text-xs font-bold uppercase text-[#d9c49d] hover:border-[#f2c96b]"
+          >
+            {step > 1 ? '← Voltar' : 'Voltar ao Salão'}
+          </button>
+        ) : (
+          <span className="hidden sm:inline-block sm:w-[100px]" aria-hidden="true" />
+        )}
 
         <div className="surface-parchment font-heading rounded border border-[#a98137] px-4 py-1 text-xs font-bold tracking-wider uppercase text-[#26170b]">
           NÍVEL 1 • PV: {startHp} • CA: {startAc} • DESLOCAMENTO: {species.speedMeters}m

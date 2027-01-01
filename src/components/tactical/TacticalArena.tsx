@@ -41,9 +41,9 @@ import {
 
 interface TacticalArenaProps {
   battle: TacticalState;
-  combatViewMode: CombatViewMode;
+  combatViewMode?: CombatViewMode;
   animationIntensity?: AnimationIntensity;
-  onChangeViewMode: (mode: CombatViewMode) => void;
+  onChangeViewMode?: (mode: CombatViewMode) => void;
   onUpdateBattle: (next: TacticalState, narrativeLog?: string) => void;
   onLootCollected?: (gold: number, itemLabel?: string) => void;
   onBattleEnd: (outcome: 'victory' | 'defeat' | 'fled', summaryText: string) => void;
@@ -187,9 +187,7 @@ type CastPhase = 'idle' | 'aiming' | 'confirming';
 
 export function TacticalArena({
   battle,
-  combatViewMode,
   animationIntensity = 'balanced',
-  onChangeViewMode,
   onUpdateBattle,
   onLootCollected,
   onBattleEnd,
@@ -637,9 +635,19 @@ export function TacticalArena({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-      if (e.key === 'Escape' && phase !== 'idle') {
-        e.preventDefault();
-        handleCancelAim();
+      if (e.key === 'Escape') {
+        if (photoMode) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setPhotoMode(false);
+          return;
+        }
+        if (phase !== 'idle') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          handleCancelAim();
+          return;
+        }
       } else if ((e.key === 'Enter' || e.key === ' ') && phase === 'confirming') {
         e.preventDefault();
         handleLaunchPrepared();
@@ -696,6 +704,17 @@ export function TacticalArena({
         shake ? 'animate-shake' : ''
       }`}
     >
+      {/* Botão flutuante de saída no modo Foco (evita soft-lock!) */}
+      {photoMode && (
+        <button
+          type="button"
+          onClick={() => setPhotoMode(false)}
+          className="btn-brass font-heading fixed top-4 right-4 z-50 cursor-pointer rounded px-4 py-2 text-xs font-bold uppercase shadow-2xl"
+        >
+          Sair do Foco (ESC)
+        </button>
+      )}
+
       {/* [75] Banner Início de Combate (faixa segura sem bloquear grid) */}
       {showIntroBanner && (
         <div className="pointer-events-none absolute inset-x-0 top-14 z-40 flex justify-center">
@@ -758,18 +777,6 @@ export function TacticalArena({
             <span className="hidden rounded border border-[#8b6830]/40 bg-[#140d07]/85 px-2 py-0.5 text-[#cbb48c] sm:inline">
               {biomePal.label} • T{battle.round}
             </span>
-            {(['split', 'tactical', 'narrative'] as CombatViewMode[]).map((vm) => (
-              <button
-                key={vm}
-                type="button"
-                onClick={() => onChangeViewMode(vm)}
-                className={`font-heading cursor-pointer rounded px-2 py-0.5 text-[9px] uppercase ${
-                  combatViewMode === vm ? 'btn-brass font-bold' : 'border border-[#6d5029] bg-[#1e140c] text-[#cbb48c]'
-                }`}
-              >
-                {vm === 'split' ? 'Split' : vm === 'tactical' ? 'Mapa' : 'Texto'}
-              </button>
-            ))}
             <button
               type="button"
               onClick={() => setInlineRollMode((m) => !m)}
