@@ -10,7 +10,7 @@ export const TEXTURES = {
   parchment: assetUrl('textures/parchment-aged.jpg'),
 } as const;
 
-export const HOME_BACKDROP = assetUrl('backgrounds/home-tabletop.jpg');
+export const HOME_BACKDROP = assetUrl('backgrounds/home-hero-wide.jpg');
 
 export const SCENARIO_BACKGROUNDS: Record<ScenarioKey, string> = {
   general: assetUrl('backgrounds/scenario-valedor.jpg'),
@@ -20,7 +20,7 @@ export const SCENARIO_BACKGROUNDS: Record<ScenarioKey, string> = {
   catacombs: assetUrl('backgrounds/scenario-catacombs.jpg'),
   dragon: assetUrl('backgrounds/scenario-dragon.jpg'),
   eclipse: assetUrl('backgrounds/scenario-eclipse.jpg'),
-  custom: assetUrl('backgrounds/home-tabletop.jpg'),
+  custom: assetUrl('backgrounds/scenario-custom.jpg'),
 };
 
 export const ARENA_MAPS: Record<ArenaBiome, string> = {
@@ -38,12 +38,23 @@ export const PORTRAIT_ART = {
   humanWarrior: assetUrl('portraits/hero-human-warrior.jpg'),
   humanMage: assetUrl('portraits/hero-human-mage.jpg'),
   rogue: assetUrl('portraits/hero-rogue.jpg'),
+  dwarfMage: assetUrl('portraits/hero-dwarf-mage.jpg'),
+  dwarfWarrior: assetUrl('portraits/hero-dwarf-warrior.jpg'),
+  orcBarbarian: assetUrl('portraits/hero-orc-barbarian.jpg'),
+  dragonborn: assetUrl('portraits/hero-dragonborn.jpg'),
+  tiefling: assetUrl('portraits/hero-tiefling.jpg'),
+  clericBard: assetUrl('portraits/hero-cleric-bard.jpg'),
   enemyGoblin: assetUrl('portraits/enemy-goblin.jpg'),
   enemyBoss: assetUrl('portraits/enemy-boss.jpg'),
+  enemyCorsair: assetUrl('portraits/enemy-corsair.jpg'),
+  enemyArcher: assetUrl('portraits/enemy-archer.jpg'),
+  enemyUndead: assetUrl('portraits/enemy-undead.jpg'),
 } as const;
 
 export const DICE_ART: Partial<Record<DiceSkinKey, string>> = {
   obsidian: assetUrl('icons/dice-obsidian.jpg'),
+  emerald: assetUrl('icons/dice-emerald.jpg'),
+  arcane: assetUrl('icons/dice-crystal.jpg'),
 };
 
 export function resolveHeroPortraitUrl(
@@ -59,12 +70,36 @@ export function resolveHeroPortraitUrl(
   const arch = (opts.archetype || '').toLowerCase();
   const pid = opts.portraitId;
 
+  // Species-first dark-fantasy oil-painting matching (eliminates Dwarf Mage showing blond human!)
+  if (race === 'anao' || /an[aã]o/.test(arch)) {
+    return pid === 'mage' || /mago|maga|feiticeir|brux|cl[eé]rig|druida/.test(arch)
+      ? PORTRAIT_ART.dwarfMage
+      : PORTRAIT_ART.dwarfWarrior;
+  }
+  if (race === 'orc' || /meio-orc|\borc\b/.test(arch)) {
+    return PORTRAIT_ART.orcBarbarian;
+  }
+  if (race === 'draconato' || /draconat/.test(arch)) {
+    return PORTRAIT_ART.dragonborn;
+  }
+  if (race === 'tiefling' || /tiefling/.test(arch)) {
+    return PORTRAIT_ART.tiefling;
+  }
   if (race === 'elfo' || /elfo/.test(arch)) {
     return /arqueir|patrulh|ranger|caçad/.test(arch) || pid === 'archer'
       ? PORTRAIT_ART.elfArcher
       : PORTRAIT_ART.elfRanger;
   }
-  if (pid === 'mage' || /maga|mago|feiticeir|brux|clérig|bardo/.test(arch)) {
+  if (pid === 'cleric' || /cl[eé]rig|curandeir|sacerdot|druida/.test(arch)) {
+    return PORTRAIT_ART.clericBard;
+  }
+  if (pid === 'bard' || /bardo|menestrel/.test(arch)) {
+    return PORTRAIT_ART.tiefling;
+  }
+  if (pid === 'barbarian' || /b[aá]rbar|berserk/.test(arch)) {
+    return PORTRAIT_ART.orcBarbarian;
+  }
+  if (pid === 'mage' || /maga|mago|feiticeir|brux/.test(arch)) {
     return PORTRAIT_ART.humanMage;
   }
   if (pid === 'rogue' || /ladin|assass|duelist|bandid/.test(arch)) {
@@ -73,8 +108,7 @@ export function resolveHeroPortraitUrl(
   if (
     pid === 'knight' ||
     pid === 'paladin' ||
-    pid === 'barbarian' ||
-    /guerreir|paladin|bárbar|cavaleir/.test(arch)
+    /guerreir|paladin|cavaleir/.test(arch)
   ) {
     return PORTRAIT_ART.humanWarrior;
   }
@@ -86,11 +120,20 @@ export function resolveHeroPortraitUrl(
 
 export function resolveEnemyPortraitUrl(name: string, isBoss = false): string {
   const n = name.toLowerCase();
-  if (isBoss || /bruto|chefe|senhor|drag|rei|lorde|capit/.test(n)) {
+  if (isBoss || /chefe|senhor|drag|rei|lorde|capit|ignis|golem/.test(n)) {
     return PORTRAIT_ART.enemyBoss;
   }
-  if (/goblin|orc|criatura|morto|esquelet/.test(n)) {
+  if (/bucaneir|cors[aá]ri|pirata|marujo/.test(n)) {
+    return PORTRAIT_ART.enemyCorsair;
+  }
+  if (/atirad|arqueir|besteir|batedor|franco/.test(n)) {
+    return PORTRAIT_ART.enemyArcher;
+  }
+  if (/esquelet|morto|zumbi|lich|espectro|fantasma|wight/.test(n)) {
+    return PORTRAIT_ART.enemyUndead;
+  }
+  if (/goblin|orc|kobold|criatura/.test(n)) {
     return PORTRAIT_ART.enemyGoblin;
   }
-  return PORTRAIT_ART.rogue;
+  return PORTRAIT_ART.enemyCorsair;
 }

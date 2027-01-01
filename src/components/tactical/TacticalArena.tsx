@@ -729,7 +729,7 @@ export function TacticalArena({
 
   return (
     <div
-      className={`ornate-frame relative flex flex-col gap-2 overflow-hidden rounded-lg bg-[#17110c] p-2.5 text-[#f3e6ca] shadow-2xl ${
+      className={`ornate-frame relative flex min-w-0 max-w-full flex-col gap-2 overflow-hidden rounded-lg bg-[#17110c] p-2.5 text-[#f3e6ca] shadow-2xl ${
         shake ? 'animate-shake' : ''
       }`}
     >
@@ -1144,7 +1144,7 @@ export function TacticalArena({
           <button
             type="button"
             onClick={onOpenDiceRoll}
-            className="btn-brass font-heading flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-[10.5px] font-bold uppercase"
+            className="btn-brass font-heading flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-[10.5px] font-bold uppercase md:min-h-0"
           >
             <DiceEmblem size={15} /> D20
           </button>
@@ -1186,7 +1186,7 @@ export function TacticalArena({
             <button
               type="button"
               onClick={handleEndTurn}
-              className={`font-heading cursor-pointer rounded px-3.5 py-2 text-[10.5px] font-bold uppercase ${
+              className={`font-heading min-h-[36px] cursor-pointer rounded px-3.5 py-2 text-[10.5px] font-bold uppercase md:min-h-0 ${
                 !actionAvail
                   ? 'btn-brass animate-pulse'
                   : 'border border-[#cfa246] bg-[#1a1109] text-[#f2c96b] hover:border-[#f2c96b]'

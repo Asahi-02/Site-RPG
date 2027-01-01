@@ -389,10 +389,25 @@ export function CampView({
       )}
 
       {subTab === 'mirror' && (
-        <div className="rounded-md border border-[var(--border-brass)] bg-[var(--bg-scroll)] p-3.5">
-          <p className="mb-3 text-xs italic text-[var(--text-sub)]">
-            Altere cabelo, cicatrizes, cores da vestimenta ou moldura do seu herói durante a campanha:
-          </p>
+        <div className="flex flex-col gap-3 rounded-md border border-[var(--border-brass)] bg-[var(--bg-scroll)] p-3.5 pb-6">
+          <div className="flex flex-wrap items-center gap-3 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-2.5">
+            <HeroPortrait
+              portraitId={state.hero.portraitId}
+              portraitUrl={state.hero.portraitUrl}
+              raceVisual={state.hero.appearance?.raceVisual}
+              archetype={state.hero.archetype}
+              name={state.hero.name}
+              size={56}
+            />
+            <div className="min-w-0 flex-1">
+              <strong className="font-heading block text-xs uppercase text-[var(--border-brass-bright)]">
+                Retrato Pintado &amp; Miniatura Vetorial
+              </strong>
+              <p className="text-[11px] italic text-[var(--text-sub)]">
+                Ajuste cabelo, cicatrizes, vestes ou moldura da miniatura do seu herói durante a campanha:
+              </p>
+            </div>
+          </div>
           <CharacterStudio
             appearance={state.hero.appearance || DEFAULT_APPEARANCE}
             equipped={{

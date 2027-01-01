@@ -111,16 +111,19 @@ export function TrainingArenaModal({ open, hero, onClose }: TrainingArenaModalPr
           </button>
         </div>
 
-        <TacticalArena
-          battle={battle}
-          combatViewMode="tactical"
-          onChangeViewMode={() => undefined}
-          onUpdateBattle={(next, msg) => {
-            setBattle(next);
-            if (msg) setLog(msg);
-          }}
-          onBattleEnd={(_, summary) => setLog(summary)}
-        />
+        <div className="min-w-0 max-w-full overflow-x-auto">
+          <TacticalArena
+            battle={battle}
+            heroArchetype={hero?.archetype}
+            combatViewMode="tactical"
+            onChangeViewMode={() => undefined}
+            onUpdateBattle={(next, msg) => {
+              setBattle(next);
+              if (msg) setLog(msg);
+            }}
+            onBattleEnd={(_, summary) => setLog(summary)}
+          />
+        </div>
 
         <div className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-3 py-2 text-xs italic text-[var(--text-sub)]">
           {log}

@@ -18,12 +18,13 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed top-16 right-3 z-[70] flex w-full max-w-sm flex-col gap-2 px-2 sm:right-4"
+      className="pointer-events-none fixed top-[116px] right-2 z-[70] flex w-[calc(100%-1rem)] max-w-sm flex-col gap-2 sm:right-4 sm:w-full"
     >
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`pointer-events-auto flex items-start justify-between gap-2.5 rounded-md border bg-[var(--bg-leather)]/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-xs animate-fade-slide ${toneMap[t.kind]}`}
+          onClick={() => onDismiss(t.id)}
+          className={`pointer-events-auto flex cursor-pointer items-start justify-between gap-2.5 rounded-md border bg-[var(--bg-leather)]/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-xs animate-fade-slide ${toneMap[t.kind]}`}
         >
           <div className="min-w-0">
             <strong className="font-heading block text-[11px] font-bold tracking-wider uppercase text-[var(--border-brass-bright)]">

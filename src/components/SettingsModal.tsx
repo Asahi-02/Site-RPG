@@ -107,8 +107,8 @@ export function SettingsModal({
     <Modal open={open} onClose={onClose} title="Oráculo de IA & Configurações" maxWidthClass="max-w-lg">
       <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 p-5 text-sm">
         <p className="text-xs text-[var(--text-sub)]">
-          A chave é enviada apenas via cabeçalho HTTP <code>x-goog-api-key</code> (nunca na URL).
-          Sem chave nem proxy, o <strong>Mestre Local</strong> conduz a aventura gratuitamente.
+          Opcional: conecte uma chave de IA para narrações livres mais ricas. Sem ela, o{' '}
+          <strong>Mestre Local</strong> conduz toda a campanha gratuitamente e offline.
         </p>
 
         <label className="flex flex-col gap-1">
@@ -148,28 +148,37 @@ export function SettingsModal({
           </div>
         )}
 
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-sub)]">
-          <input
-            type="checkbox"
-            checked={sessionOnlyKey}
-            onChange={(e) => setSessionOnlyKey(e.target.checked)}
-            className="accent-[var(--gold-primary)]"
-          />
-          Manter chave apenas nesta sessão (<code>sessionStorage</code>)
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="font-heading text-[10.5px] font-bold tracking-wider uppercase text-[var(--text-sub)]">
-            URL do Proxy Backend (Opcional — dispensa chave no cliente)
-          </span>
-          <input
-            type="url"
-            value={proxyUrl}
-            onChange={(e) => setProxyUrl(e.target.value)}
-            placeholder="https://meu-proxy.example.com/api/dm"
-            className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3 py-1.5 text-xs text-[var(--text-ink)] outline-none focus:border-[var(--border-brass-bright)]"
-          />
-        </label>
+        <details className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-2.5 text-xs">
+          <summary className="font-heading cursor-pointer text-[10px] font-bold uppercase text-[var(--text-sub)]">
+            Opções Avançadas (Privacidade &amp; Desenvolvedores)
+          </summary>
+          <div className="mt-2.5 flex flex-col gap-2.5">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-sub)]">
+              <input
+                type="checkbox"
+                checked={sessionOnlyKey}
+                onChange={(e) => setSessionOnlyKey(e.target.checked)}
+                className="accent-[var(--gold-primary)]"
+              />
+              Manter chave apenas nesta sessão do navegador
+            </label>
+            <p className="text-[10px] text-[var(--text-faint)]">
+              Segurança: a credencial é enviada exclusivamente no cabeçalho HTTP <code>x-goog-api-key</code> (nunca na URL).
+            </p>
+            <label className="flex flex-col gap-1">
+              <span className="font-heading text-[10px] font-bold tracking-wider uppercase text-[var(--text-sub)]">
+                URL do Proxy Backend (Opcional)
+              </span>
+              <input
+                type="url"
+                value={proxyUrl}
+                onChange={(e) => setProxyUrl(e.target.value)}
+                placeholder="https://meu-proxy.example.com/api/dm"
+                className="rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-3 py-1.5 text-xs text-[var(--text-ink)] outline-none focus:border-[var(--border-brass-bright)]"
+              />
+            </label>
+          </div>
+        </details>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">

@@ -1,5 +1,5 @@
 import { SCENARIOS } from '../data/presets';
-import { WEATHER_OPTIONS } from '../data/rules';
+import { WEATHER_OPTIONS, getWorldTimePhase } from '../data/rules';
 import type { CampaignState, DMResponse, LocalStage } from '../types/rpg';
 
 const LOOT_POOL = [
@@ -202,11 +202,49 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
     };
   }
 
+  // Social / peaceful negotiation check (prevents random highway ambush when talking or asking prices!)
+  const isPeacefulSocial = /pergunt|quanto custa|pre[cç]o|b[uú]ssola|compr|convers|diplom|barganh|negoci|saudar|compriment/i.test(
+    lower,
+  );
+  if (!state.activeEnemy && isPeacefulSocial) {
+    const phase = getWorldTimePhase(state.worldTime);
+    const socialReplies = [
+      `Sob a luz ${phase.phrase}, um morador local mede suas palavras antes de responder em **${state.title}**: *"Tudo aqui tem seu preço — mas quem mostra boas maneiras pode conseguir uma informação valiosa."*`,
+      `Sua abordagem calma em **${state.title}** desarma a tensão inicial. Um mercador inclina a cabeça com um meio-sorriso e oferece um trato discreto.`,
+      `Ao ouvir sua pergunta com atenção, um guarda próximo aponta para uma mesa afastada: *"Se busca negócios justos ou rumores frescos, fale com cuidado — há ouvidos demais por perto."*`,
+    ];
+    const idx = (state.turnCount + lower.length) % socialReplies.length;
+    return {
+      narration: socialReplies[idx],
+      skillCheck: {
+        stat: 'CAR',
+        label: 'Negociação & Persuasão',
+        dc: 12,
+        reason: 'Ganhar a confiança ou desconto do interlocutor.',
+        skill: 'Persuasão',
+      },
+      hpDelta: 0,
+      suggestions: ['Tentar reduzir o preço (CAR)', 'Pedir informações sobre o perigo local', 'Agradecer e seguir caminho'],
+      nextLocalStage: stageInfo.stage,
+      nextLocalProgress: stageInfo.progress,
+    };
+  }
+
   // Stage-driven narrative progression
   if (!state.activeEnemy && (stageInfo.stage === 'combat' || /emboscada|enfrentar|atacar|desafiar|inimigo|monstro/.test(lower))) {
     const enemyDef = scenario.enemies[state.turnCount % scenario.enemies.length] || scenario.enemies[0];
+    const isPort = state.scenarioKey === 'port';
+    const isCatacombs = state.scenarioKey === 'catacombs';
+    const isTavern = state.scenarioKey === 'tavern';
+    const taunt = isPort
+      ? `*"Larga a bolsa no cais, forasteiro — esta maré pertence à nossa tripulação!"*`
+      : isCatacombs
+        ? `Um silêncio gélido precede o ataque. A criatura ergue sua arma antiga sem dizer uma palavra.`
+        : isTavern
+          ? `*"Você olhou para a mesa errada esta noite!"* — uma cadeira voa pelos ares.`
+          : `*"Dê meia-volta, viajante, ou deixe seu ouro aqui!"*`;
     return {
-      narration: `Sombras se erguem diante de você! **${enemyDef.name}** bloqueia a passagem, erguendo sua arma com olhar hostil: *"Dê meia-volta, viajante, ou deixe seu ouro aqui!"*`,
+      narration: `Sombras se erguem diante de você! **${enemyDef.name}** bloqueia a passagem com olhar hostil: ${taunt}`,
       skillCheck: null,
       hpDelta: 0,
       enemyEncounter: { ...enemyDef },
@@ -284,17 +322,24 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
     };
   }
 
-  const timePhrase =
-    state.worldTime === 'Amanhecer'
-      ? 'ao Amanhecer'
-      : state.worldTime === 'Tarde'
-        ? 'pela Tarde'
-        : state.worldTime === 'Crepúsculo'
-          ? 'ao Crepúsculo'
-          : 'à Noite';
+  const phase = getWorldTimePhase(state.worldTime);
+  const timePhrase = phase.phrase;
+  const fallbackPool = [
+    `Você avança por **${state.title}** ${timePhrase}. Sob clima **${state.weather}**, ecos distantes e passos cautelosos quebram a calmaria — algo mudou no caminho.`,
+    `Seus olhos percorrem **${state.title}** ${timePhrase}. O ar úmido traz cheiro de fumaça e ferro, enquanto uma sombra cruza rapidamente entre as colunas.`,
+    `Cada passo em **${state.title}** revela detalhes novos: tábuas rangendo, um brasão gasto pelo tempo e pistas frescas sob o clima **${state.weather}**.`,
+    `Em **${state.title}**, o silêncio ${timePhrase} parece carregado de expectativa. Um detalhe discreto no chão chama sua atenção e pede cautela.`,
+    `Você ajusta seu equipamento enquanto explora **${state.title}** ${timePhrase}. Ao longe, vozes abafadas e o farfalhar do vento indicam movimento à frente.`,
+    `A travessia por **${state.title}** ${timePhrase} exige atenção redobrada. Um vestígio recém-deixado aponta duas rotas distintas adiante.`,
+  ];
+  const lastDmText = [...state.messages].reverse().find((m) => m.role === 'dm')?.text || '';
+  let pickIdx = (state.turnCount * 3 + lower.length + state.messages.length) % fallbackPool.length;
+  if (fallbackPool[pickIdx] === lastDmText) {
+    pickIdx = (pickIdx + 1) % fallbackPool.length;
+  }
 
   return {
-    narration: `Você avança em **${state.title}** ${timePhrase}. O vento carrega ecos distantes sobre o caminho, exigindo prontidão diante do desconhecido.`,
+    narration: fallbackPool[pickIdx],
     skillCheck: {
       stat: 'DES',
       label: 'Furtividade & Prontidão',

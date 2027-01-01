@@ -5,6 +5,7 @@ import {
   SCENARIOS,
   SCENARIO_ORDER,
 } from '../data/presets';
+import { fitPointBuyStats } from '../data/rules';
 import {
   DICE_SKIN_UNLOCKS,
   DIFFICULTY_MODIFIERS,
@@ -157,7 +158,7 @@ function createDraftFromPreset(idx: number): CharacterDraft {
       raceVisual,
       beardStyle: raceVisual === 'anao' ? 'trancada' : 'none',
     },
-    stats: { ...p.stats },
+    stats: fitPointBuyStats({ ...p.stats }),
     proficiencies: [...p.proficiencies],
     equipped: { ...p.equipped },
     startingGold: p.startingGold,
@@ -255,7 +256,7 @@ export function HomeView({
   const diffDef = DIFFICULTY_MODIFIERS[difficulty];
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-4 pb-14">
+    <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-5 overflow-x-clip px-4 py-4 pb-14">
       {/* Barra Superior da Mesa do Mestre */}
       <header className="surface-leather flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#9d7734] px-4 py-2.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)]">
         <div className="flex items-center gap-3">
@@ -289,14 +290,14 @@ export function HomeView({
             type="button"
             onClick={onOpenOnboarding}
             title="Guia Rápido"
-            className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-2.5 py-1.5 text-[11px] font-bold text-[#e5be67] hover:border-[#f2c96b]"
+            className="font-heading min-h-[36px] cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-2.5 py-1.5 text-[11px] font-bold text-[#e5be67] hover:border-[#f2c96b] md:min-h-0"
           >
             ? Guia
           </button>
           <button
             type="button"
             onClick={() => importInputRef.current?.click()}
-            className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-3 py-1.5 text-[11px] font-bold uppercase text-[#f4e8ce] hover:border-[#f2c96b]"
+            className="font-heading min-h-[36px] cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-3 py-1.5 text-[11px] font-bold uppercase text-[#f4e8ce] hover:border-[#f2c96b] md:min-h-0"
           >
             Importar Save (.json)
           </button>
@@ -314,7 +315,7 @@ export function HomeView({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-3 py-1.5 text-[11px] font-bold uppercase text-[#f4e8ce] hover:border-[#f2c96b]"
+            className="font-heading min-h-[36px] cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-3 py-1.5 text-[11px] font-bold uppercase text-[#f4e8ce] hover:border-[#f2c96b] md:min-h-0"
           >
             Oráculo IA
           </button>
@@ -322,7 +323,7 @@ export function HomeView({
             <button
               type="button"
               onClick={() => onResumeSlot(latestSave.slotIndex)}
-              className="btn-brass font-heading cursor-pointer rounded px-3.5 py-1.5 text-[11px] font-bold uppercase"
+              className="font-heading min-h-[36px] cursor-pointer rounded border border-[#d9ac4e] bg-[#2a1c11] px-3.5 py-1.5 text-[11px] font-bold uppercase text-[#f2c96b] hover:bg-[#3a2616] md:min-h-0"
             >
               Continuar ({latestSave.heroName} Nv.{latestSave.level})
             </button>
@@ -333,14 +334,14 @@ export function HomeView({
       {/* Navegação Principal por Abas */}
       <nav
         aria-label="Navegação inicial"
-        className="surface-leather flex flex-wrap gap-2 rounded-md border border-[#8b6830] p-1.5 shadow-md"
+        className="surface-leather grid grid-cols-1 gap-2 rounded-md border border-[#8b6830] p-1.5 shadow-md sm:grid-cols-2"
       >
         <button
           type="button"
           onClick={() => setActiveTab('hall')}
-          className={`font-heading flex flex-1 cursor-pointer items-center justify-center gap-2 rounded px-4 py-2.5 text-xs font-bold tracking-wider uppercase transition ${
+          className={`font-heading flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded px-4 py-2.5 text-xs font-bold tracking-wider uppercase transition md:min-h-0 ${
             activeTab === 'hall'
-              ? 'btn-brass'
+              ? 'border border-[#d9ac4e] bg-[#2e1f12] text-[#f2c96b] shadow-inner'
               : 'border border-transparent text-[#cbb48c] hover:text-[#f4e8ce]'
           }`}
         >
@@ -349,9 +350,9 @@ export function HomeView({
         <button
           type="button"
           onClick={() => setActiveTab('sheet')}
-          className={`font-heading flex flex-1 cursor-pointer items-center justify-center gap-2 rounded px-4 py-2.5 text-xs font-bold tracking-wider uppercase transition ${
+          className={`font-heading flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded px-4 py-2.5 text-xs font-bold tracking-wider uppercase transition md:min-h-0 ${
             activeTab === 'sheet'
-              ? 'btn-brass'
+              ? 'border border-[#d9ac4e] bg-[#2e1f12] text-[#f2c96b] shadow-inner'
               : 'border border-[#8b6830]/50 bg-[#140d07]/60 text-[#e5be67] hover:border-[#d9ac4e]'
           }`}
         >
@@ -445,17 +446,17 @@ export function HomeView({
               </div>
 
               {/* Pedestal de Dado em Destaque */}
-              <div className="surface-leather flex flex-col items-center gap-2.5 rounded-lg border-2 border-[#a98137] p-4 shadow-[0_14px_32px_rgba(0,0,0,0.75)]">
-                {skin === 'obsidian' && DICE_ART.obsidian ? (
+              <div className="flex flex-col items-center gap-2.5 rounded-lg border border-[#8b6830]/55 bg-[#140d08]/92 p-4 shadow-[0_14px_32px_rgba(0,0,0,0.75)]">
+                {DICE_ART[skin] ? (
                   <button
                     type="button"
                     onClick={onDemoRoll}
                     aria-label="Rolar dado de demonstração"
-                    className="group relative cursor-pointer overflow-hidden rounded-md border border-[#d9ac4e]/70 shadow-[0_0_24px_rgba(207,162,70,0.28)]"
+                    className="group relative cursor-pointer overflow-hidden rounded-md border border-[#d9ac4e]/60 shadow-[0_0_24px_rgba(207,162,70,0.22)]"
                   >
                     <img
-                      src={DICE_ART.obsidian}
-                      alt="Dado D20 Obsidiana Clássica"
+                      src={DICE_ART[skin]}
+                      alt={`Dado D20 ${DICE_SKINS[skin]?.name || skin}`}
                       className="h-36 w-36 object-cover transition duration-300 group-hover:scale-105"
                     />
                   </button>
@@ -506,7 +507,7 @@ export function HomeView({
                   <button
                     type="button"
                     onClick={onOpenDiceVault}
-                    className="btn-brass font-heading flex cursor-pointer items-center gap-1.5 rounded px-3.5 py-1 text-[10px] font-bold uppercase"
+                    className="font-heading flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded border border-[#a98137]/80 bg-[#23170d] px-3.5 py-1 text-[10px] font-bold uppercase text-[#e5be67] hover:border-[#f2c96b] md:min-h-0"
                   >
                     <DiceEmblem size={13} /> Cofre de Dados ({effectiveMeta.unlockedSkins.length}/
                     {Object.keys(DICE_SKIN_UNLOCKS).length})
@@ -633,7 +634,7 @@ export function HomeView({
                       key={dk}
                       type="button"
                       onClick={() => setDifficulty(dk)}
-                      className={`font-heading cursor-pointer rounded border px-3 py-1 text-[10px] font-bold uppercase transition ${
+                      className={`font-heading min-h-[36px] cursor-pointer rounded border px-3 py-1 text-[10px] font-bold uppercase transition md:min-h-0 ${
                         difficulty === dk
                           ? 'btn-brass'
                           : 'border-[#7c5c2e]/70 bg-[#140d08] text-[#cbb48c] hover:border-[#cfa246]'

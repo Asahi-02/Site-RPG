@@ -97,7 +97,7 @@ export function CompactHeader({
               disabled={blockedInCombat}
               title={blockedInCombat ? 'Indisponível durante combate ativo' : m.label}
               onClick={() => onChangeMode(m.key)}
-              className={`font-heading flex min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 text-[8.5px] font-bold tracking-tight uppercase transition disabled:cursor-not-allowed disabled:opacity-40 sm:px-2 sm:text-[9.5px] md:px-2.5 md:py-1 md:text-[10px] md:tracking-wide ${
+              className={`font-heading flex min-h-[36px] min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 text-[8.5px] font-bold tracking-tight uppercase transition disabled:cursor-not-allowed disabled:opacity-40 sm:px-2 sm:text-[9.5px] md:min-h-0 md:px-2.5 md:py-1 md:text-[10px] md:tracking-wide ${
                 gameMode === m.key
                   ? 'btn-brass'
                   : 'text-[#cbb48c] hover:bg-[#2a1c11] hover:text-[#f4e8ce]'
@@ -158,7 +158,7 @@ export function CompactHeader({
           type="button"
           onClick={onOpenPause}
           title="Grimório Central / Pausa (ESC)"
-          className="btn-brass font-heading cursor-pointer rounded px-2.5 py-1 text-[10px] font-bold uppercase"
+          className="btn-brass font-heading min-h-[36px] cursor-pointer rounded px-2.5 py-1 text-[10px] font-bold uppercase md:min-h-0"
         >
           Menu
         </button>

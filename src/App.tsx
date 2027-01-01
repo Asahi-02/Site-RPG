@@ -820,9 +820,19 @@ export default function App() {
           currency: { ...prev.hero.currency, gold: prev.hero.currency.gold + goldGain },
         },
         activeTacticalBattle: null,
+        decisionsLog: [
+          ...(prev.decisionsLog || []),
+          {
+            id: generateId(),
+            title: wasBoss ? `Vitória de Chefe em ${prev.title}` : `Batalha Vencida em ${prev.title}`,
+            choice: `${summaryText} (+${xpGain} XP, +${goldGain} PO).`,
+            timestamp: Date.now(),
+            worldTime: prev.worldTime,
+          },
+        ],
         messages: [
           ...prev.messages,
-          { id: generateId(), role: 'system', text: `🏆 ${summaryText} (+${xpGain} XP, +${goldGain} PO • Recurso recuperado!)`, timestamp: Date.now() },
+          { id: generateId(), role: 'system', text: `${summaryText} (+${xpGain} XP, +${goldGain} PO • Recurso recuperado!)`, timestamp: Date.now() },
         ],
       }));
 
@@ -1057,7 +1067,7 @@ export default function App() {
           onSelectSkin={(skin) => updateSettings({ skin })}
           onSelectTheme={(theme) => updateSettings({ theme })}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenOnboarding={() => setTourOpen(true)}
+          onOpenOnboarding={() => setManualOpen(true)}
           onOpenDiceVault={() => setDiceVaultOpen(true)}
           onOpenPrologue={() => setPrologueOpen(true)}
           onOpenAchievements={() => setAchievementsOpen(true)}
@@ -1115,14 +1125,16 @@ export default function App() {
             onBackHome={handleBackHome}
           />
 
-          <HeroMiniHud
-            hero={state.hero}
-            activeObjective={activeObjective}
-            onClickHero={() => {
-              setSideTab('hero');
-              setMobileTab('hero');
-            }}
-          />
+          {gameMode !== 'tactical' && (
+            <HeroMiniHud
+              hero={state.hero}
+              activeObjective={activeObjective}
+              onClickHero={() => {
+                setSideTab('hero');
+                setMobileTab('hero');
+              }}
+            />
+          )}
 
           {/* Layout Principal */}
           <main
@@ -1810,6 +1822,7 @@ export default function App() {
             <ActionDock
               unlockedActiveTalents={unlockedActiveTalents}
               consumables={quickConsumables}
+              talentPoints={state.hero.talentPoints ?? 0}
               onQuickAction={handleSubmitAction}
               onUseTalent={handleUseTalent}
               onUsePotion={(item) => dispatch({ type: 'CONSUME_ITEM', bagItemId: item.id })}
@@ -1818,6 +1831,7 @@ export default function App() {
               }
               onOpenCamp={() => setGameMode('camp')}
               onOpenCity={() => setGameMode('city')}
+              onOpenTree={() => setTreeModalOpen(true)}
             />
           )}
 
@@ -2145,6 +2159,7 @@ export default function App() {
 
       <SrdCompendiumModal
         open={srdCompendiumOpen}
+        inGame={view === 'game'}
         onClose={() => setSrdCompendiumOpen(false)}
         onSpawnMonster={(monster) => {
           const enemy = srdMonsterToActiveEnemy(monster);

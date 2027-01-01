@@ -942,11 +942,17 @@ export function Dnd55eCreatorWizard({
               className="relative flex flex-col items-center justify-center rounded-md border-[6px] border-[#4b3119] bg-[#1a110a] p-2 shadow-[inset_0_0_18px_rgba(0,0,0,0.85),0_12px_26px_rgba(0,0,0,0.55)] ring-2 ring-[#cfa246]/70"
             >
               {portraitMode === 'painted' ? (
-                <img
-                  src={paintedPortrait}
-                  alt={`Retrato ilustrado de ${name}, ${species.name} ${cls.name}`}
-                  className="aspect-square w-full max-w-[285px] rounded-sm border-2 border-[#a98137] object-cover object-top shadow-inner"
-                />
+                <div className="relative w-full overflow-hidden rounded-sm border-2 border-[#a98137]">
+                  <img
+                    src={paintedPortrait}
+                    alt={`Retrato ilustrado de ${name}, ${species.name} ${cls.name}`}
+                    className="aspect-[3/4] max-h-[340px] w-full object-cover object-top shadow-inner"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 shadow-[inset_0_0_24px_rgba(14,8,4,0.65)]"
+                  />
+                </div>
               ) : (
                 <CharacterAvatarRenderer
                   appearance={appearance}

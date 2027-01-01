@@ -244,6 +244,23 @@ export function normalizePointBuyStats(stats: Record<StatKey, number>): Record<S
   };
 }
 
+export function fitPointBuyStats(stats: Record<StatKey, number>): Record<StatKey, number> {
+  const next = normalizePointBuyStats(stats);
+  while (calculatePointBuySpent(next) > POINT_BUY_BUDGET) {
+    let pick: StatKey | null = null;
+    for (const k of STAT_KEYS) {
+      if (next[k] > POINT_BUY_MIN) {
+        if (pick === null || next[k] < next[pick]) {
+          pick = k;
+        }
+      }
+    }
+    if (!pick) break;
+    next[pick] -= 1;
+  }
+  return next;
+}
+
 export function resetPointBuyStats(): Record<StatKey, number> {
   return { FOR: 8, DES: 8, CON: 8, INT: 8, SAB: 8, CAR: 8 };
 }

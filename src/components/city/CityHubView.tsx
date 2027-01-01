@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BAG_EXPANSION_TIERS, CRAFTING_RECIPES, ITEM_SETS, MATERIAL_CATALOG, RUNES_CATALOG } from '../../data/crafting';
 import { INITIAL_CONTRACTS, INITIAL_FACTIONS, TAVERN_RUMORS } from '../../data/worldContent';
 import { statMod } from '../../data/items';
-import { rollDie } from '../../data/rules';
+import { getWorldTimePhase, rollDie } from '../../data/rules';
 import type { CampaignState, InventoryItem } from '../../types/rpg';
 
 interface CityHubViewProps {
@@ -73,7 +73,8 @@ export function CityHubView({
   const localRumors = TAVERN_RUMORS.slice(0, 3);
 
   const materials = state.materials || {};
-  const isNight = state.worldTime === 'Noite' || state.worldTime === 'Crepúsculo';
+  const isNight = getWorldTimePhase(state.worldTime).blackMarketOpen;
+  const honorTempleDiscount = (state.reputation?.honra || 50) >= 65 ? 12 : 15;
 
   const notify = (msg: string) => {
     setCityNotice(msg);
@@ -133,8 +134,8 @@ export function CityHubView({
           <span className="font-heading text-[10px] tracking-[0.16em] uppercase text-[var(--border-brass-bright)]">
             ❖ Cidadela & Comércio • Vila Nível {villageLevel} ❖
           </span>
-          <h3 className="font-display text-xl text-[var(--text-ink)]">
-            Praça do Mercado & Serviços
+          <h3 className="font-display text-base leading-tight text-[var(--text-ink)] sm:text-xl">
+            Praça do Mercado &amp; Serviços
           </h3>
         </div>
         <div className="flex items-center gap-2">
@@ -463,7 +464,7 @@ export function CityHubView({
 
             <div className="border-t border-[var(--border-faint)] pt-2">
               <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
-                ↶ Recompra (Buyback) ({buybackItems.length})
+                ↶ Recompra ({buybackItems.length})
               </h4>
               {buybackItems.length === 0 ? (
                 <p className="text-[10.5px] italic text-[var(--text-faint)]">Nenhum item vendido nesta visita.</p>
@@ -593,21 +594,21 @@ export function CityHubView({
             <button
               type="button"
               onClick={() => {
-                if (onSpendGold(15, 'Bênção do Templo')) {
+                if (onSpendGold(honorTempleDiscount, 'Bênção do Templo')) {
                   onTempleHeal();
                   notify('PV total restaurado e maldições purificadas!');
                 }
               }}
               className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-3 py-2 font-bold uppercase text-emerald-200"
             >
-              Curar & Purificar (15 PO)
+              Curar &amp; Purificar ({honorTempleDiscount} PO{honorTempleDiscount < 15 ? ' • Honra!' : ''})
             </button>
             <button
               type="button"
               onClick={onRespecTalents}
               className="font-heading cursor-pointer rounded border border-indigo-400/60 bg-indigo-950/40 px-3 py-2 font-bold uppercase text-indigo-200"
             >
-              Redistribuir Class Tree / Respec (25 PO)
+              Redistribuir Talentos (25 PO)
             </button>
             <button
               type="button"

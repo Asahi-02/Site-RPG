@@ -211,68 +211,24 @@ export function DiceVaultModal({
                     )}
 
                     {!isOpen && (
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 64 64"
-                        className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)]"
-                      >
-                        <line
-                          x1="-2"
-                          y1="8"
-                          x2="66"
-                          y2="56"
-                          stroke="#7b8490"
-                          strokeWidth="5"
-                          strokeDasharray="6 2.5"
-                        />
-                        <line
-                          x1="-2"
-                          y1="8"
-                          x2="66"
-                          y2="56"
-                          stroke="#cfd6de"
-                          strokeWidth="1.2"
-                          strokeDasharray="6 2.5"
-                          opacity="0.65"
-                        />
-                        <line
-                          x1="66"
-                          y1="8"
-                          x2="-2"
-                          y2="56"
-                          stroke="#7b8490"
-                          strokeWidth="5"
-                          strokeDasharray="6 2.5"
-                        />
-                        <line
-                          x1="66"
-                          y1="8"
-                          x2="-2"
-                          y2="56"
-                          stroke="#cfd6de"
-                          strokeWidth="1.2"
-                          strokeDasharray="6 2.5"
-                          opacity="0.65"
-                        />
-                        <rect
-                          x="21"
-                          y="28"
-                          width="22"
-                          height="18"
-                          rx="3"
-                          fill="#cfa246"
-                          stroke="#2e1d08"
-                          strokeWidth="2"
-                        />
-                        <path
-                          d="M25 28v-5a7 7 0 0 1 14 0v5"
-                          fill="none"
-                          stroke="#c0c7d0"
-                          strokeWidth="3.2"
-                        />
-                        <circle cx="32" cy="36" r="2.2" fill="#241608" />
-                        <rect x="31" y="36.5" width="2" height="5" fill="#241608" />
-                      </svg>
+                      <>
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 64 64"
+                          className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
+                        >
+                          <line x1="2" y1="10" x2="22" y2="2" stroke="#8a929c" strokeWidth="2.8" strokeDasharray="4 2" />
+                          <line x1="42" y1="2" x2="62" y2="20" stroke="#8a929c" strokeWidth="2.8" strokeDasharray="4 2" />
+                          <line x1="2" y1="44" x2="20" y2="62" stroke="#8a929c" strokeWidth="2.8" strokeDasharray="4 2" />
+                          <line x1="44" y1="62" x2="62" y2="42" stroke="#8a929c" strokeWidth="2.8" strokeDasharray="4 2" />
+                        </svg>
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#cfa246] bg-[#1b120b]/95 text-[#f2c96b] shadow"
+                        >
+                          <LockEmblem size={9} />
+                        </span>
+                      </>
                     )}
                   </div>
 

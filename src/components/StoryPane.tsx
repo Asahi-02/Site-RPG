@@ -86,8 +86,8 @@ export function StoryPane({
   onRollPending,
   onUndoTurn,
   onRegenerate,
-  onOpenMap,
-  onOpenMerchant,
+  onOpenMap: _onOpenMap,
+  onOpenMerchant: _onOpenMerchant,
   onRestShort,
   onUseAbility,
   onCombatAttack,
@@ -102,6 +102,8 @@ export function StoryPane({
   const [searchOpen, setSearchOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [showMechLog, setShowMechLog] = useState(true);
+  const [mobileQuickOpen, setMobileQuickOpen] = useState(false);
   const [expandedRollId, setExpandedRollId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showScrollBottom, setShowScrollBottom] = useState(false);
@@ -211,9 +213,12 @@ export function StoryPane({
     window.speechSynthesis.speak(utter);
   };
 
+  const baseMessages = showMechLog
+    ? state.messages
+    : state.messages.filter((m) => m.role !== 'system' || /^(Viagem|Descanso|Ato|Vitória|Derrota)/i.test(m.text.trim()));
   const visibleMessages = searchQuery.trim()
-    ? state.messages.filter((m) => m.text.toLowerCase().includes(searchQuery.trim().toLowerCase()))
-    : state.messages;
+    ? baseMessages.filter((m) => m.text.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    : baseMessages;
 
   const fontClass =
     fontScale === 'sm' ? 'prose-story-sm' : fontScale === 'lg' ? 'prose-story-lg' : 'prose-story-md';
@@ -223,8 +228,6 @@ export function StoryPane({
     { label: 'Investigar', onClick: () => setActionInput('Investigar pistas no local') },
     { label: 'Conversar', onClick: () => setActionInput('Conversar com quem estiver próximo') },
     { label: 'Descansar', onClick: onRestShort, disabled: Boolean(state.activeEnemy) },
-    { label: 'Abrir Mapa', onClick: onOpenMap },
-    { label: 'Mercador', onClick: onOpenMerchant, disabled: Boolean(state.activeEnemy) },
   ];
 
   return (
@@ -292,6 +295,16 @@ export function StoryPane({
                   ))}
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMechLog((v) => !v);
+                  setOptionsOpen(false);
+                }}
+                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--text-ink)]"
+              >
+                {showMechLog ? '✓ ' : ''}Log Mecânico
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -695,19 +708,31 @@ export function StoryPane({
         </div>
       )}
 
-      {/* Atalhos Rápidos (wrap no mobile — zero corte lateral) */}
-      <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[var(--border-faint)] bg-[var(--bg-inset)]/70 px-3 py-1.5">
-        {quickActions.map((qa) => (
-          <button
-            key={qa.label}
-            type="button"
-            disabled={qa.disabled}
-            onClick={qa.onClick}
-            className="font-heading min-h-[30px] shrink-0 cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-2.5 py-1 text-[10px] font-bold text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] hover:text-[var(--border-brass-bright)] disabled:opacity-40"
-          >
-            {qa.label}
-          </button>
-        ))}
+      {/* Atalhos Rápidos (recolhíveis no mobile para >= 50% de área de leitura!) */}
+      <div className="shrink-0 border-t border-[var(--border-faint)] bg-[var(--bg-inset)]/70 px-3 py-1">
+        <button
+          type="button"
+          onClick={() => setMobileQuickOpen((o) => !o)}
+          className="font-heading min-h-[32px] w-full cursor-pointer text-left text-[10px] font-bold uppercase text-[var(--border-brass-bright)] md:hidden"
+        >
+          {mobileQuickOpen ? '▾ Ocultar Atalhos' : '▸ Atalhos Rápidos'}
+        </button>
+        <div className={`${mobileQuickOpen ? 'mt-1 flex' : 'hidden'} flex-wrap gap-1.5 md:flex`}>
+          {quickActions.map((qa) => (
+            <button
+              key={qa.label}
+              type="button"
+              disabled={qa.disabled}
+              onClick={() => {
+                qa.onClick();
+                setMobileQuickOpen(false);
+              }}
+              className="font-heading min-h-[36px] shrink-0 cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-2.5 py-1 text-[10px] font-bold text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] hover:text-[var(--border-brass-bright)] disabled:opacity-40 md:min-h-[28px]"
+            >
+              {qa.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Formulário de Ação */}

@@ -8,20 +8,24 @@ import {
 interface ActionDockProps {
   unlockedActiveTalents: TalentNode[];
   consumables: InventoryItem[];
+  talentPoints?: number;
   onQuickAction: (actionText: string) => void;
   onUseTalent: (node: TalentNode) => void;
   onUsePotion: (item: InventoryItem) => void;
   onRollD20: () => void;
   onOpenCamp: () => void;
   onOpenCity: () => void;
+  onOpenTree?: () => void;
 }
 
 export function ActionDock({
   unlockedActiveTalents,
   consumables,
+  talentPoints = 0,
   onUseTalent,
   onUsePotion,
   onRollD20,
+  onOpenTree,
 }: ActionDockProps) {
   return (
     <div className="surface-leather flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-[#9d7734] px-2.5 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.45)]">
@@ -40,6 +44,14 @@ export function ActionDock({
               <span className="max-w-[96px] truncate">{talent.name}</span>
             </button>
           ))
+        ) : onOpenTree ? (
+          <button
+            type="button"
+            onClick={onOpenTree}
+            className="font-heading min-h-[36px] cursor-pointer rounded border border-[#8b6830]/65 bg-[#1b120b] px-2.5 py-1 text-[10px] font-bold uppercase text-[#e5be67] hover:border-[#f2c96b]"
+          >
+            Árvore de Classe{talentPoints > 0 ? ` (${talentPoints} pt!)` : ''}
+          </button>
         ) : (
           <span className="text-[10px] italic text-[#cbb48c]">
             Cinto rápido • Desbloqueie habilidades na Árvore de Classe

@@ -136,7 +136,13 @@ export function ClassTreePanel({
   const [selectedId, setSelectedId] = useState<string>(tree.nodes[0]?.id || '');
   const [justUnlockedFlash, setJustUnlockedFlash] = useState(false);
   const [dagError, setDagError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(expanded ? 0.88 : 0.82);
+  const [zoom, setZoom] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768
+      ? 0.62
+      : expanded
+        ? 0.88
+        : 0.82,
+  );
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
@@ -209,7 +215,7 @@ export function ClassTreePanel({
     const committedR = committedRanks[node.id] || 0;
     const curR = activeRanks[node.id] || 0;
     if (curR <= committedR) {
-      setDagError('Use Respec para remover talentos já confirmados.');
+      setDagError('Use Redistribuir para remover talentos já confirmados.');
       return;
     }
     const check = canDeallocateNode(tree, activeRanks, node.id);
@@ -285,7 +291,7 @@ export function ClassTreePanel({
               onClick={onRespec}
               className="font-heading cursor-pointer rounded border border-[#9d7734] bg-[#140d08] px-2.5 py-0.5 uppercase text-[#dfcbab] hover:border-[#f2c96b] disabled:opacity-40"
             >
-              Respec (25 PO)
+              Redistribuir (25 PO)
             </button>
           )}
         </div>
@@ -420,7 +426,12 @@ export function ClassTreePanel({
               </span>
             ))}
 
-            {/* Caminhos Ortogonais Dourados / Ferro Forjado */}
+            {/* Dica de arraste no mobile */}
+          <span className="font-heading pointer-events-none sticky top-2 left-2 z-30 inline-block rounded border border-[#8b6830]/70 bg-[#1a110a]/90 px-2 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b] md:hidden">
+            ← Arraste para explorar →
+          </span>
+
+          {/* Caminhos Ortogonais Dourados / Ferro Forjado */}
             <svg width={canvasW} height={canvasH} className="pointer-events-none absolute inset-0">
               {edges.map((edge) => {
                 const a = nodeCenter(edge.from);
@@ -503,19 +514,24 @@ export function ClassTreePanel({
                     <NodeGlyph node={node} locked={locked} />
 
                     {locked && (
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 60 60"
-                        className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_2px_3px_rgba(0,0,0,0.85)]"
-                      >
-                        <line x1="2" y1="6" x2="58" y2="54" stroke="#6c737c" strokeWidth="5" strokeDasharray="6 2.5" />
-                        <line x1="2" y1="6" x2="58" y2="54" stroke="#cdd4dc" strokeWidth="1.2" strokeDasharray="6 2.5" opacity="0.65" />
-                        <line x1="58" y1="6" x2="2" y2="54" stroke="#6c737c" strokeWidth="5" strokeDasharray="6 2.5" />
-                        <line x1="58" y1="6" x2="2" y2="54" stroke="#cdd4dc" strokeWidth="1.2" strokeDasharray="6 2.5" opacity="0.65" />
-                        <rect x="20" y="25" width="20" height="16" rx="2.5" fill="#cfa246" stroke="#2c1a06" strokeWidth="2" />
-                        <path d="M24 25v-4.5a6 6 0 0 1 12 0V25" fill="none" stroke="#c0c7d0" strokeWidth="3" />
-                        <circle cx="30" cy="32.5" r="2" fill="#241506" />
-                      </svg>
+                      <>
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 60 60"
+                          className="pointer-events-none absolute inset-0 h-full w-full opacity-45"
+                        >
+                          <line x1="2" y1="8" x2="20" y2="2" stroke="#8a929c" strokeWidth="2.5" strokeDasharray="4 2" />
+                          <line x1="40" y1="2" x2="58" y2="18" stroke="#8a929c" strokeWidth="2.5" strokeDasharray="4 2" />
+                          <line x1="2" y1="44" x2="18" y2="58" stroke="#8a929c" strokeWidth="2.5" strokeDasharray="4 2" />
+                          <line x1="42" y1="58" x2="58" y2="42" stroke="#8a929c" strokeWidth="2.5" strokeDasharray="4 2" />
+                        </svg>
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#cfa246]/90 bg-[#1b120b]/95 text-[#f2c96b] shadow"
+                        >
+                          <LockEmblem size={9} />
+                        </span>
+                      </>
                     )}
 
                     {node.recommended && !unlocked && (
@@ -535,7 +551,7 @@ export function ClassTreePanel({
                   >
                     {rank}/{node.maxRank}
                   </span>
-                  <span className="font-heading z-20 mt-0.5 max-w-[82px] truncate rounded-xs bg-[#f4e8cc]/92 px-1 text-center text-[8.5px] font-bold leading-tight text-[#3b2510]">
+                  <span className="font-heading z-20 mt-0.5 line-clamp-2 w-[104px] whitespace-normal rounded-xs bg-[#f4e8cc]/92 px-1 text-center text-[8.5px] font-bold leading-tight text-[#3b2510]">
                     {node.name}
                   </span>
                 </div>

@@ -735,10 +735,11 @@ export function CharacterSheetCreator({
                 </h3>
                 <span className="text-xs text-[var(--text-sub)]">
                   Point Buy restante:{' '}
-                  <strong className="text-[var(--border-brass-bright)]">
+                  <strong className={spent > 27 ? 'text-rose-400' : 'text-[var(--border-brass-bright)]'}>
                     {remaining} / 27 pts
                   </strong>{' '}
-                  (gasto: {spent})
+                  (gasto: {spent}
+                  {spent > 27 ? ' • acima do limite Point Buy' : ''})
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -888,6 +889,22 @@ export function CharacterSheetCreator({
                   <span>PO</span>
                 </label>
               </div>
+              {(() => {
+                const isArcaneOrLight = /mag|feiti|brux|ladin|bard/i.test(draft.archetype);
+                const armorProf = getItemProfile(draft.equipped.armor || '');
+                const offhandName = draft.equipped.offhand || '';
+                const hasHeavyArmor =
+                  armorProf.slot === 'armor' && /placas|malha|cota|coura[cç]a pesada/i.test(draft.equipped.armor || '');
+                const hasShield = /escudo/i.test(offhandName);
+                if (!isArcaneOrLight || (!hasHeavyArmor && !hasShield)) return null;
+                return (
+                  <p className="mb-3 rounded border border-amber-500/50 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-200">
+                    Aviso de proficiência: <strong>{draft.archetype}</strong> normalmente não tem proficiência em{' '}
+                    {hasHeavyArmor && hasShield ? 'armadura pesada ou escudo' : hasHeavyArmor ? 'armadura pesada' : 'escudo'}{' '}
+                    (impõe desvantagem em ataques e impede conjurar magias no D&amp;D 5.5e).
+                  </p>
+                );
+              })()}
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {SLOT_ORDER.map((slot) => (
                   <label key={slot} className="flex flex-col gap-1">
