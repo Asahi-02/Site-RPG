@@ -47,11 +47,11 @@ interface ClassTreePanelProps {
   onRespec?: () => void;
 }
 
-const COL_W = 148;
-const ROW_H = 90;
-const PAD_X = 56;
-const PAD_Y = 64;
-const NODE_SZ = 58;
+const COL_W = 132;
+const ROW_H = 82;
+const PAD_X = 36;
+const PAD_Y = 50;
+const NODE_SZ = 56;
 
 const TIER_LABELS: Array<{ tier: number; label: string; col: number }> = [
   { tier: 1, label: 'Tier 1 • Nv.1', col: 0 },
@@ -144,10 +144,10 @@ export function ClassTreePanel({
   const [dagError, setDagError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(() =>
     typeof window !== 'undefined' && window.innerWidth < 768
-      ? 0.45
+      ? 0.52
       : expanded
-        ? 0.88
-        : 0.82,
+        ? 0.96
+        : 0.9,
   );
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
@@ -268,7 +268,7 @@ export function ClassTreePanel({
 
   return (
     <section
-      className={`surface-oak ornate-frame relative flex flex-col overflow-hidden rounded-lg text-[#26170b] ${
+      className={`surface-oak ornate-frame relative flex h-full max-h-[calc(100vh-115px)] min-h-0 flex-col overflow-hidden rounded-lg text-[#26170b] ${
         justUnlockedFlash ? 'ring-2 ring-[#f5d06e]' : ''
       }`}
     >
@@ -364,17 +364,15 @@ export function ClassTreePanel({
       </div>
 
       {/* Pergaminho Desdobrado sobre a Mesa (Ref: ref-02-arvore-pergaminho) */}
-      <div className="p-2 sm:p-3">
+      <div className="flex min-h-0 flex-1 flex-col p-2 sm:p-3">
         {/* Dica de arraste no mobile fora do canvas para nunca cobrir Tier 1 */}
-        <div className="mb-1.5 flex justify-center md:hidden">
+        <div className="mb-1.5 flex shrink-0 justify-center md:hidden">
           <span className="font-heading rounded border border-[#8b6830]/70 bg-[#1a110a]/90 px-2.5 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b]">
             ← Arraste para explorar a árvore →
           </span>
         </div>
         <div
-          className={`surface-parchment relative w-full cursor-grab overflow-auto rounded-md border-[3px] border-[#8b6830] active:cursor-grabbing ${
-            expanded ? 'h-[470px] sm:h-[490px]' : 'h-[380px]'
-          }`}
+          className="surface-parchment relative min-h-[240px] w-full flex-1 cursor-grab overflow-auto rounded-md border-[3px] border-[#8b6830] active:cursor-grabbing"
           onPointerDown={(e) => {
             if ((e.target as HTMLElement).closest('button')) return;
             dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
@@ -554,9 +552,9 @@ export function ClassTreePanel({
                     )}
                   </button>
 
-                  {/* Selo Numérico de Rank na Base */}
+                  {/* Selo Numérico de Rank no canto do ícone (zero colisão com linhas) */}
                   <span
-                    className={`font-heading -mt-2 z-10 rounded border px-1.5 py-px text-[9px] font-bold shadow ${
+                    className={`font-heading absolute -top-2 -left-2 z-20 rounded border px-1.5 py-px text-[8.5px] font-bold shadow ${
                       unlocked
                         ? 'border-[#e5b84b] bg-[#2a190a] text-[#f5d06e]'
                         : 'border-[#6d5c46] bg-[#efe1be] text-[#3b2612]'
@@ -564,7 +562,7 @@ export function ClassTreePanel({
                   >
                     {rank}/{node.maxRank}
                   </span>
-                  <span className="font-heading z-20 mt-0.5 line-clamp-2 w-[104px] whitespace-normal rounded-xs bg-[#f4e8cc]/92 px-1 text-center text-[8.5px] font-bold leading-tight text-[#3b2510]">
+                  <span className="font-heading z-20 mt-1 line-clamp-2 w-[104px] whitespace-normal rounded-xs bg-[#f4e8cc]/95 px-1 text-center text-[8.5px] font-bold leading-tight text-[#3b2510] shadow-xs">
                     {node.name}
                   </span>
                 </div>
@@ -632,8 +630,8 @@ export function ClassTreePanel({
 
       {/* Barra Inferior Fixa: PONTOS RESTANTES • Desfazer • Confirmar */}
       {!previewOnly && (
-        <div className="surface-leather flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#a98137] px-4 py-2.5">
-          <div className="surface-parchment font-heading rounded border border-[#a98137] px-4 py-1 text-xs font-bold tracking-wider uppercase text-[#26170b]">
+        <div className="surface-leather sticky bottom-0 z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t-2 border-[#a98137] px-3 py-2 sm:px-4 sm:py-2.5">
+          <div className="surface-parchment font-heading rounded border border-[#a98137] px-3 py-1 text-[11px] font-bold tracking-wider uppercase text-[#26170b] sm:px-4 sm:text-xs">
             {pointsRemaining} {pointsRemaining === 1 ? 'PONTO RESTANTE' : 'PONTOS RESTANTES'}
             <span className="ml-2 text-[10px] font-normal text-[#5a3d20]">(Nv. {heroLevel})</span>
           </div>
@@ -642,7 +640,7 @@ export function ClassTreePanel({
               type="button"
               disabled={!draftRanks}
               onClick={handleUndo}
-              className="btn-wax font-heading cursor-pointer rounded px-4 py-1.5 text-xs font-bold uppercase disabled:opacity-40"
+              className="btn-wax font-heading min-h-[44px] cursor-pointer rounded px-4 py-1.5 text-xs font-bold uppercase disabled:opacity-40 md:min-h-0"
             >
               ✕ Desfazer
             </button>
@@ -650,7 +648,7 @@ export function ClassTreePanel({
               type="button"
               disabled={pendingDelta <= 0}
               onClick={handleConfirm}
-              className="btn-brass font-heading cursor-pointer rounded px-5 py-1.5 text-xs font-bold uppercase disabled:opacity-40"
+              className="btn-brass font-heading min-h-[44px] cursor-pointer rounded px-5 py-1.5 text-xs font-bold uppercase disabled:opacity-40 md:min-h-0"
             >
               Confirmar
             </button>

@@ -54,6 +54,17 @@ export function RunRecapModal({
   onClose,
 }: RunRecapModalProps) {
   const bridge = NEXT_ACT_BRIDGE[campaign.scenarioKey];
+  const rep = campaign.reputation || { honra: 50, astucia: 50, compaixao: 50, temor: 20 };
+  const flags = campaign.consequenceFlags || [];
+  const hasParley = flags.some((f) => f.startsWith('parley_') || f.startsWith('subornou_'));
+  const endingKind =
+    rep.temor >= 60 ? 'Sombrio / Brutal' : rep.honra >= 60 || hasParley ? 'Heroico / Diplomático' : 'Sobrevivente';
+  const endingNarrative =
+    endingKind === 'Sombrio / Brutal'
+      ? `Seu nome ressoa com receio pelas estradas de ${campaign.title}. As facções respeitam seu aço, mas observam cada passo à distância.`
+      : endingKind === 'Heroico / Diplomático'
+        ? `${hasParley ? 'Sua palavra venceu onde o aço sangraria.' : 'Sua coragem devolveu a paz.'} O povo de ${campaign.title} celebra seu feito.`
+        : `Você sobreviveu aos horrores de ${campaign.title} — cicatrizes e segredos não resolvidos seguirão no próximo ato.`;
   const downloadPosterPng = () => {
     const canvas = document.createElement('canvas');
     canvas.width = 640;
@@ -98,11 +109,26 @@ export function RunRecapModal({
     <Modal open={open} onClose={onClose} title="Crônica Concluída — Pôster da Jornada" maxWidthClass="max-w-lg">
       <div className="flex flex-col items-center gap-3 p-6 text-center">
         <span className="font-heading text-xs tracking-[0.2em] uppercase text-emerald-300">
-          ❖ Vitória Lendária ❖
+          ❖ Final: {endingKind} ❖
         </span>
         <h3 className="font-display text-2xl text-[var(--border-brass-bright)]">
           {campaign.hero.name} — {campaign.title}
         </h3>
+        <p className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-3 py-2 text-xs italic text-[var(--text-sub)]">
+          {endingNarrative}
+        </p>
+        {(campaign.decisionsLog || []).length > 0 && (
+          <div className="w-full rounded border border-[var(--border-brass)]/55 bg-[var(--bg-inset)] p-2.5 text-left text-[11px]">
+            <strong className="font-heading mb-1 block text-[10px] uppercase text-[var(--border-brass-bright)]">
+              Pergaminho de Crônica Final
+            </strong>
+            <ul className="space-y-0.5 text-[var(--text-sub)]">
+              {(campaign.decisionsLog || []).slice(-3).map((d) => (
+                <li key={d.id}>• <strong>{d.title}:</strong> {d.choice}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="grid w-full grid-cols-3 gap-2 text-xs">
           <div className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-2">
             <span className="block text-[10px] text-[var(--text-faint)]">Nível</span>

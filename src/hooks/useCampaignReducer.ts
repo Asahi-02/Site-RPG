@@ -16,6 +16,7 @@ import {
   getNextLevelXp,
   rollDie,
 } from '../data/rules';
+import { canEquipInSlot } from '../engine/srd52/heroSelectors';
 import type {
   CampaignState,
   DMResponse,
@@ -43,6 +44,7 @@ export interface CampaignStoreState {
 
 export type CampaignAction =
   | { type: 'LOAD_CAMPAIGN'; campaign: CampaignState }
+  | { type: 'PATCH_CAMPAIGN'; updater: (prev: CampaignState) => CampaignState }
   | { type: 'CLEAR_EFFECTS' }
   | { type: 'PUSH_PLAYER_MESSAGE'; text: string }
   | { type: 'APPLY_DM_RESPONSE'; response: DMResponse; isCombatRoll?: boolean }
@@ -64,7 +66,13 @@ export type CampaignAction =
   | { type: 'REST_SHORT' }
   | { type: 'REST_LONG' }
   | { type: 'USE_CLASS_ABILITY' }
-  | { type: 'APPLY_LEVEL_UP'; stat: StatKey }
+  | { type: 'APPLY_LEVEL_UP'; stat: StatKey; multiclassId?: string }
+  | { type: 'APPLY_COOK_BUFF'; buffLabel: string; heal: number; bonusMaxHp?: number; tempHp?: number; saveConBonus?: number; perceptionAdv?: boolean; useGoldCost?: number }
+  | { type: 'COLLECT_MAP_NODE'; nodeId: string; material: string; qty: number; note: string }
+  | { type: 'ACCEPT_CONTRACT'; contractId: string; title: string; acceptedAtDefeated: number }
+  | { type: 'TRACK_CONTRACT'; contractId: string | null }
+  | { type: 'CLAIM_CONTRACT_REWARD'; contractId: string; title: string; rewardGold: number; rewardXp: number; factionId?: 'guarda' | 'guilda' | 'arcano' | 'sombras' }
+  | { type: 'RECORD_CONSEQUENCE_FLAG'; flag: string; label?: string; factionId?: 'guarda' | 'guilda' | 'arcano' | 'sombras'; repDelta?: number }
   | { type: 'RECORD_DEATH_SAVE'; raw: number }
   | { type: 'WAKE_AT_CAMP' }
   | { type: 'UNDO_TURN' }
@@ -187,6 +195,18 @@ export function campaignReducer(
         effects: [],
       };
 
+    case 'PATCH_CAMPAIGN': {
+      const next = action.updater(campaign);
+      if (next === campaign) return store;
+      return {
+        ...store,
+        campaign: {
+          ...next,
+          lastUpdatedAt: Date.now(),
+        },
+      };
+    }
+
     case 'MARK_MESSAGES_SEEN':
       return {
         ...store,
@@ -258,7 +278,7 @@ export function campaignReducer(
         messages.push({
           id: generateId(),
           role: 'system',
-          text: `☠ Efeitos ativos causaram -${ticked.dotDamage} PV neste turno.`,
+          text: `Efeitos ativos causaram -${ticked.dotDamage} PV neste turno.`,
           timestamp: Date.now(),
         });
       }
@@ -284,14 +304,14 @@ export function campaignReducer(
           messages.push({
             id: generateId(),
             role: 'loot',
-            text: `🪙 Você recebeu +${r.goldDelta} PO!`,
+            text: `[Ouro] Você recebeu +${r.goldDelta} PO!`,
             timestamp: Date.now(),
           });
         } else {
           messages.push({
             id: generateId(),
             role: 'system',
-            text: `🪙 Você gastou/perdeu ${Math.abs(r.goldDelta)} PO.`,
+            text: `[Ouro] Você gastou/perdeu ${Math.abs(r.goldDelta)} PO.`,
             timestamp: Date.now(),
           });
         }
@@ -406,6 +426,31 @@ export function campaignReducer(
       }
 
       // Codex entry (ARTHUR-07: deduplicate by normalized name so "Marco Conquistado" never duplicates)
+      const nextCluesDiscovered =
+        r.clueId && !(campaign.cluesDiscovered || []).includes(r.clueId)
+          ? [...(campaign.cluesDiscovered || []), r.clueId]
+          : campaign.cluesDiscovered;
+      const nextConsequenceFlags =
+        r.consequenceFlag && !(campaign.consequenceFlags || []).includes(r.consequenceFlag)
+          ? [...(campaign.consequenceFlags || []), r.consequenceFlag]
+          : campaign.consequenceFlags;
+      let nextFactionRep = campaign.factionReputation;
+      if (r.factionDelta) {
+        const curFac = {
+          guarda: 50,
+          guilda: 50,
+          arcano: 50,
+          sombras: 30,
+          ...(campaign.factionReputation || {}),
+        };
+        curFac[r.factionDelta.factionId] = clamp(
+          curFac[r.factionDelta.factionId] + r.factionDelta.delta,
+          -100,
+          100,
+        );
+        nextFactionRep = curFac;
+      }
+
       if (r.codexEntry?.name) {
         const normName = r.codexEntry.name.trim().toLowerCase();
         const existingIdx = codex.findIndex((c) => c.name.trim().toLowerCase() === normName);
@@ -524,6 +569,9 @@ export function campaignReducer(
           bestiary,
           mapNodes,
           activeEnemy,
+          cluesDiscovered: nextCluesDiscovered,
+          consequenceFlags: nextConsequenceFlags,
+          factionReputation: nextFactionRep,
           memory: r.memoryUpdate || campaign.memory,
           pendingCheck: r.skillCheck || null,
           suggestions:
@@ -749,7 +797,7 @@ export function campaignReducer(
             {
               id: generateId(),
               role: 'system',
-              text: `✖ Fuga bloqueada! Você sofreu -${dmg} PV ao recuar.`,
+              text: `Fuga bloqueada! Você sofreu -${dmg} PV ao recuar.`,
               timestamp: Date.now(),
             },
           ],
@@ -862,7 +910,19 @@ export function campaignReducer(
       if (bagIdx < 0) return store;
       const item = campaign.hero.backpack[bagIdx];
       const slot = action.targetSlot || item.slot;
-      if (!slot) return store;
+      if (!slot || !canEquipInSlot(item, slot)) {
+        return {
+          ...store,
+          effects: [
+            {
+              type: 'toast',
+              kind: 'warning',
+              title: 'Slot Incompatível',
+              message: `"${item.name}" não pode ser equipado em "${slot || 'nenhum espaço'}".`,
+            },
+          ],
+        };
+      }
 
       const nextBag = [...campaign.hero.backpack];
       nextBag.splice(bagIdx, 1);
@@ -923,7 +983,7 @@ export function campaignReducer(
               id: generateId(),
               role: 'loot',
               text: isPotion
-                ? `⚗ Você bebeu ${item.name} e recuperou +${actualHeal} PV!`
+                ? `Você bebeu ${item.name} e recuperou +${actualHeal} PV!`
                 : `✦ Você usou ${item.name}.`,
               timestamp: Date.now(),
             },
@@ -1097,7 +1157,7 @@ export function campaignReducer(
             {
               id: generateId(),
               role: 'loot',
-              text: `🪙 Comprado do Mercador: ${bought.name}${bought.quantity > 1 ? ` x${bought.quantity}` : ''} (-${action.costGold} PO).`,
+              text: `[Ouro] Comprado do Mercador: ${bought.name}${bought.quantity > 1 ? ` x${bought.quantity}` : ''} (-${action.costGold} PO).`,
               timestamp: Date.now(),
             },
           ],
@@ -1136,7 +1196,7 @@ export function campaignReducer(
             {
               id: generateId(),
               role: 'loot',
-              text: `🪙 Vendido: ${item.name} (+${gain} PO).`,
+              text: `[Ouro] Vendido: ${item.name} (+${gain} PO).`,
               timestamp: Date.now(),
             },
           ],
@@ -1186,6 +1246,7 @@ export function campaignReducer(
           hero: {
             ...campaign.hero,
             hp: campaign.hero.hp + actual,
+            secondWindUsed: false,
             classAbility: ability,
             spellSlots: restoredSlots,
           },
@@ -1220,6 +1281,8 @@ export function campaignReducer(
         ? { ...campaign.hero.classAbility, charges: campaign.hero.classAbility.maxCharges }
         : null;
       const clearedConditions = campaign.hero.conditions.filter((c) => c.type === 'abencoado');
+      const prevBonusMaxHp = campaign.hero.campBuffEffect?.bonusMaxHp || 0;
+      const restoredMaxHp = Math.max(1, campaign.hero.maxHp - prevBonusMaxHp);
       const restoredAllSlots = campaign.hero.spellSlots
         ? Object.fromEntries(
             Object.entries(campaign.hero.spellSlots).map(([k, v]) => [k, { ...v, used: 0 }]),
@@ -1232,7 +1295,15 @@ export function campaignReducer(
           worldTime: nextTime,
           hero: {
             ...campaign.hero,
-            hp: campaign.hero.maxHp,
+            maxHp: restoredMaxHp,
+            hp: restoredMaxHp,
+            tempHp: 0,
+            campBuff: null,
+            campBuffEffect: null,
+            secondWindUsed: false,
+            rageActive: false,
+            rageTurnsLeft: 0,
+            ragesRemaining: campaign.hero.ragesMax ?? campaign.hero.ragesRemaining,
             conditions: clearedConditions,
             deathSaves: { successes: 0, failures: 0, stabilized: false },
             classAbility: ability,
@@ -1243,7 +1314,7 @@ export function campaignReducer(
             {
               id: generateId(),
               role: 'dm',
-              text: `Após um **Descanso Longo**, você desperta no período da **${nextTime}** com vitalidade plena (**${campaign.hero.maxHp}/${campaign.hero.maxHp} PV**) e habilidades renovadas.`,
+              text: `Após um **Descanso Longo**, você desperta no período da **${nextTime}** com vitalidade plena (**${restoredMaxHp}/${restoredMaxHp} PV**) e habilidades renovadas.`,
               timestamp: Date.now(),
               isNew: true,
             },
@@ -1384,6 +1455,27 @@ export function campaignReducer(
         ...campaign.hero.stats,
         [action.stat]: Math.min(20, campaign.hero.stats[action.stat] + 1),
       };
+      const prevMulticlass = campaign.hero.multiclassLevels || {};
+      const nextMulticlass = action.multiclassId
+        ? {
+            ...prevMulticlass,
+            [action.multiclassId]: (prevMulticlass[action.multiclassId] || 0) + 1,
+          }
+        : prevMulticlass;
+      const nextSpellSlots =
+        action.multiclassId === 'wizard' ||
+        action.multiclassId === 'sorcerer' ||
+        action.multiclassId === 'cleric' ||
+        action.multiclassId === 'druid' ||
+        action.multiclassId === 'bard'
+          ? {
+              ...(campaign.hero.spellSlots || {}),
+              1: {
+                used: campaign.hero.spellSlots?.[1]?.used || 0,
+                max: Math.max(2, (campaign.hero.spellSlots?.[1]?.max || 0) + 1),
+              },
+            }
+          : campaign.hero.spellSlots;
       return {
         ...store,
         campaign: {
@@ -1394,20 +1486,233 @@ export function campaignReducer(
             maxHp: newMaxHp,
             hp: Math.min(newMaxHp, campaign.hero.hp + hpBoost),
             stats: newStats,
-            pendingLevelUps: campaign.hero.pendingLevelUps - 1,
+            talentPoints: (campaign.hero.talentPoints || 0) + 1,
+            multiclassLevels: action.multiclassId ? nextMulticlass : campaign.hero.multiclassLevels,
+            spellSlots: nextSpellSlots,
+            pendingLevelUps: Math.max(0, campaign.hero.pendingLevelUps - 1),
           },
           messages: [
             ...campaign.messages,
             {
               id: generateId(),
               role: 'loot',
-              text: `★ Nível ${newLevel} alcançado! +${hpBoost} PV máximos e +1 em ${action.stat}.`,
+              text: `★ Nível ${newLevel} alcançado! +${hpBoost} PV máximos, +1 Ponto de Talento e +1 em ${action.stat}${action.multiclassId ? ` (Multiclasse: ${action.multiclassId})` : ''}.`,
               timestamp: Date.now(),
             },
           ],
           lastUpdatedAt: Date.now(),
         },
         effects: [{ type: 'sound', cue: 'fanfare' }],
+      };
+    }
+
+    case 'APPLY_COOK_BUFF': {
+      const prevBonus = campaign.hero.campBuffEffect?.bonusMaxHp || 0;
+      const newBonus = action.bonusMaxHp || 0;
+      const nextMaxHp = Math.max(1, campaign.hero.maxHp - prevBonus + newBonus);
+      const nextHp = clamp(campaign.hero.hp + action.heal + Math.max(0, newBonus - prevBonus), 0, nextMaxHp);
+      const nextTempHp = Math.max(campaign.hero.tempHp || 0, action.tempHp || 0);
+      const prov = campaign.materials?.provisoes || campaign.materials?.['Provisões'] || 0;
+      const goldCost = action.useGoldCost ?? 5;
+      if (prov <= 0 && campaign.hero.currency.gold < goldCost) {
+        return {
+          ...store,
+          effects: [{ type: 'toast', kind: 'warning', title: 'Recursos Insuficientes', message: `Você precisa de 1 Provisão ou ${goldCost} PO.` }],
+        };
+      }
+      const nextMats =
+        prov > 0
+          ? {
+              ...(campaign.materials || {}),
+              provisoes: Math.max(0, (campaign.materials?.provisoes || 0) - 1),
+            }
+          : campaign.materials;
+      const nextGold =
+        prov > 0 ? campaign.hero.currency.gold : Math.max(0, campaign.hero.currency.gold - goldCost);
+      return {
+        ...store,
+        campaign: {
+          ...campaign,
+          materials: nextMats,
+          hero: {
+            ...campaign.hero,
+            maxHp: nextMaxHp,
+            hp: nextHp,
+            tempHp: nextTempHp,
+            campBuff: action.buffLabel,
+            campBuffEffect: {
+              label: action.buffLabel,
+              bonusMaxHp: newBonus,
+              tempHp: action.tempHp,
+              saveConBonus: action.saveConBonus,
+              perceptionAdv: action.perceptionAdv,
+            },
+            currency: { ...campaign.hero.currency, gold: nextGold },
+          },
+          messages: [
+            ...campaign.messages,
+            {
+              id: generateId(),
+              role: 'system',
+              text: `Refeição preparada na fogueira: ${action.buffLabel} (+${action.heal} PV${newBonus ? `, +${newBonus} PV Máx` : ''}${action.tempHp ? `, +${action.tempHp} PV Temp.` : ''}).`,
+              timestamp: Date.now(),
+            },
+          ],
+          lastUpdatedAt: Date.now(),
+        },
+        effects: [{ type: 'sound', cue: 'potion' }],
+      };
+    }
+
+    case 'COLLECT_MAP_NODE': {
+      const collected = campaign.collectedNodeIds || [];
+      if (collected.includes(action.nodeId)) return store;
+      return {
+        ...store,
+        campaign: {
+          ...campaign,
+          collectedNodeIds: [...collected, action.nodeId],
+          materials: {
+            ...(campaign.materials || {}),
+            [action.material]: (campaign.materials?.[action.material] || 0) + action.qty,
+          },
+          messages: [
+            ...campaign.messages,
+            {
+              id: generateId(),
+              role: 'loot',
+              text: action.note,
+              timestamp: Date.now(),
+            },
+          ],
+          lastUpdatedAt: Date.now(),
+        },
+        effects: [{ type: 'sound', cue: 'coins' }],
+      };
+    }
+
+    case 'ACCEPT_CONTRACT': {
+      const active = campaign.activeContracts || [];
+      if (active.includes(action.contractId)) return store;
+      return {
+        ...store,
+        campaign: {
+          ...campaign,
+          activeContracts: [...active, action.contractId],
+          contractProgress: {
+            ...(campaign.contractProgress || {}),
+            [action.contractId]: action.acceptedAtDefeated,
+          },
+          messages: [
+            ...campaign.messages,
+            {
+              id: generateId(),
+              role: 'system',
+              text: `Contrato aceito na Guilda: ${action.title}.`,
+              timestamp: Date.now(),
+            },
+          ],
+          lastUpdatedAt: Date.now(),
+        },
+        effects: [{ type: 'sound', cue: 'pageTurn' }],
+      };
+    }
+
+    case 'TRACK_CONTRACT':
+      return {
+        ...store,
+        campaign: {
+          ...campaign,
+          trackedContractId: action.contractId,
+          lastUpdatedAt: Date.now(),
+        },
+      };
+
+    case 'CLAIM_CONTRACT_REWARD': {
+      const completed = campaign.completedContracts || [];
+      if (completed.includes(action.contractId)) return store;
+      if (action.contractId === 'bounty_bandits') {
+        const baseline = campaign.contractProgress?.[action.contractId] ?? 0;
+        const defeatedSince = Math.max(0, (campaign.enemiesDefeated || 0) - baseline);
+        if (defeatedSince < 3) {
+          return {
+            ...store,
+            effects: [
+              {
+                type: 'toast',
+                kind: 'warning',
+                title: 'Contrato Incompleto',
+                message: `Derrote ${3 - defeatedSince} bandido(s) restante(s) antes de entregar (${defeatedSince}/3).`,
+              },
+            ],
+          };
+        }
+      }
+      const active = (campaign.activeContracts || []).filter((id) => id !== action.contractId);
+      const xpRes = applyXpGain(campaign.hero, action.rewardXp);
+      const facRep = {
+        guarda: 50,
+        guilda: 50,
+        arcano: 50,
+        sombras: 30,
+        ...(campaign.factionReputation || {}),
+      };
+      if (action.factionId) {
+        facRep[action.factionId] = clamp(facRep[action.factionId] + 10, -100, 100);
+      }
+      return {
+        ...store,
+        campaign: {
+          ...campaign,
+          activeContracts: active,
+          completedContracts: [...completed, action.contractId],
+          trackedContractId:
+            campaign.trackedContractId === action.contractId ? null : campaign.trackedContractId,
+          factionReputation: facRep,
+          hero: {
+            ...xpRes.hero,
+            currency: normalizeCurrency({
+              ...xpRes.hero.currency,
+              gold: xpRes.hero.currency.gold + action.rewardGold,
+            }),
+          },
+          messages: [
+            ...campaign.messages,
+            {
+              id: generateId(),
+              role: 'dm',
+              text: `Contrato **${action.title}** concluído e selado pela Guilda! Você recebe **+${action.rewardGold} PO** e **+${action.rewardXp} XP** — e seu nome ganha força nas ruas da cidade.`,
+              timestamp: Date.now(),
+              isNew: true,
+            },
+          ],
+          lastUpdatedAt: Date.now(),
+        },
+        effects: [{ type: 'sound', cue: 'fanfare' }],
+      };
+    }
+
+    case 'RECORD_CONSEQUENCE_FLAG': {
+      const flags = campaign.consequenceFlags || [];
+      const nextFlags = flags.includes(action.flag) ? flags : [...flags, action.flag];
+      const facRep = {
+        guarda: 50,
+        guilda: 50,
+        arcano: 50,
+        sombras: 30,
+        ...(campaign.factionReputation || {}),
+      };
+      if (action.factionId && action.repDelta) {
+        facRep[action.factionId] = clamp(facRep[action.factionId] + action.repDelta, -100, 100);
+      }
+      return {
+        ...store,
+        campaign: {
+          ...campaign,
+          consequenceFlags: nextFlags,
+          factionReputation: facRep,
+          lastUpdatedAt: Date.now(),
+        },
       };
     }
 
@@ -1427,7 +1732,7 @@ export function campaignReducer(
         effects.push({ type: 'sound', cue: 'crit' });
       } else if (action.raw === 1) {
         ds.failures = Math.min(3, ds.failures + 2);
-        text = `☠ **1 Natural!** Duas falhas contra a morte (${ds.failures}/3).`;
+        text = `**1 Natural!** Duas falhas contra a morte (${ds.failures}/3).`;
         effects.push({ type: 'sound', cue: 'fail' });
       } else if (action.raw >= 10) {
         ds.successes = Math.min(3, ds.successes + 1);

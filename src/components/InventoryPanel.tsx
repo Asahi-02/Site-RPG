@@ -8,7 +8,9 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { AMMO_TYPES } from '../data/crafting';
+import { CoinEmblem } from './icons/UiEmblems';
 import type { AmmoType } from '../types/expansion';
+import { canEquipInSlot } from '../engine/srd52/heroSelectors';
 import {
   MAX_BAG_SLOTS,
   computeEquipmentTotals,
@@ -130,12 +132,12 @@ export function InventoryPanel({
     const overSlot = event.over?.data.current?.slot as SlotKey | undefined;
     const item = event.active.data.current?.item as InventoryItem | undefined;
     if (!overSlot || !item) return;
-    if (item.slot !== overSlot) {
-      setHint(`${item.name} não cabe nesse espaço de equipamento.`);
+    if (!canEquipInSlot(item, overSlot)) {
+      setHint(`"${item.name}" não é compatível com esse espaço. Armas leves como Adaga cabem em Mão Principal ou Secundária.`);
       return;
     }
     onEquipFromBag(item.id, overSlot);
-    setHint(`${item.name} equipado via arrastar e soltar!`);
+    setHint(`${item.name} equipado com sucesso!`);
   };
 
   return (
@@ -170,8 +172,9 @@ export function InventoryPanel({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5">
-        <span className="font-heading text-[11px] font-bold text-amber-300" title="Moedas (Ouro, Prata, Cobre)">
-          🪙 {formatCurrency(hero.currency)}
+        <span className="font-heading inline-flex items-center gap-1 text-[11px] font-bold text-amber-300" title="Moedas (Ouro, Prata, Cobre)">
+          <CoinEmblem size={13} className="shrink-0 text-amber-300" />
+          {formatCurrency(hero.currency)}
         </span>
         <button
           type="button"

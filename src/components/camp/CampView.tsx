@@ -12,9 +12,14 @@ import { CrownEmblem, EyeEmblem, FlameEmblem, ShieldEmblem, SparkleEmblem, Sword
 interface CampViewProps {
   state: CampaignState;
   unlockedFrames?: PortraitFrameKey[];
+  showApprovalSpoilers?: boolean;
   onShortRest: () => void;
   onLongRest: () => void;
-  onCookBuff: (buffLabel: string, heal: number) => void;
+  onCookBuff: (
+    buffLabel: string,
+    heal: number,
+    effect?: { bonusMaxHp?: number; tempHp?: number; saveConBonus?: number; perceptionAdv?: boolean },
+  ) => void;
   onSelectCompanion: (companionId: string | null) => void;
   onSelectPet: (petId: string | null) => void;
   onBuyMount: (mountId: string, cost: number) => void;
@@ -31,6 +36,7 @@ interface CampViewProps {
 export function CampView({
   state,
   unlockedFrames = ['bronze'],
+  showApprovalSpoilers = false,
   onShortRest,
   onLongRest,
   onCookBuff,
@@ -52,38 +58,59 @@ export function CampView({
   const [visitorText, setVisitorText] = useState<string | null>(null);
   const [activeTalkId, setActiveTalkId] = useState<string | null>(null);
   const [approvalDelta, setApprovalDelta] = useState<Record<string, number>>({});
-  const [campReply, setCampReply] = useState<string | null>(null);
+  const [campReply, setCampReply] = useState<{ text: string; tone: 'approve' | 'disapprove' | 'neutral' } | null>(null);
+  const [campEvent, setCampEvent] = useState<string | null>(null);
   const cookingRecipes = CRAFTING_RECIPES.filter((r) => r.kind === 'cooking');
   const stash = state.stash || [];
+
+  const recentFlag = (state.consequenceFlags || []).slice(-1)[0];
+  const triggerCampNightEvent = () => {
+    const events = [
+      'Faíscas azuis sobem da fogueira — seu grupo compartilha histórias antigas sob o silêncio da floresta.',
+      'Um uivo distante corta a noite; a vigília redobra, e os laços entre vocês ficam mais firmes.',
+      'Você encontra um bilhete esquecido perto das brasas revelando rumores sobre a Guarda da cidade.',
+    ];
+    const picked = events[Math.floor(Math.random() * events.length)];
+    setCampEvent(picked);
+    onLogMessage(`Evento na Fogueira: ${picked}`);
+  };
 
   const getCompanionDialogue = (compId: string, compName: string) => {
     const slainBoss = (state.bossesDefeatedCount || 0) > 0;
     const arch = state.hero.archetype;
+    const flagHook = recentFlag?.includes('parley')
+      ? ' “Amei como você resolveu aquele impasse sem derramar sangue à toa.”'
+      : recentFlag?.includes('lacre')
+        ? ' “Aquele selo de cera negra ainda me inquieta… quem pagou pela emboscada?”'
+        : '';
+    const aff = Math.max(0, Math.min(100, (RECRUITABLE_COMPANIONS.find((c) => c.id === compId)?.affinity || 50) + (state.hero.companionAffinity || 0) + (approvalDelta[compId] || 0)));
+    const personalHook = aff >= 60 ? ' [Missão Pessoal disponível: ouça o passado deste aliado.]' : '';
+
     if (compId === 'comp_lira') {
       return {
-        line: slainBoss
+        line: (slainBoss
           ? `“Uma balada inteira sobre ${state.hero.name} e a queda do chefe em ${state.title}! Você não tem medo de nada?”`
-          : `“Interessante viajar com um ${arch} por ${state.title}. Conte-me: buscamos ouro ou redenção esta noite?”`,
+          : `“Interessante viajar com um ${arch} por ${state.title}. Conte-me: buscamos ouro ou redenção esta noite?”`) + flagHook + personalHook,
         choices: [
-          { label: '“Lutamos para proteger os inocentes.” (+5)', delta: 5, reply: `${compName} sorri, dedilhando um acorde quente na lira.` },
-          { label: '“Só importa o ouro e a sobrevivência.” (-5)', delta: -5, reply: `${compName} franze a testa, mas guarda suas palavras para depois.` },
+          { label: '“Lutamos para proteger os inocentes.”', delta: 5, reply: `${compName} sorri, dedilhando um acorde quente na lira.` },
+          { label: '“Só importa o ouro e a sobrevivência.”', delta: -5, reply: `${compName} franze a testa, mas guarda suas palavras para depois.` },
         ],
       };
     }
     if (compId === 'comp_soren') {
       return {
-        line: `“Mantive meus olhos nos rastros. Se quiser sobreviver em ${state.title}, silêncio vale mais que armadura.”`,
+        line: `“Mantive meus olhos nos rastros. Se quiser sobreviver em ${state.title}, silêncio vale mais que armadura.”` + flagHook + personalHook,
         choices: [
-          { label: '“Bom trabalho. Divida sua vigília comigo.” (+5)', delta: 5, reply: `${compName} assente com raro respeito silencioso.` },
-          { label: '“Prefiro entrar pela porta da frente.” (-5)', delta: -5, reply: `${compName} suspira e volta a afiar suas flechas.` },
+          { label: '“Bom trabalho. Divida sua vigília comigo.”', delta: 5, reply: `${compName} assente com raro respeito silencioso.` },
+          { label: '“Prefiro entrar pela porta da frente.”', delta: -5, reply: `${compName} suspira e volta a afiar suas flechas.` },
         ],
       };
     }
     return {
-      line: `“Minha espada está afiada e meu escudo inteiro. Você lidera, ${state.hero.name} — para onde marchamos ao amanhecer?”`,
+      line: `“Minha espada está afiada e meu escudo inteiro. Você lidera, ${state.hero.name} — para onde marchamos ao amanhecer?”` + flagHook + personalHook,
       choices: [
-        { label: '“Cumpriremos o dever até o fim.” (+5)', delta: 5, reply: `${compName} bate a manopla no peito com orgulho.` },
-        { label: '“Cada um por si se tudo der errado.” (-5)', delta: -5, reply: `${compName} olha para a fogueira em silêncio tenso.` },
+        { label: '“Cumpriremos o dever até o fim.”', delta: 5, reply: `${compName} bate a manopla no peito com orgulho.` },
+        { label: '“Cada um por si se tudo der errado.”', delta: -5, reply: `${compName} olha para a fogueira em silêncio tenso.` },
       ],
     };
   };
@@ -226,7 +253,19 @@ export function CampView({
               >
                 <SparkleEmblem size={12} /> Visitante Aleatório
               </button>
+              <button
+                type="button"
+                onClick={triggerCampNightEvent}
+                className="font-heading inline-flex cursor-pointer items-center gap-1 rounded border border-amber-500/45 bg-[#2a1c11] px-3 py-1.5 text-[10px] uppercase text-[#f2c96b]"
+              >
+                <FlameEmblem size={12} /> Cena na Fogueira
+              </button>
             </div>
+            {campEvent && (
+              <p className="rounded border border-amber-400/45 bg-black/35 px-2.5 py-1.5 text-xs italic text-amber-100">
+                {campEvent}
+              </p>
+            )}
             {watchResult && (
               <p className="rounded border border-amber-500/40 bg-black/30 px-2.5 py-1.5 text-xs text-amber-200">
                 {watchResult}
@@ -264,7 +303,15 @@ export function CampView({
                     disabled={!canCookWithMat && !canCookWithGold}
                     onClick={() => {
                       if (canCookWithMat || canCookWithGold) {
-                        onCookBuff(rec.buffLabel || rec.name, rec.id === 'cook_hearty_bread' ? 4 : 2);
+                        const effect =
+                          rec.id === 'cook_stew'
+                            ? { bonusMaxHp: 2 }
+                            : rec.id === 'cook_hearty_bread'
+                              ? { tempHp: 4 }
+                              : rec.id === 'cook_herbal_broth'
+                                ? { saveConBonus: 1 }
+                                : { perceptionAdv: true };
+                        onCookBuff(rec.buffLabel || rec.name, rec.id === 'cook_hearty_bread' ? 4 : 2, effect);
                       }
                     }}
                     className="font-heading shrink-0 cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)] disabled:cursor-not-allowed disabled:opacity-40"
@@ -363,15 +410,30 @@ export function CampView({
                                   ...prev,
                                   [c.id]: (prev[c.id] || 0) + ch.delta,
                                 }));
-                                setCampReply(ch.reply);
+                                setCampReply({
+                                  text: ch.reply,
+                                  tone: ch.delta > 0 ? 'approve' : ch.delta < 0 ? 'disapprove' : 'neutral',
+                                });
                                 onLogMessage(`Conversa no Acampamento com ${c.name}: ${ch.reply}`);
                               }}
-                              className="cursor-pointer rounded border border-[#8b6830] bg-[#1b120b] px-2 py-1 text-left text-[10px] text-[#e5be67] hover:border-[#f2c96b]"
+                              className="min-h-[38px] cursor-pointer rounded border border-[#8b6830] bg-[#1b120b] px-2 py-1 text-left text-[10px] text-[#e5be67] hover:border-[#f2c96b]"
                             >
                               {ch.label}
+                              {showApprovalSpoilers && (
+                                <span className={`ml-1 font-bold ${ch.delta > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                                  ({ch.delta > 0 ? `+${ch.delta}` : ch.delta})
+                                </span>
+                              )}
                             </button>
                           ))}
-                          {campReply && <p className="text-[10px] text-emerald-300">{campReply}</p>}
+                          {campReply && (
+                            <p className={`text-[10px] ${campReply.tone === 'approve' ? 'text-emerald-300' : 'text-amber-300'}`}>
+                              {campReply.text}{' '}
+                              <span className="font-bold">
+                                [{c.name} {campReply.tone === 'approve' ? 'aprova' : 'desaprova'}]
+                              </span>
+                            </p>
+                          )}
                         </div>
                       );
                     })()}

@@ -237,6 +237,17 @@ export interface TacticalState {
   readyTrigger?: { actionName: string; triggerLabel: string } | null;
   weaponSet?: 'melee' | 'ranged';
   persistentSurfaces?: Array<{ x: number; y: number; kind: 'fire' | 'ice' | 'poison' | 'scorch'; turns: number }>;
+  introShown?: boolean;
+  encounterId?: string;
+  sourceEnemyId?: string;
+  sourceEnemyName?: string;
+  isBossEncounter?: boolean;
+  heroDying?: boolean;
+  deathSaves?: { successes: number; failures: number; stabilized: boolean };
+  rageActive?: boolean;
+  rageTurnsLeft?: number;
+  secondWindUsed?: boolean;
+  tutorialDismissed?: boolean;
 }
 
 export type CompanionBehavior = 'agressivo' | 'proteger' | 'apoio' | 'manual';

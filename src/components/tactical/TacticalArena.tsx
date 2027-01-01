@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { rollDie } from '../../data/rules';
+import { heroHasArcaneShieldAccess } from '../../engine/srd52/heroSelectors';
 import {
   checkElementalCombo,
   computeCombatPreview,
@@ -44,11 +45,19 @@ export interface TacticalArenaProps {
   heroArchetype?: string;
   heroRaceVisual?: string;
   heroLevel?: number;
+  heroBackground?: string;
+  heroOriginFeat?: string;
+  heroRangedWeaponName?: string;
+  heroCantrips?: string[];
+  heroLevel1Spells?: string[];
+  heroRagesRemaining?: number;
   heroConditions?: string[];
   heroSpellSlots?: Record<number, { used: number; max: number }>;
   onConsumeSpellSlot?: (level: number) => void;
   onConsumeCondition?: (labelPart: string) => void;
   onHeroHeal?: (amount: number) => void;
+  onConsumeRage?: () => void;
+  onSecondWindUsed?: () => void;
   combatViewMode?: CombatViewMode;
   animationIntensity?: AnimationIntensity;
   onChangeViewMode?: (mode: CombatViewMode) => void;
@@ -65,7 +74,7 @@ interface ActionSkillDef {
   shortLabel: string;
   icon: string;
   levelLabel?: string;
-  kind: 'attack' | 'cone' | 'line' | 'circle' | 'push' | 'dash' | 'disengage' | 'second_wind' | 'misty_step' | 'ready';
+  kind: 'attack' | 'cone' | 'line' | 'circle' | 'push' | 'dash' | 'disengage' | 'second_wind' | 'rage' | 'misty_step' | 'ready';
   element: DamageElement;
   range: number;
   aoeLength?: number;
@@ -77,11 +86,19 @@ interface ActionSkillDef {
   costType: 'action' | 'bonus';
 }
 
-export function buildClassArenaSkills(archetype = ''): ActionSkillDef[] {
+export function buildClassArenaSkills(
+  archetype = '',
+  opts: { rangedWeaponName?: string; cantrips?: string[]; level1Spells?: string[] } = {},
+): ActionSkillDef[] {
   const a = archetype.toLowerCase();
   const isMage = /mago|maga|feiticeir|brux|clérig|clerig|druida|bardo/.test(a);
+  const isBarbarian = /bárbar|barbar/.test(a);
+  const isWarrior = /guerreir|paladin|monge/.test(a);
+  const isRogue = /ladin|assass/.test(a);
+
+  let base: ActionSkillDef[];
   if (isMage) {
-    return [
+    base = [
       { id: 'strike', key: '1', name: 'Raio Arcano', shortLabel: 'Raio', icon: '[Raio]', kind: 'attack', element: 'raio', range: 5, diceMax: 8, areaLabel: 'Alvo Único', costType: 'action' },
       { id: 'burning_hands', key: '2', name: 'Mãos Flamejantes', shortLabel: 'Chamas', icon: '[Fogo]', levelLabel: 'Nível 1', kind: 'cone', element: 'fogo', range: 4, aoeLength: 4, diceMax: 12, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Cone de 4,5m', costType: 'action' },
       { id: 'arcane_pulse', key: '3', name: 'Pulso Arcano', shortLabel: 'Pulso', icon: '[Arcano]', levelLabel: 'Nível 1', kind: 'circle', element: 'sagrado', range: 6, aoeLength: 1, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área Circular', costType: 'action' },
@@ -89,21 +106,27 @@ export function buildClassArenaSkills(archetype = ''): ActionSkillDef[] {
       { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '[Empurrar]', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
       { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '[Vigília]', kind: 'ready', element: 'sagrado', range: 5, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
     ];
-  }
-  const isWarrior = /guerreir|paladin|bárbar|barbar|monge/.test(a);
-  if (isWarrior) {
-    return [
-      { id: 'strike', key: '1', name: 'Golpe Pesado', shortLabel: 'Golpe', icon: '[Golpe]', kind: 'attack', element: 'cortante', range: 1, diceMax: 10, areaLabel: 'Corpo a Corpo', costType: 'action' },
+  } else if (isBarbarian) {
+    // MARINA-04: Bárbaro tem Fúria REAL (nunca Fôlego infinito de Guerreiro!)
+    base = [
+      { id: 'strike', key: '1', name: 'Golpe Selvagem', shortLabel: 'Golpe', icon: '[Golpe]', kind: 'attack', element: 'cortante', range: 1, diceMax: 12, areaLabel: 'Corpo a Corpo', costType: 'action' },
       { id: 'burning_hands', key: '2', name: 'Fender (Cleave)', shortLabel: 'Fender', icon: '[Fender]', kind: 'cone', element: 'cortante', range: 2, aoeLength: 2, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 12, areaLabel: 'Arco Frontal', costType: 'action' },
-      { id: 'second_wind', key: '3', name: 'Retomar Fôlego', shortLabel: 'Fôlego', icon: '[Bônus]', kind: 'second_wind', element: 'sagrado', range: 0, diceMax: 10, areaLabel: 'Bônus: Cura 1d10+1', costType: 'bonus' },
+      { id: 'rage', key: '3', name: 'Fúria Bárbara', shortLabel: 'Fúria', icon: '[Fúria]', kind: 'rage', element: 'fisico', range: 0, diceMax: 0, areaLabel: 'Bônus: Resist. Físico +2 Dano', costType: 'bonus' },
       { id: 'thunderwave', key: '4', name: 'Brado de Guerra', shortLabel: 'Brado', icon: '[Brado]', kind: 'circle', element: 'fisico', range: 2, aoeLength: 1, diceMax: 6, isSaveSpell: true, saveStat: 'SAB', saveDc: 12, areaLabel: 'Área Próxima', costType: 'action' },
       { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '[Empurrar]', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
       { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '[Vigília]', kind: 'ready', element: 'fisico', range: 2, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
     ];
-  }
-  const isRogue = /ladin|assass/.test(a);
-  if (isRogue) {
-    return [
+  } else if (isWarrior) {
+    base = [
+      { id: 'strike', key: '1', name: 'Golpe Pesado', shortLabel: 'Golpe', icon: '[Golpe]', kind: 'attack', element: 'cortante', range: 1, diceMax: 10, areaLabel: 'Corpo a Corpo', costType: 'action' },
+      { id: 'burning_hands', key: '2', name: 'Fender (Cleave)', shortLabel: 'Fender', icon: '[Fender]', kind: 'cone', element: 'cortante', range: 2, aoeLength: 2, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 12, areaLabel: 'Arco Frontal', costType: 'action' },
+      { id: 'second_wind', key: '3', name: 'Retomar Fôlego', shortLabel: 'Fôlego', icon: '[Bônus]', kind: 'second_wind', element: 'sagrado', range: 0, diceMax: 10, areaLabel: 'Bônus: Cura 1d10+Nv (1×/Desc.)', costType: 'bonus' },
+      { id: 'thunderwave', key: '4', name: 'Brado de Guerra', shortLabel: 'Brado', icon: '[Brado]', kind: 'circle', element: 'fisico', range: 2, aoeLength: 1, diceMax: 6, isSaveSpell: true, saveStat: 'SAB', saveDc: 12, areaLabel: 'Área Próxima', costType: 'action' },
+      { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '[Empurrar]', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
+      { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '[Vigília]', kind: 'ready', element: 'fisico', range: 2, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
+    ];
+  } else if (isRogue) {
+    base = [
       { id: 'strike', key: '1', name: 'Golpe Furtivo', shortLabel: 'Furtivo', icon: '[Lâmina]', kind: 'attack', element: 'perfurante', range: 1, diceMax: 6, areaLabel: 'Alvo Único (+1d6)', costType: 'action' },
       { id: 'dagger_throw', key: '2', name: 'Adaga Arremessada', shortLabel: 'Adaga', icon: '[Adaga]', kind: 'attack', element: 'perfurante', range: 4, diceMax: 4, areaLabel: 'Alcance 4 casas', costType: 'action' },
       { id: 'dash', key: '3', name: 'Ação Ardilosa: Disparar', shortLabel: 'Disparar', icon: '[Bônus]', kind: 'dash', element: 'fisico', range: 0, diceMax: 0, areaLabel: 'Bônus: +Mov', costType: 'bonus' },
@@ -111,15 +134,50 @@ export function buildClassArenaSkills(archetype = ''): ActionSkillDef[] {
       { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '[Empurrar]', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
       { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '[Vigília]', kind: 'ready', element: 'perfurante', range: 4, diceMax: 6, areaLabel: 'Gatilho Reação', costType: 'action' },
     ];
+  } else {
+    base = [
+      { id: 'strike', key: '1', name: 'Golpe Ágil', shortLabel: 'Golpe', icon: '[Golpe]', kind: 'attack', element: 'cortante', range: 1, diceMax: 8, areaLabel: 'Alvo Único', costType: 'action' },
+      { id: 'arrow_rain', key: '2', name: 'Rajada de Flechas', shortLabel: 'Flechas', icon: '[Flechas]', kind: 'circle', element: 'perfurante', range: 6, aoeLength: 1, diceMax: 8, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área 3x3', costType: 'action' },
+      { id: 'dash', key: '3', name: 'Passo Ágil', shortLabel: 'Disparar', icon: '[Bônus]', kind: 'dash', element: 'fisico', range: 0, diceMax: 0, areaLabel: 'Bônus: +Mov', costType: 'bonus' },
+      { id: 'volley', key: '4', name: 'Disparo Perfurante', shortLabel: 'Perfurante', icon: '[Arco]', kind: 'line', element: 'perfurante', range: 5, aoeLength: 4, diceMax: 8, isSaveSpell: true, saveStat: 'DES', saveDc: 12, areaLabel: 'Linha 4 casas', costType: 'action' },
+      { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '[Empurrar]', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
+      { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '[Vigília]', kind: 'ready', element: 'perfurante', range: 5, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
+    ];
   }
-  return [
-    { id: 'strike', key: '1', name: 'Golpe Ágil', shortLabel: 'Golpe', icon: '[Golpe]', kind: 'attack', element: 'cortante', range: 1, diceMax: 8, areaLabel: 'Alvo Único', costType: 'action' },
-    { id: 'arrow_rain', key: '2', name: 'Rajada de Flechas', shortLabel: 'Flechas', icon: '[Flechas]', kind: 'circle', element: 'perfurante', range: 6, aoeLength: 1, diceMax: 8, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área 3x3', costType: 'action' },
-    { id: 'dash', key: '3', name: 'Passo Ágil', shortLabel: 'Disparar', icon: '[Bônus]', kind: 'dash', element: 'fisico', range: 0, diceMax: 0, areaLabel: 'Bônus: +Mov', costType: 'bonus' },
-    { id: 'volley', key: '4', name: 'Disparo Perfurante', shortLabel: 'Perfurante', icon: '[Arco]', kind: 'line', element: 'perfurante', range: 5, aoeLength: 4, diceMax: 8, isSaveSpell: true, saveStat: 'DES', saveDc: 12, areaLabel: 'Linha 4 casas', costType: 'action' },
-    { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '[Empurrar]', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
-    { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '[Vigília]', kind: 'ready', element: 'perfurante', range: 5, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
-  ];
+
+  // MARINA-07: Injetar arma à distância equipada (ex.: Arco Curto) e truques de antecedente (ex.: Sábio)
+  if (opts.rangedWeaponName && !base.some((s) => /arco|besta/i.test(s.name))) {
+    base.push({
+      id: 'equipped_ranged',
+      key: String(base.length + 1),
+      name: opts.rangedWeaponName,
+      shortLabel: 'Arco',
+      icon: '[Arco]',
+      kind: 'attack',
+      element: 'perfurante',
+      range: 5,
+      diceMax: 6,
+      areaLabel: 'À distância (5 casas)',
+      costType: 'action',
+    });
+  }
+  const cantripAttack = (opts.cantrips || []).find((c) => /raio de fogo|toque gélido|chama/i.test(c));
+  if (cantripAttack && !isMage) {
+    base.push({
+      id: 'origin_cantrip',
+      key: String(base.length + 1),
+      name: cantripAttack,
+      shortLabel: cantripAttack.split(' ')[0],
+      icon: '[Fogo]',
+      kind: 'attack',
+      element: /g[eé]lid/i.test(cantripAttack) ? 'gelo' : 'fogo',
+      range: 5,
+      diceMax: 10,
+      areaLabel: 'Truque de Origem',
+      costType: 'action',
+    });
+  }
+  return base;
 }
 
 const DEFAULT_TILE_PX = 56;
@@ -235,11 +293,19 @@ export function TacticalArena({
   heroArchetype = '',
   heroRaceVisual,
   heroLevel = 1,
+  heroBackground = '',
+  heroOriginFeat = '',
+  heroRangedWeaponName,
+  heroCantrips = [],
+  heroLevel1Spells = [],
+  heroRagesRemaining = 0,
   heroConditions = [],
   heroSpellSlots,
   onConsumeSpellSlot,
   onConsumeCondition,
   onHeroHeal,
+  onConsumeRage,
+  onSecondWindUsed,
   combatViewMode = 'split',
   animationIntensity = 'balanced',
   onUpdateBattle,
@@ -284,15 +350,26 @@ export function TacticalArena({
       setLocalFloatingTexts((prev) => prev.filter((f) => !ids.has(f.id)));
     }, 1250);
   };
-  const isCasterClass = /mago|maga|feiticeir|brux|cl[eé]rig|druida|bardo/.test(
-    heroArchetype.toLowerCase(),
-  );
+  const isCasterClass = heroHasArcaneShieldAccess({
+    archetype: heroArchetype,
+    originFeat: heroOriginFeat,
+    level1Spells: heroLevel1Spells,
+    background: heroBackground,
+  });
   const hasFreeSpellSlot = (lvl: number): boolean => {
     if (!heroSpellSlots) return false;
     const slot = heroSpellSlots[lvl];
     return Boolean(slot && slot.used < slot.max);
   };
-  const arenaSkills = useMemo(() => buildClassArenaSkills(heroArchetype), [heroArchetype]);
+  const arenaSkills = useMemo(
+    () =>
+      buildClassArenaSkills(heroArchetype, {
+        rangedWeaponName: heroRangedWeaponName,
+        cantrips: heroCantrips,
+        level1Spells: heroLevel1Spells,
+      }),
+    [heroArchetype, heroRangedWeaponName, heroCantrips, heroLevel1Spells],
+  );
   const [phase, setPhase] = useState<CastPhase>('idle');
   const [activeSkillId, setActiveSkillId] = useState<string>('strike');
   const [upcastLevel, setUpcastLevel] = useState<1 | 2 | 3>(1);
@@ -302,7 +379,17 @@ export function TacticalArena({
   const [inlineRollMode, setInlineRollMode] = useState(true);
   const [logFilter, setLogFilter] = useState<'all' | 'hit' | 'spell'>('all');
   const [showLogDrawer, setShowLogDrawer] = useState(false);
-  const [showIntroBanner, setShowIntroBanner] = useState(true);
+  // RAFAEL-06 / DIEGO-06: only show COMBATE INICIADO on fresh round 1 before introShown!
+  const [showIntroBanner, setShowIntroBanner] = useState(
+    () => battle.round === 1 && !battle.introShown,
+  );
+  const [showResumeBanner, setShowResumeBanner] = useState(
+    () => battle.round > 1 || Boolean(battle.introShown),
+  );
+  const [showTurnGuide, setShowTurnGuide] = useState(
+    () => battle.round === 1 && !battle.tutorialDismissed,
+  );
+  const [glossaryTerm, setGlossaryTerm] = useState<string | null>(null);
   const [showEnemyTurnBanner, setShowEnemyTurnBanner] = useState(false);
   const [enemyReactionPrompt, setEnemyReactionPrompt] = useState<{ enemyName: string; dmg: number } | null>(null);
   const [shake, setShake] = useState(false);
@@ -321,9 +408,20 @@ export function TacticalArena({
   const focusTarget = aimTarget || hoverCell;
 
   useEffect(() => {
-    const t = window.setTimeout(() => setShowIntroBanner(false), 1600);
-    return () => window.clearTimeout(t);
-  }, []);
+    if (showIntroBanner) {
+      const t = window.setTimeout(() => {
+        setShowIntroBanner(false);
+        if (!battle.introShown) {
+          onUpdateBattle({ ...battle, introShown: true, floatingTexts: [] });
+        }
+      }, 1500);
+      return () => window.clearTimeout(t);
+    }
+    if (showResumeBanner) {
+      const t = window.setTimeout(() => setShowResumeBanner(false), 650);
+      return () => window.clearTimeout(t);
+    }
+  }, [showIntroBanner, showResumeBanner, battle, onUpdateBattle]);
 
   // [61][62][67][98] Static 2.5D painted battlemap layer cached on Canvas (procedural fallback for jsdom)
   useEffect(() => {
@@ -417,7 +515,21 @@ export function TacticalArena({
     img.onload = () => {
       if (cancelled) return;
       ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
+      // HELENA-01: centered cover crop keeping exact aspect ratio without stretching or exposing margins
+      const imgRatio = img.width / Math.max(1, img.height);
+      const canvasRatio = w / Math.max(1, h);
+      let sx = 0;
+      let sy = 0;
+      let sw = img.width;
+      let sh = img.height;
+      if (imgRatio > canvasRatio) {
+        sw = img.height * canvasRatio;
+        sx = (img.width - sw) / 2;
+      } else {
+        sh = img.width / canvasRatio;
+        sy = (img.height - sh) / 2;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
       drawOverlayEffects();
     };
     img.src = mapSrc;
@@ -500,7 +612,17 @@ export function TacticalArena({
       setBossLine(`${boss.name} (50% PV): “Tolo! Agora você sentirá a fúria verdadeira deste posto!”`);
     }
     if (!heroAlive) {
-      onBattleEnd('defeat', `Derrota após ${nextState.round} rodada(s).`);
+      // MARINA-02: Enter Dying state with 3 real Death Saves instead of instant death!
+      if (!nextState.heroDying) {
+        onUpdateBattle(
+          {
+            ...nextState,
+            heroDying: true,
+            deathSaves: { successes: 0, failures: 0, stabilized: false },
+          },
+          `${heroToken?.name || 'Herói'} caiu inconsciente (0 PV)! Role Testes contra a Morte!`,
+        );
+      }
       return;
     }
     if (enemiesLeft.length === 0) {
@@ -561,17 +683,39 @@ export function TacticalArena({
       return;
     }
     if (skill.kind === 'second_wind') {
+      if (battle.secondWindUsed) return;
       const healAmt = rollDie('d10') + heroLevel;
       const next: TacticalState = {
         ...battle,
         bonusActionAvailable: false,
+        secondWindUsed: true,
         tokens: battle.tokens.map((t) =>
           t.id === 'hero' ? { ...t, hp: Math.min(t.maxHp, t.hp + healAmt) } : t,
         ),
-        combatLogEntries: logAction(battle, `${heroToken.name} usou Retomar Fôlego (+${healAmt} PV).`, 'system'),
+        combatLogEntries: logAction(battle, `${heroToken.name} usou Retomar Fôlego (+${healAmt} PV • 1×/descanso).`, 'system'),
       };
+      onSecondWindUsed?.();
       onHeroHeal?.(healAmt);
       onUpdateBattle(next, `${heroToken.name} recuperou ${healAmt} PV com Retomar Fôlego!`);
+      setPhase('idle');
+      return;
+    }
+    if (skill.kind === 'rage') {
+      if (battle.rageActive || heroRagesRemaining <= 0) return;
+      const next: TacticalState = {
+        ...battle,
+        bonusActionAvailable: false,
+        rageActive: true,
+        rageTurnsLeft: 10,
+        tokens: battle.tokens.map((t) =>
+          t.id === 'hero'
+            ? { ...t, statuses: Array.from(new Set([...t.statuses, 'Fúria'])), resistances: Array.from(new Set([...t.resistances, 'fisico', 'cortante', 'perfurante'])) }
+            : t,
+        ),
+        combatLogEntries: logAction(battle, `${heroToken.name} entrou em FÚRIA BÁRBARA! (+2 dano corpo a corpo e resistência física)`, 'system'),
+      };
+      onConsumeRage?.();
+      onUpdateBattle(next, `${heroToken.name} entrou em Fúria Bárbara!`);
       setPhase('idle');
       return;
     }
@@ -646,7 +790,8 @@ export function TacticalArena({
         hit = isCrit || (raw !== 1 && total >= target.ac);
         const baseDmgDie = rollDie(heroToken.damageDice) + (isCrit ? rollDie(heroToken.damageDice) : 0);
         const sneakBonus = isRogueClass && (isFurtivo || hasFlankOrAlly) ? rollDie('d6') + (isCrit ? rollDie('d6') : 0) : 0;
-        dmg = hit ? Math.max(1, baseDmgDie + sneakBonus + 2 + bonusDice) : 0;
+        const rageDmgBonus = battle.rageActive && activeSkill.element !== 'perfurante' ? 2 : 0;
+        dmg = hit ? Math.max(1, baseDmgDie + sneakBonus + rageDmgBonus + 2 + bonusDice) : 0;
         const advNote = isFurtivo ? ` [Vantagem ${r1}/${r2}]` : '';
         const sneakNote = sneakBonus > 0 ? ` + Furtivo(${sneakBonus})` : '';
         lastFormula = `d20(${raw})${advNote} + ${effectiveAtkBonus} = ${total} vs CA ${target.ac}${sneakNote}`;
@@ -899,27 +1044,172 @@ export function TacticalArena({
 
   return (
     <div
-      className={`ornate-frame relative flex min-w-0 max-w-full flex-col gap-2 overflow-hidden bg-[#17110c] p-2.5 text-[#f3e6ca] shadow-2xl ${
-        photoMode ? 'fixed inset-0 z-50 h-dvh w-screen rounded-none' : 'rounded-lg'
+      className={`ornate-frame relative flex min-w-0 max-w-full flex-col gap-2 overflow-hidden bg-[#17110c] p-1.5 pb-[calc(env(safe-area-inset-bottom)+148px)] text-[#f3e6ca] shadow-2xl sm:p-2.5 md:pb-2.5 ${
+        photoMode ? 'fixed inset-0 z-50 h-dvh w-screen rounded-none pb-20' : 'rounded-lg'
       } ${shake ? 'animate-shake' : ''}`}
     >
-      {/* Botão flutuante de saída no modo Foco (evita soft-lock!) */}
+      {/* CLARA-03: No Modo Foco, dock flutuante ultracompacta mantém D20, 1-6, Encerrar Turno e Sair do Foco! */}
       {photoMode && (
-        <button
-          type="button"
-          onClick={() => setPhotoMode(false)}
-          className="btn-brass font-heading fixed top-4 right-4 z-50 min-h-[44px] cursor-pointer rounded px-4 py-2 text-xs font-bold uppercase shadow-2xl md:min-h-0"
-        >
-          Sair do Foco (ESC)
-        </button>
+        <div className="fixed inset-x-3 bottom-3 z-50 flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-[#f2c96b]/80 bg-[#140d07]/92 px-3 py-2 shadow-2xl backdrop-blur-xs">
+          {arenaSkills.slice(0, 6).map((sk) => (
+            <button
+              key={`focus-${sk.id}`}
+              type="button"
+              disabled={sk.costType === 'bonus' ? !bonusAvail : !actionAvail}
+              onClick={() => handlePrepareSkill(sk)}
+              title={sk.name}
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#9d7734] bg-[#24180f] text-[#f2c96b] disabled:opacity-40"
+            >
+              <SkillEmblem id={sk.id} size={16} />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onOpenDiceRoll}
+            className="btn-brass font-heading flex h-10 cursor-pointer items-center gap-1 rounded-full px-3 text-[10px] font-bold uppercase"
+          >
+            <DiceEmblem size={14} /> D20
+          </button>
+          <button
+            type="button"
+            onClick={handleEndTurn}
+            className="font-heading h-10 cursor-pointer rounded-full border border-[#f2c96b] bg-[#2a1c11] px-3 text-[10px] font-bold uppercase text-[#f2c96b]"
+          >
+            Encerrar Turno
+          </button>
+          <button
+            type="button"
+            onClick={() => setPhotoMode(false)}
+            className="font-heading h-10 cursor-pointer rounded-full border border-[#8b6830] bg-[#1b120b] px-3 text-[10px] uppercase text-[#cbb48c]"
+          >
+            Sair do Foco
+          </button>
+        </div>
       )}
 
-      {/* [75] Banner Início de Combate (faixa segura dentro do topo do grid, sem cobrir Recolher Painel) */}
+      {/* [75] Banner Início de Combate (somente rodada 1 antes de introShown!) */}
       {showIntroBanner && (
-        <div className="pointer-events-none absolute inset-x-0 top-14 z-40 flex justify-center px-3">
+        <div className="pointer-events-none fixed inset-x-0 top-[156px] z-40 flex justify-center px-3 md:absolute md:top-14">
           <span className="font-display flex items-center gap-2 rounded border-2 border-[#cfa246] bg-[#140d07]/95 px-5 py-1 text-xs tracking-[0.2em] text-[#f2c96b] shadow-2xl animate-fade-slide">
             <SwordsEmblem size={14} /> COMBATE INICIADO <SwordsEmblem size={14} />
           </span>
+        </div>
+      )}
+
+      {/* RAFAEL-06 / DIEGO-06: Aviso suave de 0,6s ao retomar pós-F5 */}
+      {showResumeBanner && !showIntroBanner && (
+        <div className="pointer-events-none absolute inset-x-0 top-14 z-40 flex justify-center px-3">
+          <span className="font-heading rounded border border-[#cfa246]/80 bg-[#140d07]/92 px-4 py-1 text-[10.5px] font-bold uppercase text-[#f2c96b] shadow-xl">
+            Retomando — Rodada {battle.round} • Turno de {heroToken?.name || 'Herói'}
+          </span>
+        </div>
+      )}
+
+      {/* MARINA-02: Painel Dramático de 3 Testes contra a Morte a 0 PV! */}
+      {battle.heroDying && (() => {
+        const ds = battle.deathSaves || { successes: 0, failures: 0, stabilized: false };
+        const rollDeathSave = () => {
+          const raw = rollDie('d20');
+          let successes = ds.successes;
+          let failures = ds.failures;
+          let revived = false;
+          let logTxt = '';
+          if (raw === 20) {
+            revived = true;
+            logTxt = '20 NATURAL contra a Morte! Você se levanta com 1 PV!';
+          } else if (raw === 1) {
+            failures = Math.min(3, failures + 2);
+            logTxt = `1 Natural! Duas falhas contra a morte (${failures}/3).`;
+          } else if (raw >= 10) {
+            successes = Math.min(3, successes + 1);
+            logTxt = `Sucesso contra a morte (${raw} • ${successes}/3).`;
+          } else {
+            failures = Math.min(3, failures + 1);
+            logTxt = `Falha contra a morte (${raw} • ${failures}/3).`;
+          }
+          if (revived) {
+            onHeroHeal?.(1);
+            onUpdateBattle({
+              ...battle,
+              heroDying: false,
+              deathSaves: { successes: 0, failures: 0, stabilized: true },
+              tokens: battle.tokens.map((t) => (t.id === 'hero' ? { ...t, hp: 1 } : t)),
+              combatLogEntries: logAction(battle, logTxt, 'system'),
+            }, logTxt);
+          } else if (successes >= 3) {
+            onHeroHeal?.(1);
+            onUpdateBattle({
+              ...battle,
+              heroDying: false,
+              deathSaves: { successes: 0, failures: 0, stabilized: true },
+              tokens: battle.tokens.map((t) => (t.id === 'hero' ? { ...t, hp: 1 } : t)),
+              combatLogEntries: logAction(battle, `${logTxt} Estabilizado com 1 PV!`, 'system'),
+            }, `${logTxt} Estabilizado!`);
+          } else if (failures >= 3) {
+            onBattleEnd('defeat', `${logTxt} Seu herói sucumbiu após 3 falhas contra a morte.`);
+          } else {
+            onUpdateBattle({
+              ...battle,
+              deathSaves: { successes, failures, stabilized: false },
+              combatLogEntries: logAction(battle, logTxt, 'system'),
+            }, logTxt);
+          }
+        };
+        return (
+          <div className="z-40 flex flex-col gap-2 rounded-md border-2 border-rose-500 bg-rose-950/92 p-3 text-center text-xs text-rose-100 shadow-2xl">
+            <strong className="font-heading flex items-center justify-center gap-1.5 text-sm uppercase text-rose-200">
+              <SkullEmblem size={15} /> Morrendo (0 PV) — Testes contra a Morte
+            </strong>
+            <div className="flex justify-center gap-6 text-xs">
+              <span className="text-emerald-300">
+                Sucessos: {'●'.repeat(ds.successes)}{'○'.repeat(Math.max(0, 3 - ds.successes))} ({ds.successes}/3)
+              </span>
+              <span className="text-rose-300">
+                Falhas: {'●'.repeat(ds.failures)}{'○'.repeat(Math.max(0, 3 - ds.failures))} ({ds.failures}/3)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={rollDeathSave}
+              className="btn-wax font-heading mx-auto min-h-[44px] cursor-pointer rounded px-5 py-2 text-xs font-bold uppercase"
+            >
+              Rolar Teste de Morte (D20 • CD 10)
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* LUCAS-04: Guia Opcional do 1º Turno + Glossário Rápido */}
+      {showTurnGuide && !photoMode && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#cfa246]/60 bg-[#23170d]/95 px-2.5 py-1.5 text-[10.5px] text-[#f3e6ca]">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong className="font-heading text-[#f2c96b]">1º Turno:</strong>
+            <span className={battle.undoMoveSnapshot ? 'text-emerald-300 line-through' : ''}>1. Mover (azul)</span>
+            <span className={!actionAvail ? 'text-emerald-300 line-through' : ''}>2. Agir (1–6/inimigo)</span>
+            <span>3. Encerrar Turno</span>
+            <button
+              type="button"
+              onClick={() => setGlossaryTerm((g) => (g ? null : 'CA'))}
+              className="cursor-pointer rounded border border-[#8b6830] px-1.5 py-0.5 text-[9.5px] text-[#e5be67]"
+            >
+              Glossário
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowTurnGuide(false);
+              onUpdateBattle({ ...battle, tutorialDismissed: true });
+            }}
+            className="cursor-pointer text-[9.5px] uppercase text-[#cbb48c] hover:text-white"
+          >
+            Pular
+          </button>
+          {glossaryTerm && (
+            <p className="w-full border-t border-[#8b6830]/40 pt-1 text-[10px] text-[#e2cfa8]">
+              <strong>CA</strong> = defesa para evitar ataques • <strong>CD</strong> = dificuldade de teste • <strong>Ação</strong> = ataque/magia principal • <strong>Bônus</strong> = habilidade rápida (Fúria, Fôlego, Disparar) • <strong>Mov.</strong> = casas azuis.
+            </p>
+          )}
         </div>
       )}
 
@@ -1097,21 +1387,27 @@ export function TacticalArena({
                     </span>
                   )}
 
-                  {/* Token Circular com Retrato Pintado, Moldura Metálica & Anel de PV [63] */}
-                  {token && (
-                    <div
-                      className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-[3px] shadow-[0_4px_12px_rgba(0,0,0,0.7)] transition-transform duration-200 ${
-                        token.team === 'hero'
-                          ? 'border-[#f4cb6b] bg-[#2a1d11] shadow-[0_0_16px_rgba(244,203,107,0.75)]'
-                          : token.team === 'ally'
-                            ? 'border-sky-400 bg-sky-950'
-                            : token.isBoss
-                              ? 'border-rose-400 bg-rose-950 ring-2 ring-amber-300/80'
-                              : 'border-rose-500 bg-stone-900'
-                      } ${isArea && token.team === 'enemy' ? 'ring-2 ring-orange-300 scale-105' : ''} ${
-                        lungeId === token.id ? 'translate-x-2 -translate-y-1 scale-110' : ''
-                      }`}
-                    >
+                  {/* Token Circular 1:1 Travado (HELENA-02: zero distorção oval no Foco ou mobile!) */}
+                  {token && (() => {
+                    const tokPx = Math.max(26, Math.min(48, Math.round(TILE_PX * 0.84)));
+                    return (
+                      <div
+                        data-testid={`tactical-token-${token.id}`}
+                        style={{ width: `${tokPx}px`, height: `${tokPx}px` }}
+                        className={`relative flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-full border-[3px] shadow-[0_4px_12px_rgba(0,0,0,0.7)] transition-transform duration-200 ${
+                          token.team === 'hero'
+                            ? battle.rageActive
+                              ? 'border-rose-400 bg-[#3a1212] shadow-[0_0_18px_rgba(244,63,94,0.85)]'
+                              : 'border-[#f4cb6b] bg-[#2a1d11] shadow-[0_0_16px_rgba(244,203,107,0.75)]'
+                            : token.team === 'ally'
+                              ? 'border-sky-400 bg-sky-950'
+                              : token.isBoss
+                                ? 'border-rose-400 bg-rose-950 ring-2 ring-amber-300/80'
+                                : 'border-rose-500 bg-stone-900'
+                        } ${isArea && token.team === 'enemy' ? 'ring-2 ring-orange-300 scale-105' : ''} ${
+                          lungeId === token.id ? 'translate-x-2 -translate-y-1 scale-110' : ''
+                        }`}
+                      >
                       {token.id === 'hero' && phase !== 'idle' && (
                         <span className="pointer-events-none absolute inset-0 z-10 rounded-full border-2 border-dashed border-orange-300 animate-spin" />
                       )}
@@ -1143,7 +1439,8 @@ export function TacticalArena({
                         }}
                       />
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* [51][89][LUCAS-03] Badge Flutuante: CD para Save Spells vs % Acerto para Ataques */}
                   {preview && (
@@ -1301,11 +1598,11 @@ export function TacticalArena({
         </div>
       )}
 
-      {/* [46][50][74] Action Dock Ornamentada Inferior */}
+      {/* [46][50][74] Action Dock Ornamentada Inferior (fixa acima da bottom nav no Mobile!) */}
       {!photoMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#cfa246]/70 bg-gradient-to-r from-[#22160d] via-[#2e1e12] to-[#22160d] px-3 py-2">
+        <div className="fixed inset-x-2 bottom-[60px] z-30 flex flex-wrap items-center justify-between gap-1.5 rounded-md border border-[#cfa246]/85 bg-gradient-to-r from-[#22160d] via-[#2e1e12] to-[#22160d] px-2 py-1.5 shadow-[0_-6px_22px_rgba(0,0,0,0.8)] md:static md:gap-2 md:px-3 md:py-2 md:shadow-none">
           {/* Mini HUD Herói */}
-          <div className="flex min-w-[130px] items-center gap-2">
+          <div className="hidden min-w-[130px] items-center gap-2 sm:flex">
             {heroToken && (
               <>
                 <span className="font-heading text-xs font-bold text-[#f2c96b]">{heroToken.name}</span>
@@ -1324,9 +1621,13 @@ export function TacticalArena({
                 <button
                   key={sk.id}
                   type="button"
-                  disabled={sk.costType === 'bonus' ? !bonusAvail : !actionAvail}
+                  disabled={
+                    (sk.costType === 'bonus' ? !bonusAvail : !actionAvail) ||
+                    (sk.kind === 'second_wind' && Boolean(battle.secondWindUsed)) ||
+                    (sk.kind === 'rage' && (Boolean(battle.rageActive) || heroRagesRemaining <= 0))
+                  }
                   onClick={() => handlePrepareSkill(sk)}
-                  title={`${sk.name} (${sk.areaLabel})`}
+                  title={`${sk.name} (${sk.areaLabel})${sk.kind === 'rage' ? ` • Restantes: ${heroRagesRemaining}` : ''}`}
                   className={`relative flex min-h-[48px] w-[58px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded border-2 px-1 py-1 transition disabled:opacity-40 ${
                     selected
                       ? 'border-[#f8df95] bg-gradient-to-b from-[#6a3b14] to-[#2e1808] shadow-[0_0_14px_rgba(248,223,149,0.55)]'

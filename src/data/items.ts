@@ -588,12 +588,16 @@ export function computeEquipmentTotals(
   let weaponDamageDice: DieType = 'd4';
 
   const equippedEntries = Object.entries(hero.equipped || {}) as Array<[SlotKey, InventoryItem | null]>;
+  let helmetAcApplied = false;
   equippedEntries.forEach(([slot, item]) => {
     if (!item) return;
     if (slot === 'offhand' && /escudo/i.test(item.name)) {
       ac += 2 + (item.enchantment?.acBonus || 0);
+    } else if (slot === 'head' && item.ac > 0 && !helmetAcApplied) {
+      // Align Elmo de Ferro card promise (+1 CA) with actual calculation (MARINA-05)
+      ac += Math.min(2, item.ac) + (item.enchantment?.acBonus || 0);
+      helmetAcApplied = true;
     } else if (slot !== 'armor') {
-      // Non-armor slots only grant AC via explicit enchantment or magical relic bonus (D&D 5.5e)
       if (item.enchantment?.acBonus) ac += item.enchantment.acBonus;
       else if (item.rarity !== 'comum' && (slot === 'relic' || item.icon === 'ring')) {
         ac += Math.min(2, item.ac || 0);

@@ -20,7 +20,7 @@ export function FallenHeroModal({
   return (
     <Modal
       open={open}
-      title="☠ Herói Caído em Batalha"
+      title="Herói Caído em Batalha"
       maxWidthClass="max-w-md"
       closeOnBackdrop={false}
       closeOnEsc={false}

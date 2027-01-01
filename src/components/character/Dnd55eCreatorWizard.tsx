@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import {
   BACKGROUNDS_55E,
   CLASSES_55E,
@@ -17,6 +18,7 @@ import {
   calculatePointBuySpent,
   canIncrementPointBuy,
   clampPointBuyScore,
+  fitPointBuyStats,
   normalizePointBuyStats,
   pointBuyNextStepCost,
   resetPointBuyStats,
@@ -119,6 +121,26 @@ function readWizardDraft(): Partial<{
 
 const STANDARD_ARRAY_55E = [15, 14, 13, 12, 10, 8];
 
+const pointBuyScoreSchema = z.number().int().min(8).max(15);
+const step1Schema = z.object({
+  name: z.string().trim().min(2, 'Informe um nome válido para o herói (mínimo 2 letras).'),
+});
+const step2PointBuySchema = z
+  .object({
+    FOR: pointBuyScoreSchema,
+    DES: pointBuyScoreSchema,
+    CON: pointBuyScoreSchema,
+    INT: pointBuyScoreSchema,
+    SAB: pointBuyScoreSchema,
+    CAR: pointBuyScoreSchema,
+  })
+  .refine((stats) => calculatePointBuySpent(stats) <= POINT_BUY_BUDGET, {
+    message: 'Orçamento excedido (máx. 27 pontos). Use "Auto-ajustar para 27/27" ou reduza atributos.',
+  });
+const step3Schema = z.object({
+  skillsCount: z.number().int().min(1, 'Escolha pelo menos 1 perícia de classe.'),
+});
+
 export function Dnd55eCreatorWizard({
   unlockedFrames = ['bronze'],
   scenarioLabel = 'Estrada Real de Valedor',
@@ -150,7 +172,7 @@ export function Dnd55eCreatorWizard({
   const [bgSecondary, setBgSecondary] = useState<StatKey>(draft.bgSecondary ?? 'CON');
   const [statMethod, setStatMethod] = useState<StatMethod>(draft.statMethod ?? 'pointbuy');
   const [baseStats, setBaseStats] = useState<Record<StatKey, number>>(() =>
-    normalizePointBuyStats({ ...(draft.baseStats ?? initialClass.recommendedPointBuy) }),
+    fitPointBuyStats({ ...(draft.baseStats ?? initialClass.recommendedPointBuy) }),
   );
   const [selectedSkills, setSelectedSkills] = useState<SkillName[]>(() => {
     const raw = Array.isArray(draft.selectedSkills) ? draft.selectedSkills : [];
@@ -265,14 +287,22 @@ export function Dnd55eCreatorWizard({
   const bg = BACKGROUNDS_55E.find((b) => b.key === bgKey) || BACKGROUNDS_55E[0];
   const eqPkg = cls.equipmentPackages[pkgIdx] || cls.equipmentPackages[0];
 
+  const bgApplied = step >= 3 || visitedSteps.includes(3);
+  const effectiveBg = useMemo(
+    () => (bgApplied ? bg : { ...bg, hpBonusFlat: 0 }),
+    [bg, bgApplied],
+  );
   const totalStats = useMemo(
-    () => applyBackgroundBonuses(baseStats, bg, bgMode, bgPrimary, bgSecondary),
-    [baseStats, bg, bgMode, bgPrimary, bgSecondary],
+    () =>
+      bgApplied
+        ? applyBackgroundBonuses(baseStats, bg, bgMode, bgPrimary, bgSecondary)
+        : { ...baseStats },
+    [baseStats, bg, bgApplied, bgMode, bgPrimary, bgSecondary],
   );
   const spent = calculatePointBuySpent(baseStats);
   const remaining = calculatePointBuyRemaining(baseStats);
   const hasShield = Boolean(eqPkg.equipped.offhand && /escudo/i.test(eqPkg.equipped.offhand));
-  const startHp = computeStartingHp55e(cls, species, bg, totalStats);
+  const startHp = computeStartingHp55e(cls, species, effectiveBg, totalStats);
   const startAc = computeStartingAc55e(cls, totalStats, hasShield);
 
   const paintedPortrait = resolveHeroPortraitUrl({
@@ -374,26 +404,52 @@ export function Dnd55eCreatorWizard({
 
   const loadOptionalPreset = (preset: HeroPreset) => {
     setName(preset.name);
-    setBaseStats(normalizePointBuyStats({ ...preset.stats }));
-    setSelectedSkills(preset.proficiencies.slice(0, 3));
+    setStatMethod('pointbuy');
+    const clampedBase = STAT_KEYS.reduce(
+      (acc, k) => {
+        acc[k] = clampPointBuyScore(preset.stats[k] ?? 10);
+        return acc;
+      },
+      {} as Record<StatKey, number>,
+    );
     const matchedCls = CLASSES_55E.find((c) => c.treePresetId === preset.id) || CLASSES_55E[0];
+    setBaseStats(fitPointBuyStats(clampedBase));
     setClassKey(matchedCls.key);
+    setSelectedSkills(
+      preset.proficiencies
+        .filter((sk) => matchedCls.skillChoices.includes(sk))
+        .slice(0, matchedCls.skillLimit),
+    );
+    setValidationError(null);
     setShowPresetsDrawer(false);
   };
 
+  const handleAutoFitPointBuy = () => {
+    setStatMethod('pointbuy');
+    setBaseStats((prev) => fitPointBuyStats({ ...prev }));
+    setValidationError(null);
+  };
+
   const handleAdvance = () => {
-    if (name.trim().length < 2) {
-      setValidationError('Informe um nome válido para o herói (mínimo 2 letras).');
+    const s1 = step1Schema.safeParse({ name });
+    if (!s1.success) {
+      setValidationError(s1.error.issues[0]?.message || 'Nome inválido.');
       setStep(1);
       return;
     }
-    if (step === 2 && statMethod === 'pointbuy' && spent > POINT_BUY_BUDGET) {
-      setValidationError('Gasto acima de 27 pontos. Reduza um atributo ou clique em Resetar.');
-      return;
+    if (step === 2 && statMethod === 'pointbuy') {
+      const s2 = step2PointBuySchema.safeParse(baseStats);
+      if (!s2.success) {
+        setValidationError(s2.error.issues[0]?.message || 'Atributos inválidos.');
+        return;
+      }
     }
-    if (step === 3 && selectedSkills.length === 0) {
-      setValidationError('Escolha pelo menos 1 perícia de classe.');
-      return;
+    if (step === 3) {
+      const s3 = step3Schema.safeParse({ skillsCount: selectedSkills.length });
+      if (!s3.success) {
+        setValidationError(s3.error.issues[0]?.message || 'Escolha pelo menos 1 perícia.');
+        return;
+      }
     }
     setValidationError(null);
     if (step < 4) setStep((s) => (s + 1) as WizardStep);
@@ -626,24 +682,30 @@ export function Dnd55eCreatorWizard({
                     className="rounded border border-[#8e6d36] bg-[#fdf7e6] px-3 py-2 text-sm text-[#22140a] shadow-inner focus:border-[#b88628] focus:outline-none"
                   />
                 </label>
-                <div className="grid grid-cols-1 gap-2 rounded border border-[#a7874f]/70 bg-[#efe1be]/70 p-3 text-[11px] sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 rounded border border-[#a7874f]/70 bg-[#efe1be]/70 p-3 text-[11px] sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <strong className="font-heading block text-[9.5px] uppercase text-[#5c3c1b]">
-                      1. Identidade
+                      1. Aparência
                     </strong>
                     <span className="text-[#3b2510]">Nome, história e retrato pintado a óleo.</span>
                   </div>
                   <div>
                     <strong className="font-heading block text-[9.5px] uppercase text-[#5c3c1b]">
-                      2. Ficha D&amp;D 5.5e
+                      2. Espécie &amp; Atributos
                     </strong>
                     <span className="text-[#3b2510]">Espécie, Classe e Point Buy oficial (27 pts).</span>
                   </div>
                   <div>
                     <strong className="font-heading block text-[9.5px] uppercase text-[#5c3c1b]">
-                      3. Origem &amp; Partida
+                      3. Origem &amp; Perícias
                     </strong>
-                    <span className="text-[#3b2510]">Antecedente, perícias, equipamento e resumo.</span>
+                    <span className="text-[#3b2510]">Antecedente (+2/+1), perícias e kit inicial.</span>
+                  </div>
+                  <div>
+                    <strong className="font-heading block text-[9.5px] uppercase text-[#5c3c1b]">
+                      4. Resumo &amp; Partida
+                    </strong>
+                    <span className="text-[#3b2510]">Confira a ficha final e inicie a aventura.</span>
                   </div>
                 </div>
                 <p className="text-xs italic text-[#5c3e1f]">
@@ -717,14 +779,30 @@ export function Dnd55eCreatorWizard({
                 <section className="rounded border border-[#8f6c30] bg-[#f8eed4]/85 p-3 shadow-inner">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-heading text-xs font-bold tracking-wider uppercase text-[#3b2510]">
-                      Compra de Atributos (Point Buy)
+                      Compra de Atributos (27) • Base 8–15
                     </span>
                     <span
                       data-testid="point-buy-remaining"
-                      className="font-heading rounded border border-[#a98137] bg-[#26170c] px-2.5 py-0.5 text-[10.5px] font-bold text-[#f2c96b]"
+                      className={`font-heading rounded border px-2.5 py-0.5 text-[10.5px] font-bold ${
+                        spent > POINT_BUY_BUDGET
+                          ? 'border-[#8f241d] bg-[#6e1c17] text-[#fbece0]'
+                          : 'border-[#a98137] bg-[#26170c] text-[#f2c96b]'
+                      }`}
                     >
                       {remaining} / {POINT_BUY_BUDGET} PONTOS RESTANTES
                     </span>
+                  </div>
+                  <div className="mb-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    <div className="rounded border border-[#b08e52]/70 bg-[#fff8e6]/80 px-2.5 py-1 text-[10px] text-[#3b2510]">
+                      <strong className="font-heading uppercase">Compra de Pontos (27):</strong>{' '}
+                      <span>{spent}/27 gastos nos atributos base.</span>
+                    </div>
+                    <div className="rounded border border-[#6a6394]/50 bg-[#ece5f7]/70 px-2.5 py-1 text-[10px] text-[#2d234d]">
+                      <strong className="font-heading uppercase">Bônus de Origem:</strong>{' '}
+                      <span>
+                        {bgMode === '2_1' ? `+2 ${bgPrimary} / +1 ${bgSecondary}` : '+1 / +1 / +1'} (Passo 3)
+                      </span>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 gap-1.5">
@@ -756,7 +834,7 @@ export function Dnd55eCreatorWizard({
                               aria-label={`Diminuir ${stat}`}
                               disabled={base <= (statMethod === 'pointbuy' ? POINT_BUY_MIN : 3)}
                               onClick={() => handleStatStep(stat, -1)}
-                              className="h-9 w-9 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35 md:h-6 md:w-6"
+                              className="h-11 w-11 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35 md:h-7 md:w-7"
                             >
                               −
                             </button>
@@ -768,7 +846,7 @@ export function Dnd55eCreatorWizard({
                               aria-label={`Aumentar ${stat}`}
                               disabled={!canInc}
                               onClick={() => handleStatStep(stat, 1)}
-                              className="h-9 w-9 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35 md:h-6 md:w-6"
+                              className="h-11 w-11 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35 md:h-7 md:w-7"
                             >
                               +
                             </button>
@@ -803,7 +881,16 @@ export function Dnd55eCreatorWizard({
                         Rolar 4d6
                       </button>
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {spent !== POINT_BUY_BUDGET && (
+                        <button
+                          type="button"
+                          onClick={handleAutoFitPointBuy}
+                          className="font-heading cursor-pointer rounded border border-[#8f241d]/70 bg-[#fff3d6] px-2.5 py-1 text-[10px] font-bold uppercase text-[#7a1e18] hover:bg-[#ffe8b5]"
+                        >
+                          Auto-ajustar para 27/27
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={handleResetStats}
@@ -1372,10 +1459,10 @@ export function Dnd55eCreatorWizard({
         )}
 
         <div
-          title={`PV = d${cls.hitDie} (${cls.hitDie}) + CON (${fmtMod(statMod(totalStats.CON))})${species.hpPerLevelBonus > 0 ? ` + ${species.name} (+${species.hpPerLevelBonus})` : ''}${bg.hpBonusFlat > 0 ? ` + ${bg.originFeat} (+${bg.hpBonusFlat})` : ''} = ${startHp} • CA = Classe de Armadura (dificuldade para ser atingido)`}
+          title={`PV = d${cls.hitDie} (${cls.hitDie}) + CON (${fmtMod(statMod(totalStats.CON))})${species.hpPerLevelBonus > 0 ? ` + ${species.name} (+${species.hpPerLevelBonus})` : ''}${bgApplied ? (bg.hpBonusFlat > 0 ? ` + ${bg.originFeat} (+${bg.hpBonusFlat})` : '') : ' + Origem (a definir no Passo 3)'} = ${startHp} • CA = Classe de Armadura (dificuldade para ser atingido)`}
           className="surface-parchment font-heading rounded border border-[#a98137] px-4 py-1 text-center text-xs font-bold tracking-wider uppercase text-[#26170b]"
         >
-          NÍVEL 1 • PV: {startHp} <span className="hidden text-[9.5px] font-normal sm:inline">(d{cls.hitDie}{fmtMod(statMod(totalStats.CON))}{species.hpPerLevelBonus + bg.hpBonusFlat > 0 ? `+${species.hpPerLevelBonus + bg.hpBonusFlat}` : ''})</span> • CA: {startAc} • DESLOCAMENTO: {species.speedMeters}m ({Math.floor(species.speedMeters / 1.5)} casas)
+          NÍVEL 1 • PV: {startHp} <span className="hidden text-[9.5px] font-normal sm:inline">(d{cls.hitDie}{fmtMod(statMod(totalStats.CON))}{species.hpPerLevelBonus + effectiveBg.hpBonusFlat > 0 ? `+${species.hpPerLevelBonus + effectiveBg.hpBonusFlat}` : ''}{!bgApplied ? ' • Origem Passo 3' : ''})</span> • CA: {startAc} • DESLOCAMENTO: {species.speedMeters}m ({Math.floor(species.speedMeters / 1.5)} casas)
         </div>
 
         <button

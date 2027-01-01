@@ -148,6 +148,15 @@ export type PortraitId =
   | 'bard'
   | 'cleric';
 
+export interface CampBuffEffect {
+  label: string;
+  bonusMaxHp?: number;
+  tempHp?: number;
+  atkBonus?: number;
+  saveConBonus?: number;
+  perceptionAdv?: boolean;
+}
+
 export interface Hero {
   name: string;
   race?: string;
@@ -170,6 +179,8 @@ export interface Hero {
   conditions: HeroCondition[];
   deathSaves: DeathSaves;
   proficiencies: SkillName[];
+  expertises?: SkillName[];
+  multiclassLevels?: Record<string, number>;
   classAbility: ClassAbility | null;
   pendingLevelUps: number;
   appearance?: CharacterAppearance;
@@ -193,6 +204,12 @@ export interface Hero {
   mountId?: string | null;
   companionAffinity?: number;
   campBuff?: string | null;
+  campBuffEffect?: CampBuffEffect | null;
+  secondWindUsed?: boolean;
+  rageActive?: boolean;
+  rageTurnsLeft?: number;
+  ragesRemaining?: number;
+  ragesMax?: number;
   bagCapacity?: number;
   activeAmmo?: 'normal' | 'incendiaria' | 'perfurante' | 'gelo';
   exhaustion?: number;
@@ -379,6 +396,22 @@ export interface CampaignState {
   discoveredNodeIds?: string[];
   mapPins?: Array<{ id: string; label: string; x: number; y: number }>;
   activeContracts?: string[];
+  completedContracts?: string[];
+  trackedContractId?: string | null;
+  contractProgress?: Record<string, number>;
+  cluesDiscovered?: string[];
+  collectedNodeIds?: string[];
+  consequenceFlags?: string[];
+  factionReputation?: Record<'guarda' | 'guilda' | 'arcano' | 'sombras', number>;
+  encounterDirector?: {
+    activeEncounterId?: string;
+    sourceEnemyId?: string;
+    enemyName?: string;
+    isBoss?: boolean;
+    parleyResolved?: boolean;
+  } | null;
+  dungeonRooms?: import('./expansion').DungeonRoom[];
+  bookReadingMode?: boolean;
   trophies?: string[];
   companionApproval?: Record<string, number>;
   campDialogueSeen?: string[];
@@ -436,6 +469,9 @@ export interface DMResponse {
   suggestions?: string[];
   nextLocalStage?: LocalStage;
   nextLocalProgress?: number;
+  clueId?: string;
+  consequenceFlag?: string;
+  factionDelta?: { factionId: 'guarda' | 'guilda' | 'arcano' | 'sombras'; delta: number };
 }
 
 export type ThemeKey = 'grimoire' | 'parchment' | 'elven' | 'obsidian';
@@ -484,6 +520,7 @@ export interface Settings {
   literaryRegister?: 'classico' | 'cinematografico' | 'poetico';
   audioProfile?: 'full' | 'sfx_only' | 'quiet';
   criticalEffectsExtra?: boolean;
+  showCampApprovalSpoilers?: boolean;
 }
 
 export type SoundCue =

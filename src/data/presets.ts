@@ -1172,6 +1172,9 @@ export function createCampaignState(
       veteranHero?: CampaignState['hero'];
       unlockedTalents?: string[];
       customScenarioMeta?: CampaignState['customScenarioMeta'];
+      originFeat?: string;
+      cantrips?: string[];
+      level1Spells?: string[];
     }
   >,
 ): CampaignState {
@@ -1211,13 +1214,20 @@ export function createCampaignState(
       ? [...customOverrides.proficiencies]
       : [...heroPreset.proficiencies];
 
+  const hasMagicInitiate =
+    /iniciado em magia|s[aá]bi/i.test(`${customOverrides?.originFeat || ''} ${heroBackground || ''}`) ||
+    Boolean(customOverrides?.level1Spells?.length);
   const startingSpellSlots = /mago|maga|feiticeir|cl[eé]rig|druida|bardo/i.test(heroArchetype)
     ? { 1: { used: 0, max: 2 } }
     : /bruxo/i.test(heroArchetype)
       ? { 1: { used: 0, max: 1 } }
       : /patrulh|arqueir|paladin/i.test(heroArchetype)
         ? { 1: { used: 0, max: 2 } }
-        : undefined;
+        : hasMagicInitiate
+          ? { 1: { used: 0, max: 1 } }
+          : undefined;
+  const isBarbarian = /b[aá]rbar/i.test(heroArchetype);
+  const startingRages = isBarbarian ? 2 : undefined;
 
   const startingGold = veteran
     ? veteran.currency.gold
@@ -1312,6 +1322,15 @@ export function createCampaignState(
       conditions: [],
       deathSaves: { successes: 0, failures: 0, stabilized: false },
       proficiencies,
+      expertises: veteran?.expertises || customOverrides?.expertises || [],
+      originFeat: veteran?.originFeat || customOverrides?.originFeat,
+      cantrips: veteran?.cantrips || customOverrides?.cantrips || [],
+      level1Spells: veteran?.level1Spells || customOverrides?.level1Spells || [],
+      ragesRemaining: veteran?.ragesRemaining ?? startingRages,
+      ragesMax: veteran?.ragesMax ?? startingRages,
+      rageActive: false,
+      rageTurnsLeft: 0,
+      secondWindUsed: false,
       classAbility: veteran?.classAbility
         ? { ...veteran.classAbility, charges: veteran.classAbility.maxCharges }
         : {

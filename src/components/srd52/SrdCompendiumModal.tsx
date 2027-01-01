@@ -37,11 +37,51 @@ import { Modal } from '../ui/Modal';
 type CompendiumTab = 'spells' | 'bestiary' | 'magic_items' | 'equipment' | 'glossary' | 'classes';
 
 function convertImperialToMetric(text: string): string {
-  return text.replace(/\b(\d+)\s*(?:feet|foot|ft\.?)\b/gi, (_, num) => {
-    const meters = Math.round(Number(num) * 0.3 * 10) / 10;
-    return `${meters} m`;
-  });
+  return text
+    .replace(/\b(\d+)-foot-radius\b/gi, (_, num) => {
+      const meters = Math.round(Number(num) * 0.3 * 10) / 10;
+      return `raio de ${String(meters).replace('.', ',')} m`;
+    })
+    .replace(/\b(\d+)-foot\s+(cone|line|cube|sphere|cylinder)\b/gi, (_, num, shape) => {
+      const meters = String(Math.round(Number(num) * 0.3 * 10) / 10).replace('.', ',');
+      const shapePt: Record<string, string> = {
+        cone: 'cone',
+        line: 'linha',
+        cube: 'cubo',
+        sphere: 'esfera',
+        cylinder: 'cilindro',
+      };
+      return `${shapePt[shape.toLowerCase()] || shape} de ${meters} m`;
+    })
+    .replace(/\b(\d+)\s*(?:feet|foot|ft\.?)\b/gi, (_, num) => {
+      const meters = String(Math.round(Number(num) * 0.3 * 10) / 10).replace('.', ',');
+      return `${meters} m`;
+    });
 }
+
+function translateCastingMetaPt(text: string): string {
+  return convertImperialToMetric(text)
+    .replace(/\bBonus Action\b/gi, 'Ação Bônus')
+    .replace(/\bAction\b/gi, 'Ação')
+    .replace(/\bReaction\b/gi, 'Reação')
+    .replace(/\bInstantaneous\b/gi, 'Instantânea')
+    .replace(/\bSelf\b/gi, 'Pessoal')
+    .replace(/\bTouch\b/gi, 'Toque')
+    .replace(/\bConcentration,\s*up to\b/gi, 'Concentração, até')
+    .replace(/\bminute(s)?\b/gi, (_, p) => (p ? 'minutos' : 'minuto'))
+    .replace(/\bhour(s)?\b/gi, (_, p) => (p ? 'horas' : 'hora'));
+}
+
+const CLASS_PT: Record<string, string> = {
+  Bard: 'Bardo',
+  Cleric: 'Clérigo',
+  Druid: 'Druida',
+  Paladin: 'Paladino',
+  Ranger: 'Patrulheiro',
+  Sorcerer: 'Feiticeiro',
+  Warlock: 'Bruxo',
+  Wizard: 'Mago',
+};
 
 const SCHOOL_PT: Record<string, string> = {
   Abjuration: 'Abjuração',
@@ -108,6 +148,7 @@ export function SrdCompendiumModal({
   const [budgetLevel, setBudgetLevel] = useState(3);
   const [budgetSize, setBudgetSize] = useState(4);
   const [rolledTrinket, setRolledTrinket] = useState<string | null>(null);
+  const [beginnerMode, setBeginnerMode] = useState(true);
 
   const filteredSpells = useMemo(() => {
     return searchSpells(query, {
@@ -149,13 +190,13 @@ export function SrdCompendiumModal({
     <Modal open={open} onClose={onClose} title="Compêndio Oficial D&D 5.5 — SRD 5.2" maxWidthClass="max-w-5xl">
       <div className="flex max-h-[82vh] flex-col gap-3 p-4">
         {/* Tabs */}
-        <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-faint)] pb-2">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-faint)] pb-2">
           {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`font-heading cursor-pointer rounded border px-2.5 py-1.5 text-[10px] font-bold uppercase transition ${
+              className={`font-heading min-h-[44px] cursor-pointer rounded border px-2.5 py-1.5 text-[10px] font-bold uppercase transition md:min-h-0 ${
                 tab === t.id
                   ? 'border-[var(--border-brass-bright)] bg-[var(--gold-primary)] text-[var(--gold-ink)]'
                   : 'border-[var(--border-brass)]/50 bg-[var(--bg-inset)] text-[var(--text-sub)] hover:border-[var(--border-brass-bright)]'
@@ -164,6 +205,17 @@ export function SrdCompendiumModal({
               {t.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setBeginnerMode((b) => !b)}
+            className={`font-heading ml-auto min-h-[44px] cursor-pointer rounded border px-2.5 py-1 text-[9.5px] font-bold uppercase md:min-h-0 ${
+              beginnerMode
+                ? 'border-emerald-500/70 bg-emerald-950/50 text-emerald-200'
+                : 'border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-faint)]'
+            }`}
+          >
+            {beginnerMode ? '✓ Modo Iniciante' : 'Modo Iniciante'}
+          </button>
         </div>
 
         {/* Search bar */}
@@ -183,8 +235,8 @@ export function SrdCompendiumModal({
                 className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1.5 text-xs text-[var(--text-ink)]"
               >
                 <option value="">Todas as Classes</option>
-                {['Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger', 'Sorcerer', 'Warlock', 'Wizard'].map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                {Object.entries(CLASS_PT).map(([en, pt]) => (
+                  <option key={en} value={en}>{pt}</option>
                 ))}
               </select>
               <select
@@ -266,26 +318,36 @@ export function SrdCompendiumModal({
                       </span>
                     </div>
                     <p className="text-[10px] text-[#cbb48c]">
-                      {s.castingTime} • {convertImperialToMetric(s.range)} • {s.duration}
+                      {translateCastingMetaPt(s.castingTime)} • {translateCastingMetaPt(s.range)} • {translateCastingMetaPt(s.duration)}
                       {s.concentration ? ' • Concentração' : ''}
                       {s.ritual ? ' • Ritual' : ''}
                     </p>
+                    {beginnerMode && (
+                      <p className="rounded border border-emerald-500/35 bg-emerald-950/30 px-2 py-0.5 text-[10px] text-emerald-200">
+                        Resumo simples: {s.level === 0 ? 'truque ilimitado' : `consome espaço Círculo ${s.level}`} • {translateCastingMetaPt(s.castingTime)} • escola {SCHOOL_PT[s.school] || s.school}.
+                      </p>
+                    )}
                     <p className="line-clamp-3 text-[11px] leading-snug text-[#f4e8ce]/90">
                       <span className="mr-1 rounded border border-[#8b6830]/60 px-1 text-[8px] font-bold uppercase text-[#cbb48c]">SRD EN</span>
                       {convertImperialToMetric(s.description)}
                     </p>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-[#b59f79]">
-                      <span className="truncate">{s.classes.join(', ')}</span>
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[9.5px] text-[#b59f79]">
+                      <span className="truncate">{s.classes.map((c) => CLASS_PT[c] || c).join(', ')}</span>
                       {onCastSpell && inGame && (
-                        <button
-                          type="button"
-                          disabled={!castCheck.ok}
-                          title={castCheck.reason || `Conjurar ${ptName}`}
-                          onClick={() => castCheck.ok && onCastSpell(s)}
-                          className="btn-brass font-heading min-h-[36px] shrink-0 cursor-pointer rounded px-2.5 py-0.5 text-[9px] font-bold uppercase disabled:cursor-not-allowed disabled:opacity-40 md:min-h-0"
-                        >
-                          {castCheck.ok ? 'Conjurar' : 'Indisponível'}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {!castCheck.ok && castCheck.reason && (
+                            <span className="text-[9px] italic text-rose-300">{castCheck.reason}</span>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!castCheck.ok}
+                            title={castCheck.reason || `Conjurar ${ptName}`}
+                            onClick={() => castCheck.ok && onCastSpell(s)}
+                            className="btn-brass font-heading min-h-[44px] shrink-0 cursor-pointer rounded px-2.5 py-0.5 text-[9px] font-bold uppercase disabled:cursor-not-allowed disabled:opacity-40 md:min-h-0"
+                          >
+                            {castCheck.ok ? 'Conjurar' : 'Indisponível'}
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>

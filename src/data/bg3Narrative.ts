@@ -126,3 +126,59 @@ export function buildExclusiveApproach(
     actionText: `Usar meu treinamento de ${race} ${arch} (${bg || 'viajante'}) para investigar a ameaça imediata com vantagem`,
   };
 }
+
+export function buildOriginNpcReaction(
+  hero: Pick<Hero, 'race' | 'archetype' | 'background'>,
+): { tag: string; line: string; dcDelta: number } {
+  const race = (hero.race || '').toLowerCase();
+  const arch = (hero.archetype || '').toLowerCase();
+  const bg = (hero.background || '').toLowerCase();
+
+  if (race.includes('anã') || race.includes('anao')) {
+    return {
+      tag: hero.race || 'Anão',
+      line: 'Os moradores notam sua postura firme de forja e pedra — respeito silencioso diante da sua palavra.',
+      dcDelta: -1,
+    };
+  }
+  if (race.includes('elf')) {
+    return {
+      tag: hero.race || 'Elfo',
+      line: 'Seus traços élficos despertam curiosidade cautelosa, mas sua leitura sutil do terreno revela detalhes que outros ignoram.',
+      dcDelta: -1,
+    };
+  }
+  if (race.includes('orc') || race.includes('tiefling')) {
+    return {
+      tag: hero.race || 'Forasteiro',
+      line: 'Alguns olhares recuam desconfiados diante da sua linhagem — mas ninguém ousa subestimar sua presença.',
+      dcDelta: 0,
+    };
+  }
+  if (/soldad/.test(bg)) {
+    return {
+      tag: 'Soldado',
+      line: 'A postura militar conquista imediata deferência de guardas e veteranos da estrada.',
+      dcDelta: -1,
+    };
+  }
+  if (/s[aá]bi/.test(bg)) {
+    return {
+      tag: 'Sábio',
+      line: 'Sua erudição permite reconhecer selos, linhagens e citações antigas com naturalidade.',
+      dcDelta: -1,
+    };
+  }
+  if (/ladin/.test(arch) || /crimin/.test(bg)) {
+    return {
+      tag: hero.archetype || 'Ladino',
+      line: 'Você percebe códigos discretos de giz e olhares nervosos que passam despercebidos aos nobres.',
+      dcDelta: -1,
+    };
+  }
+  return {
+    tag: hero.archetype || 'Aventureiro',
+    line: 'Sua determinação molda a maneira como os viajantes reagem à sua chegada.',
+    dcDelta: 0,
+  };
+}

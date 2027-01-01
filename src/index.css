@@ -531,3 +531,15 @@ html[data-anim='reduced'] *::after {
 .particle-drop {
   animation: floatFall linear infinite;
 }
+
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@media (min-width: 768px) {
+  .touch-target {
+    min-height: 0;
+    min-width: 0;
+  }
+}

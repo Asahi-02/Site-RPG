@@ -43,7 +43,7 @@ export function AdventurerManualModal({
   }, [simStat, simProf, simWeapon, simAdv, simDc]);
 
   return (
-    <Modal open={open} onClose={onClose} title="📘 Manual do Aventureiro & Central de Ajuda" maxWidthClass="max-w-3xl">
+    <Modal open={open} onClose={onClose} title="Manual do Aventureiro & Central de Ajuda" maxWidthClass="max-w-3xl">
       <div className="flex flex-col gap-4 p-4">
         <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-faint)] pb-2.5">
           {[
@@ -94,7 +94,7 @@ export function AdventurerManualModal({
                   }}
                   className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-3 py-1.5 text-xs font-bold uppercase text-emerald-200"
                 >
-                  🎓 Reabrir Prólogo Jogável
+                  Reabrir Prólogo Jogável
                 </button>
               )}
               {onOpenTour && (

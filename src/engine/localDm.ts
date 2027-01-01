@@ -1,3 +1,4 @@
+import { buildExclusiveApproach, buildOriginNpcReaction } from '../data/bg3Narrative';
 import { SCENARIOS } from '../data/presets';
 import { getWorldTimePhase } from '../data/rules';
 import { classifyEnemyKind } from '../utils/assets';
@@ -174,23 +175,41 @@ export function generateLocalDMResponse(
       };
     }
 
-    // Fail Forward (never just flat punishment or dead-end!)
+    // Fail Forward (context-aware — never generic "tranca de baú" on a wax seal or bridge!)
+    const lowerRoll = userText.toLowerCase();
+    const isSealCheck = /selo|lacre|despacho|carta|insígnia|cera|análise/.test(lowerRoll);
+    const isBridgeCheck = /ponte|guarda|vigia|intimid|persuad|negoci/.test(lowerRoll);
+    const isRuneCheck = /runa|arcan|magi|símbolo/.test(lowerRoll);
     const failPool = isCombatPrompt
       ? [
           'Seu golpe passa raspando, mas o impacto quebra a postura do inimigo — porém você sofre um contra-ataque (**-3 PV**). A abertura continua viva!',
           'Você escorrega na pedra úmida e leva um corte superficial (**-3 PV**), mas percebe uma brecha na guarda inimiga para o próximo turno.',
         ]
-      : [
-          'Uma pedra solta rola pelo barranco e denuncia sua presença (**-2 PV** no recuo apressado) — mas o alarme faz o vigia deixar cair um **mapa rasgado** revelando o atalho!',
-          'Sua tentativa falha com ruído e custa **-2 PV** por um tropeço, porém a cena avança: vozes revelam que a guarda da ponte está prestes a trocar de turno.',
-          'O lacre cede com um estalo e um pequeno ferrão fere sua mão (**-2 PV**), mas o compartimento oculto se abre mesmo assim — revelando um novo caminho.',
-        ];
+      : isSealCheck
+        ? [
+            'Ao forçar o **lacre de cera**, parte do selo racha e uma agulha oculta fere seu dedo (**-2 PV**). Mesmo danificado, o despacho se abre revelando o nome do contato na Torre!',
+            'A cera derrete mal sob sua pressa e borra metade do emblema, custando **-1 PV** por uma fagulha — porém um código raspado no verso indica uma rota alternativa pela margem.',
+          ]
+        : isBridgeCheck
+          ? [
+              'Suas palavras levantam suspeita e uma flecha de aviso raspa seu ombro (**-2 PV**). Ainda assim, a movimentação entrega o ponto exato da troca de turno dos vigias!',
+              'O diálogo azeda (**-2 PV** no empurrão), mas um batedor apressado deixa escapar o nome do comandante que bloqueia a estrada adiante.',
+            ]
+          : isRuneCheck
+            ? [
+                'A runa estala com uma descarga estática (**-2 PV**), mas o recuo apaga a barreira mágica — deixando a passagem vulnerável.',
+              ]
+            : [
+                'Uma pedra solta rola pelo barranco e denuncia sua presença (**-2 PV** no recuo apressado) — mas o alarme faz o vigia deixar cair um **mapa rasgado** revelando o atalho!',
+                'Sua tentativa falha com ruído e custa **-2 PV** por um tropeço, porém a cena avança: vozes revelam que a guarda da ponte está prestes a trocar de turno.',
+              ];
     const failText = failPool[state.turnCount % failPool.length];
     return {
       narration: failText,
       skillCheck: null,
       hpDelta: isCombatPrompt ? -3 : -2,
       xpDelta: 12,
+      consequenceFlag: isSealCheck ? 'lacre_rompido_com_custo' : undefined,
       conditionAdded: isFumble
         ? {
             type: 'sangrando',
@@ -201,23 +220,54 @@ export function generateLocalDMResponse(
         : null,
       suggestions: isCombatPrompt
         ? ['Aproveitar a abertura e contra-atacar', 'Beber Poção de Cura', 'Tentar fugir do combate']
-        : ['Recolher o mapa/pista revelada', 'Recuar para posição segura', 'Conversar ou intimidar os vigias'],
+        : ['Seguir o atalho revelado', 'Recuar para posição segura', 'Conversar ou intimidar os vigias'],
       nextLocalStage: stageInfo.stage,
       nextLocalProgress: stageInfo.progress,
     };
   }
 
-  // Post-Boss Epilogue — NEVER respawn defeated boss!
+  // Post-Boss Epilogue — 3+ distinct endings reflecting morality, flags and allies (ARTHUR-05 / RAFAEL-01)
   if (!state.activeEnemy && (bossesDefeated > 0 || state.localStage === 'epilogue')) {
+    const rep = state.reputation || { honra: 50, astucia: 50, compaixao: 50, temor: 20 };
+    const flags = state.consequenceFlags || [];
+    const hasParley = flags.some((f) => f.startsWith('parley_') || f.startsWith('subornou_'));
+    const hasCompanion = Boolean(state.hero.companionId);
+    const endingIdx = (state.messages.filter((m) => m.role === 'dm').length + state.turnCount) % 2;
+
+    if (rep.temor >= 60) {
+      return {
+        narration:
+          endingIdx === 0
+            ? `**Epílogo Sombrio:** Seu nome agora corre em sussurros por **${state.title}**. Com o chefe vencido pelo medo e aço, viajantes abrem caminho sem ousar encarar seus olhos${hasCompanion ? ' enquanto seu companheiro pondera até onde sua ambição irá' : ''}.`
+            : `As cinzas da sua passagem ainda esfriam em **${state.title}**. Você domina as rotas locais, mas as facções observam com receio — uma oportunidade de negociar no submundo da **Cidade** ou marchar para o próximo Ato.`,
+        skillCheck: null,
+        hpDelta: 0,
+        suggestions: ['Visitar a Cidade (submundo/mercado)', 'Descansar no Acampamento', 'Partir para o próximo cenário'],
+        nextLocalStage: 'epilogue',
+        nextLocalProgress: state.localStageProgress + 1,
+      };
+    }
+    if (rep.honra >= 60 || hasParley) {
+      return {
+        narration:
+          endingIdx === 0
+            ? `**Epílogo Heroico:** Os sinos ecoam pela estrada de **${state.title}**. ${hasParley ? 'Sua diplomacia poupou vidas e expôs a conspiração sem banho de sangue' : 'Sua coragem devolveu a paz às caravanas'}${hasCompanion ? ', e seu aliado ergue um brinde à sua liderança' : ''}.`
+            : `As pistas recolhidas em **${state.title}** apontam para uma ameaça maior além da fronteira. Os moradores oferecem respeito e descontos na **Cidade** antes de sua partida.`,
+        skillCheck: null,
+        hpDelta: 0,
+        suggestions: ['Visitar a Cidade para celebrar e negociar', 'Conversar com o grupo no Acampamento', 'Seguir para o próximo Ato'],
+        nextLocalStage: 'epilogue',
+        nextLocalProgress: state.localStageProgress + 1,
+      };
+    }
     return {
-      narration: `Com o chefe de **${state.title}** já derrotado, a tensão se dissipa. O despacho encontrado junto aos despojos aponta para novas intrigas em outra região — você pode explorar os arredores, visitar a **Cidade**, descansar no **Acampamento** ou partir para o próximo cenário no Salão Inicial.`,
+      narration:
+        endingIdx === 0
+          ? `**Epílogo de Sobrevivência:** O perigo maior de **${state.title}** foi contido, ainda que com cicatrizes e segredos não resolvidos. Cada escolha feita deixou marcas que ecoarão no próximo capítulo.`
+          : `O horizonte de **${state.title}** clareia devagar. Você pode revisar as **Repercussões** no Códice, recuperar forças no **Acampamento** ou avançar para um novo território.`,
       skillCheck: null,
       hpDelta: 0,
-      suggestions: [
-        'Procurar pistas sobre o próximo cenário',
-        'Visitar a Cidade para negociar tesouros',
-        'Descansar no Acampamento sob as estrelas',
-      ],
+      suggestions: ['Procurar pistas sobre o próximo cenário', 'Visitar a Cidade', 'Descansar no Acampamento'],
       nextLocalStage: 'epilogue',
       nextLocalProgress: state.localStageProgress + 1,
     };
@@ -246,25 +296,68 @@ export function generateLocalDMResponse(
     };
   }
 
-  // --- INTENT-FIRST ROUTER (BG3 Style: player's chosen approach ALWAYS matters first!) ---
+  // --- INTENT-FIRST ROUTER (BG3 Style: activeEnemy checked FIRST, clues deduplicated!) ---
+  const originReact = buildOriginNpcReaction(state.hero);
+  const exclusiveChoice = buildExclusiveApproach(state.scenarioKey, state.hero);
+  const discoveredClues = state.cluesDiscovered || [];
 
-  // 1. Specific questions / lore about the opening hook (helmet, courier, tower, dispatch)
-  if (/quem|elmo|despacho|mensagem|lacre|carta|torre|rastro|selo/.test(lower) && !/pegar|recolher|atacar/.test(lower)) {
+  // 0. If an enemy is actively confronting the hero, never deflect back to wax-seal clue!
+  if (state.activeEnemy && !/atacar|golpear|fugir/.test(lower)) {
     return {
-      narration: `Ao investigar de perto os vestígios em **${state.title}**, você nota a cera negra marcada com uma insígnia quebrada da guarda. Os rastros mostram que duas pessoas passaram com pressa rumo ao norte — uma delas ferida — e um batedor local pode saber quem pagou pela emboscada.`,
+      narration: `**${state.activeEnemy.name}** mantém a guarda alta diante de você! *"Sem distrações agora!"* — responda com aço, magia, intimidação ou negociação direta.`,
+      skillCheck: null,
+      hpDelta: 0,
+      suggestions: [
+        'Atacar com minha arma',
+        exclusiveChoice.label,
+        'Tentar fugir do combate',
+      ],
+    };
+  }
+
+  // 1. Specific questions / lore about the opening hook (NEVER loops or grants duplicate XP!)
+  if (/quem|elmo|despacho|mensagem|lacre|carta|torre|rastro|selo/.test(lower) && !/pegar|recolher|atacar/.test(lower)) {
+    const sealClueId = `lacre_${state.scenarioKey}`;
+    if (discoveredClues.includes(sealClueId)) {
+      const followUpPool = [
+        `Você já decifrou a marca de cera negra deste local. Reexaminando o verso à luz ${getWorldTimePhase(state.worldTime).phrase}, percebe que **não há mais nada no lacre** — as respostas reais estão com quem vigia a ponte à frente.`,
+        `O despacho já foi registrado no seu Códice. ${originReact.line} Seguir os rastros rumo à passagem ou abordar o guarda abrirá o próximo ato.`,
+      ];
+      return {
+        narration: followUpPool[state.turnCount % followUpPool.length],
+        skillCheck: null,
+        hpDelta: 0,
+        suggestions: [
+          'Avançar pelos rastros rumo à ponte',
+          exclusiveChoice.label,
+          'Confrontar quem vigia a passagem',
+        ],
+        nextLocalStage: stageInfo.stage === 'exploration' ? 'encounter' : stageInfo.stage,
+        nextLocalProgress: stageInfo.progress,
+      };
+    }
+
+    return {
+      narration: `Ao investigar de perto os vestígios em **${state.title}**, você nota a cera negra marcada com uma insígnia quebrada da guarda. ${originReact.line} Os rastros mostram duas pessoas seguindo com pressa rumo ao norte — uma delas ferida.`,
       skillCheck: {
         stat: 'INT',
         label: 'Análise do Selo & Rastros',
-        dc: 11,
+        dc: Math.max(9, 11 + originReact.dcDelta),
         reason: 'Identificar a origem da insígnia e o tempo desde a emboscada.',
         skill: 'Investigação',
       },
       hpDelta: 0,
       xpDelta: 12,
+      clueId: sealClueId,
+      consequenceFlag: 'inspecionou_lacre_inicial',
+      codexEntry: {
+        name: 'Selo de Cera Negra',
+        note: `Despacho lacrado encontrado em ${state.title} com marca partida da guarda.`,
+      },
       suggestions: [
         'Seguir os rastros discretamente',
+        exclusiveChoice.label,
         'Interrogar quem vigia a ponte',
-        'Guardar o despacho e procurar atalho',
       ],
       nextLocalStage: stageInfo.stage,
       nextLocalProgress: stageInfo.progress,
@@ -442,16 +535,20 @@ export function generateLocalDMResponse(
         : { stat: 'DES' as const, label: 'Furtividade & Prontidão', skill: 'Furtividade' as const };
 
   return {
-    narration: fallbackPool[pickIdx],
+    narration: `${fallbackPool[pickIdx]} ${originReact.line}`,
     skillCheck: {
       stat: toneCheck.stat,
       label: toneCheck.label,
-      dc: 12,
+      dc: Math.max(10, 12 + originReact.dcDelta),
       reason: 'Mover-se com segurança e perceber perigos no caminho.',
       skill: toneCheck.skill,
     },
     hpDelta: 0,
-    suggestions: ['Investigar pistas ao redor', 'Recolher suprimentos úteis', 'Avançar rumo ao próximo marco'],
+    suggestions: [
+      'Investigar pistas ao redor',
+      exclusiveChoice.label,
+      'Avançar rumo ao próximo marco',
+    ],
     nextLocalStage: stageInfo.stage,
     nextLocalProgress: stageInfo.progress,
   };

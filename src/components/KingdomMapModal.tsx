@@ -25,7 +25,7 @@ export function KingdomMapModal({ open, title, nodes, onClose, onTravel }: Kingd
   });
 
   return (
-    <Modal open={open} onClose={onClose} title={`🗺 Mapa — ${title}`} maxWidthClass="max-w-xl">
+    <Modal open={open} onClose={onClose} title={`Mapa — ${title}`} maxWidthClass="max-w-xl">
       <div className="flex flex-col gap-3 p-5">
         <p className="text-xs italic text-[var(--text-sub)]">
           Clique em qualquer região descoberta para viajar até lá (envia a ação de viagem ao Mestre
@@ -71,7 +71,7 @@ export function KingdomMapModal({ open, title, nodes, onClose, onTravel }: Kingd
                     fill={isCurrent ? '#1b120b' : '#f3e6ca'}
                     fontWeight="bold"
                   >
-                    {isCurrent ? '★' : isLocked ? '🔒' : '✦'}
+                    {isCurrent ? '★' : isLocked ? '×' : '✦'}
                   </text>
                   <text
                     x={node.x}

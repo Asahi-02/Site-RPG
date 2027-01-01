@@ -218,3 +218,119 @@ export function BookOpenEmblem({ className = '', size = 14 }: EmblemProps) {
     </svg>
   );
 }
+
+export function SunEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.24" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  );
+}
+
+export function MoonEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.7 6.7 0 0 0 10.5 10.5Z" fill="currentColor" fillOpacity="0.22" />
+    </svg>
+  );
+}
+
+export function DawnEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden="true">
+      <path d="M3 18h18M6 14a6 6 0 0 1 12 0" fill="currentColor" fillOpacity="0.18" />
+      <path d="M12 4v3M5.6 7.6l2 2M18.4 7.6l-2 2M8 21h8" />
+    </svg>
+  );
+}
+
+export function DuskEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden="true">
+      <path d="M3 17h18M7 17a5 5 0 0 1 10 0" fill="currentColor" fillOpacity="0.18" />
+      <path d="M12 9V5M9.5 7.5 12 10l2.5-2.5M6 20h12" />
+    </svg>
+  );
+}
+
+export function FogEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden="true">
+      <path d="M4 10h16M2 14h14M6 18h15" />
+      <path d="M7 6a4 4 0 0 1 7.6-1.4A3.5 3.5 0 0 1 19 8" opacity="0.65" />
+    </svg>
+  );
+}
+
+export function StormEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M6 15h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.2 6 3.5 3.5 0 0 0 6 15Z" fill="currentColor" fillOpacity="0.16" />
+      <path d="m13 15-2 4h3l-2 3" />
+    </svg>
+  );
+}
+
+export function LampEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V18h6v-1.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2Z" fill="currentColor" fillOpacity="0.2" />
+    </svg>
+  );
+}
+
+export function PaletteEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h6a3 3 0 0 0 3-3A6 6 0 0 0 12 3Z" fill="currentColor" fillOpacity="0.18" />
+      <circle cx="8" cy="10" r="1" fill="currentColor" />
+      <circle cx="11" cy="7" r="1" fill="currentColor" />
+      <circle cx="15" cy="7.5" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function SaveEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M5 3h11l4 4v14H5V3Z" fill="currentColor" fillOpacity="0.16" />
+      <path d="M8 3v6h8V3M8 21v-7h8v7" />
+    </svg>
+  );
+}
+
+export function MapEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" className={className} aria-hidden="true">
+      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" fill="currentColor" fillOpacity="0.16" />
+      <path d="M9 3v15M15 6v15" />
+    </svg>
+  );
+}
+
+export function DropletEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 3s6 6.8 6 11a6 6 0 1 1-12 0c0-4.2 6-11 6-11Z" fill="currentColor" fillOpacity="0.28" />
+    </svg>
+  );
+}
+
+export function HeartEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 20s-7.5-4.8-9-9.5A5.2 5.2 0 0 1 12 6.8a5.2 5.2 0 0 1 9 3.7C19.5 15.2 12 20 12 20Z" fill="currentColor" fillOpacity="0.28" />
+    </svg>
+  );
+}
+
+export function AlertEmblem({ className = '', size = 14 }: EmblemProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 3 2.5 20h19L12 3Z" fill="currentColor" fillOpacity="0.2" />
+      <path d="M12 9v5M12 17h.01" />
+    </svg>
+  );
+}

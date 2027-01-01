@@ -38,6 +38,7 @@ export function SettingsModal({
   const [literaryRegister, setLiteraryRegister] = useState(settings.literaryRegister || 'cinematografico');
   const [audioProfile, setAudioProfile] = useState(settings.audioProfile || 'full');
   const [criticalEffectsExtra, setCriticalEffectsExtra] = useState(settings.criticalEffectsExtra !== false);
+  const [showCampApprovalSpoilers, setShowCampApprovalSpoilers] = useState(Boolean(settings.showCampApprovalSpoilers));
   const [showKeyGuide, setShowKeyGuide] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -64,6 +65,7 @@ export function SettingsModal({
     setLiteraryRegister(settings.literaryRegister || 'cinematografico');
     setAudioProfile(settings.audioProfile || 'full');
     setCriticalEffectsExtra(settings.criticalEffectsExtra !== false);
+    setShowCampApprovalSpoilers(Boolean(settings.showCampApprovalSpoilers));
     setTestResult(null);
   }, [open, settings]);
 
@@ -90,6 +92,7 @@ export function SettingsModal({
       literaryRegister,
       audioProfile,
       criticalEffectsExtra,
+      showCampApprovalSpoilers,
     });
     onClose();
   };
@@ -389,6 +392,10 @@ export function SettingsModal({
           <label className="flex cursor-pointer items-center gap-1.5 sm:col-span-2">
             <input type="checkbox" checked={criticalEffectsExtra} onChange={(e) => setCriticalEffectsExtra(e.target.checked)} className="accent-[var(--gold-primary)]" />
             Críticos Extras (Sangramento / Exposto)
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5 sm:col-span-3">
+            <input type="checkbox" checked={showCampApprovalSpoilers} onChange={(e) => setShowCampApprovalSpoilers(e.target.checked)} className="accent-[var(--gold-primary)]" />
+            Mostrar spoilers de afinidade (+5/-5) nos diálogos do Acampamento
           </label>
         </div>
 

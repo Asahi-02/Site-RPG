@@ -267,8 +267,8 @@ export const CLASSES_55E: Class55e[] = [
     skillChoices: ['Atletismo', 'Intimidação', 'Lidar com Animais', 'Natureza', 'Percepção', 'Sobrevivência'],
     recommendedPointBuy: { FOR: 15, DES: 13, CON: 14, INT: 8, SAB: 12, CAR: 10 },
     equipmentPackages: [
-      { id: 'ba1', label: 'Machado de Batalha', desc: 'Fúria implacável.', equipped: { melee: 'Machado de Batalha', armor: 'Gibão de Couro' } },
-      { id: 'ba2', label: 'Martelo + Lanças', desc: 'Impacto devastador.', equipped: { melee: 'Martelo de Guerra', ranged: 'Arco Curto de Caça' } },
+      { id: 'ba1', label: 'Machado de Batalha (Sem Armadura)', desc: 'Defesa Sem Armadura (10+DES+CON) e fúria implacável.', equipped: { melee: 'Machado de Batalha' } },
+      { id: 'ba2', label: 'Martelo + Arco Curto', desc: 'Impacto devastador.', equipped: { melee: 'Martelo de Guerra', ranged: 'Arco Curto de Caça' } },
     ],
     isCaster: false,
     cantrips: [],

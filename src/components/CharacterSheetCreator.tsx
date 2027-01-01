@@ -51,6 +51,13 @@ import { encodeHeroBuildCode, decodeHeroBuildCode } from '../engine/metaProgress
 import { ClassTreePanel } from './ClassTreePanel';
 import { CharacterStudio } from './character/CharacterStudio';
 import { DEFAULT_APPEARANCE } from './character/CharacterAvatarRenderer';
+import {
+  BookOpenEmblem,
+  CoinEmblem,
+  DiceEmblem,
+  PaletteEmblem,
+  SaveEmblem,
+} from './icons/UiEmblems';
 import { HeroPortrait, PORTRAIT_OPTIONS } from './icons/HeroPortrait';
 
 export interface CharacterDraft {
@@ -412,8 +419,8 @@ export function CharacterSheetCreator({
       {/* Biblioteca de Fichas Salvas */}
       <section className="ornate-frame flex flex-col gap-3 rounded-lg bg-[var(--bg-scroll)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-heading text-xs font-bold tracking-widest uppercase text-[var(--border-brass-bright)]">
-            📚 Biblioteca de Fichas Salvas ({savedSheets.length})
+          <h3 className="font-heading inline-flex items-center gap-1.5 text-xs font-bold tracking-widest uppercase text-[var(--border-brass-bright)]">
+            <BookOpenEmblem size={13} /> Biblioteca de Fichas Salvas ({savedSheets.length})
           </h3>
           <button
             type="button"
@@ -540,9 +547,10 @@ export function CharacterSheetCreator({
                     type="button"
                     onClick={handleRandomName}
                     title="Gerar nome medieval aleatório"
-                    className="font-heading shrink-0 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-2 text-xs text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
+                    aria-label="Gerar nome medieval aleatório"
+                    className="font-heading inline-flex shrink-0 cursor-pointer items-center justify-center rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-2 text-xs text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
                   >
-                    🎲
+                    <DiceEmblem size={14} />
                   </button>
                 </div>
               </label>
@@ -631,8 +639,8 @@ export function CharacterSheetCreator({
             {/* Retrato */}
             <div className="rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)]/60 p-3">
               <div className="mb-2 flex items-center justify-between">
-                <span className="font-heading text-[11px] font-bold uppercase text-[var(--border-brass-bright)]">
-                  🎨 Estúdio Visual (Retrato & Paper-Doll Vivo)
+                <span className="font-heading inline-flex items-center gap-1.5 text-[11px] font-bold uppercase text-[var(--border-brass-bright)]">
+                  <PaletteEmblem size={13} /> Estúdio Visual (Retrato & Paper-Doll Vivo)
                 </span>
                 <button
                   type="button"
@@ -765,9 +773,9 @@ export function CharacterSheetCreator({
                 <button
                   type="button"
                   onClick={handleRoll4d6}
-                  className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
+                  className="font-heading inline-flex cursor-pointer items-center gap-1.5 rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
                 >
-                  🎲 Rolar 4d6
+                  <DiceEmblem size={12} /> Rolar 4d6
                 </button>
               </div>
             </div>
@@ -872,7 +880,9 @@ export function CharacterSheetCreator({
                   V. Equipamento Inicial (8 Espaços) & Ouro
                 </h3>
                 <label className="flex items-center gap-2 text-xs text-[var(--text-sub)]">
-                  <span className="font-heading uppercase">🪙 Ouro Inicial:</span>
+                  <span className="font-heading inline-flex items-center gap-1 uppercase">
+                    <CoinEmblem size={13} className="text-amber-300" /> Ouro Inicial:
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -1079,9 +1089,9 @@ export function CharacterSheetCreator({
             <button
               type="button"
               onClick={handleSaveToLibrary}
-              className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-4 py-2 text-xs font-bold uppercase text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
+              className="font-heading inline-flex cursor-pointer items-center justify-center gap-1.5 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-4 py-2 text-xs font-bold uppercase text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
             >
-              💾 Salvar na Biblioteca
+              <SaveEmblem size={13} /> Salvar na Biblioteca
             </button>
             <button
               type="button"

@@ -4,6 +4,7 @@ import { GLOSSARY_TERMS } from '../data/achievements';
 interface RichNarrationProps {
   text: string;
   typewriter?: boolean;
+  enableDropcap?: boolean;
   onFinishTyping?: () => void;
   highlightQuery?: string;
 }
@@ -86,6 +87,7 @@ function highlightText(text: string, query?: string) {
 export function RichNarration({
   text,
   typewriter = false,
+  enableDropcap = false,
   onFinishTyping,
   highlightQuery,
 }: RichNarrationProps) {
@@ -126,7 +128,15 @@ export function RichNarration({
   }, [typewriter, visibleLen, text.length]);
 
   const isTyping = typewriter && visibleLen < text.length;
-  const shown = isTyping ? text.slice(0, visibleLen) : text;
+  const rawShown = isTyping ? text.slice(0, visibleLen) : text;
+  // Strip any unclosed trailing markdown delimiter while typing so raw "**" never blinks
+  const shown = isTyping
+    ? rawShown.replace(/\*{1,2}(?=[^*]*$)/g, (m, idx, full) => {
+        const prefix = full.slice(0, idx);
+        const count = (prefix.match(/\*/g) || []).length;
+        return count % 2 === 0 ? '' : m;
+      })
+    : rawShown;
   const paragraphs = shown.split(/\n+/).filter(Boolean);
 
   return (
@@ -138,7 +148,7 @@ export function RichNarration({
         }
       }}
       title={isTyping ? 'Clique para revelar todo o texto imediatamente' : undefined}
-      className={`dropcap-prose space-y-2 leading-relaxed text-[var(--text-ink)] ${
+      className={`${enableDropcap ? 'dropcap-prose ' : ''}space-y-2 leading-relaxed text-[var(--text-ink)] ${
         isTyping ? 'cursor-pointer' : ''
       }`}
     >

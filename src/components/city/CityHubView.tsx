@@ -3,6 +3,7 @@ import { BAG_EXPANSION_TIERS, CRAFTING_RECIPES, ITEM_SETS, MATERIAL_CATALOG, RUN
 import { INITIAL_CONTRACTS, INITIAL_FACTIONS, TAVERN_RUMORS } from '../../data/worldContent';
 import { statMod } from '../../data/items';
 import { rollDie } from '../../data/rules';
+import { PORTRAIT_ART } from '../../utils/assets';
 import type { CampaignState, InventoryItem } from '../../types/rpg';
 
 interface CityHubViewProps {
@@ -24,6 +25,9 @@ interface CityHubViewProps {
   onTurnInTrophy?: (trophyName: string) => void;
   onReturnExploration: () => void;
   onLogMessage: (text: string) => void;
+  onAcceptContract?: (contractId: string, title: string, acceptedAtDefeated: number) => void;
+  onTrackContract?: (contractId: string | null) => void;
+  onClaimContract?: (contractId: string, title: string, rewardGold: number, rewardXp: number, factionId?: 'guarda' | 'guilda' | 'arcano' | 'sombras') => void;
 }
 
 export function CityHubView({
@@ -45,13 +49,33 @@ export function CityHubView({
   onTurnInTrophy,
   onReturnExploration,
   onLogMessage,
+  onAcceptContract,
+  onTrackContract,
+  onClaimContract,
 }: CityHubViewProps) {
   const [tab, setTab] = useState<'tavern' | 'forge' | 'alchemy' | 'market' | 'contracts' | 'temple'>('tavern');
   const [wager, setWager] = useState(10);
   const [diceMsg, setDiceMsg] = useState<string | null>(null);
-  const [contracts, setContracts] = useState<
-    Array<(typeof INITIAL_CONTRACTS)[number] & { acceptedAtDefeated?: number }>
-  >(INITIAL_CONTRACTS);
+  const activeContracts = state.activeContracts || [];
+  const completedContracts = state.completedContracts || [];
+  const contractProgress = state.contractProgress || {};
+  const trackedContractId = state.trackedContractId || null;
+  const contracts = INITIAL_CONTRACTS.map((ct) => {
+    const status: 'disponivel' | 'ativo' | 'concluido' = completedContracts.includes(ct.id)
+      ? 'concluido'
+      : activeContracts.includes(ct.id)
+        ? 'ativo'
+        : 'disponivel';
+    const acceptedAtDefeated = contractProgress[ct.id] ?? 0;
+    const targetKills = ct.id === 'bounty_bandits' ? 3 : ct.id === 'bounty_crypt' ? 1 : 0;
+    const progress =
+      targetKills > 0
+        ? Math.max(0, Math.min(targetKills, (state.enemiesDefeated || 0) - acceptedAtDefeated))
+        : status === 'ativo'
+          ? 1
+          : 0;
+    return { ...ct, status, acceptedAtDefeated, targetKills, progress };
+  });
   const [discountPct, setDiscountPct] = useState(0);
   const [cityNotice, setCityNotice] = useState<string | null>(null);
   const [loanDebt, setLoanDebt] = useState(state.loanBalance || 0);
@@ -78,26 +102,43 @@ export function CityHubView({
   const isNight = state.worldTime === 'Noite';
   const honor = state.reputation?.honra ?? 50;
   const fear = state.reputation?.temor ?? 20;
+  const guildRep = state.factionReputation?.guilda ?? 50;
+  const guardRep = state.factionReputation?.guarda ?? 50;
   const bossesDown = state.bossesDefeatedCount ?? 0;
+  // Unified tiered reputation + haggle discount across ALL city tabs (MARINA-08)
+  const repBonusPct = guildRep >= 80 ? 30 : guildRep >= 65 ? 20 : guildRep >= 55 ? 10 : 0;
+  const effectiveDiscountPct = Math.min(35, Math.max(discountPct, repBonusPct));
   const priceWithDiscount = (base: number) =>
-    discountPct > 0 ? Math.max(1, Math.round(base * (1 - discountPct / 100))) : base;
-  const honorTempleDiscount = honor >= 65 ? 12 : 15;
+    effectiveDiscountPct > 0 ? Math.max(1, Math.round(base * (1 - effectiveDiscountPct / 100))) : base;
+  const honorTempleDiscount = guardRep >= 65 || honor >= 65 ? 12 : 15;
   const finalTempleCost = priceWithDiscount(honorTempleDiscount);
+  const weatherLine =
+    state.weather === 'Tempestade'
+      ? 'Chuva forte lá fora, moedas na mesa.'
+      : state.weather === 'Nevoeiro'
+        ? 'Névoa espessa cobre a estrada lá fora.'
+        : state.weather === 'Neve'
+          ? 'O frio e a neve apertam lá fora — aproxime-se da lareira.'
+          : isNight
+            ? 'Noite estrelada e céu limpo lá fora.'
+            : 'Sol claro e movimento tranquilo na praça lá fora.';
 
   const MERCHANT_NPCS = {
     tavern: {
       name: 'Marta Cinza-Velha',
       role: 'Estalajadeira',
+      portrait: PORTRAIT_ART.clericBard,
       line:
         bossesDown > 0
           ? '“Sua fama chegou antes da poeira da estrada! Hoje o primeiro copo vai por minha conta.”'
           : fear >= 50
             ? '“Fale baixo neste salão… ouvi dizer que você não poupa quem atravessa seu caminho.”'
-            : '“Chuva lá fora, moedas na mesa. Que notícias traz de Valedor?”',
+            : `“${weatherLine} Que notícias traz de Valedor?”`,
     },
     forge: {
       name: 'Doran Forja-Negra',
       role: 'Ferreiro Anão',
+      portrait: PORTRAIT_ART.dwarfWarrior,
       line:
         honor >= 65
           ? '“Um herói de palavra merece aço sem trinca. Dê-me ferro bruto e farei milagres.”'
@@ -106,6 +147,7 @@ export function CityHubView({
     alchemy: {
       name: 'Selene Musgo-Verde',
       role: 'Alquimista',
+      portrait: PORTRAIT_ART.humanMage,
       line:
         isNight
           ? '“À noite as raízes lunares brilham mais forte. Olhe os elixires com calma.”'
@@ -114,9 +156,10 @@ export function CityHubView({
     market: {
       name: 'Bram, o Mercador',
       role: 'Comerciante Itinerante',
+      portrait: PORTRAIT_ART.humanWarrior,
       line:
-        discountPct > 0
-          ? '“Maldito carisma… leve seu desconto antes que eu mude de ideia!”'
+        effectiveDiscountPct > 0
+          ? `“Maldito carisma… leve seus -${effectiveDiscountPct}% de desconto antes que eu mude de ideia!”`
           : bossesDown > 0
             ? '“Ouvi sobre sua vitória na ponte! Quer trocar algum troféu raro?”'
             : '“Tudo que um viajante precisa — por um preço justo, claro.”',
@@ -124,6 +167,7 @@ export function CityHubView({
     contracts: {
       name: 'Vesper, o Escrivão',
       role: 'Guarda da Guilda',
+      portrait: PORTRAIT_ART.elfRanger,
       line:
         bossesDown > 0
           ? '“Os quadros foram atualizados após sua caçada. Novos contratos esperam!”'
@@ -132,8 +176,9 @@ export function CityHubView({
     temple: {
       name: 'Irmão Aldous',
       role: 'Sacerdote do Sol',
+      portrait: PORTRAIT_ART.dwarfMage,
       line:
-        honor >= 65
+        honor >= 65 || guardRep >= 65
           ? '“A luz reconhece sua honra. Concedo-lhe nossa bênção com tarifa reduzida.”'
           : '“Ferimentos do corpo e dívidas da alma: o templo tem remédio para ambos.”',
     },
@@ -233,40 +278,60 @@ export function CityHubView({
         </div>
       )}
 
-      {/* NPC Reativo da Aba Atual (ARTHUR-06) */}
-      <div className="flex items-start gap-3 rounded-md border border-[var(--border-brass)]/70 bg-[var(--bg-inset)] px-3 py-2 text-xs">
-        <span className="font-heading flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#cfa246] bg-[#2a1a0f] text-sm font-bold text-[#f2c96b]">
-          {activeNpc.name.charAt(0)}
-        </span>
+      {/* NPC Reativo da Aba Atual com Retrato Ilustrado (HELENA-04 / ARTHUR-06) */}
+      <div className="flex shrink-0 items-start gap-3 rounded-md border border-[var(--border-brass)]/70 bg-[var(--bg-inset)] px-3 py-2 text-xs">
+        <img
+          src={activeNpc.portrait}
+          alt={activeNpc.name}
+          className="h-12 w-12 shrink-0 rounded-full border-2 border-[#cfa246] object-cover object-top shadow-md"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <strong className="font-heading text-[11px] uppercase text-[#f2c96b]">{activeNpc.name}</strong>
             <span className="text-[10px] text-[var(--text-faint)]">• {activeNpc.role}</span>
+            {effectiveDiscountPct > 0 && (
+              <span className="rounded border border-emerald-400/60 bg-emerald-950/60 px-1.5 py-px text-[9.5px] font-bold text-emerald-200">
+                -{effectiveDiscountPct}%
+              </span>
+            )}
           </div>
           <p className="italic text-[var(--text-sub)]">{activeNpc.line}</p>
         </div>
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto pb-1 md:grid md:grid-cols-6 md:overflow-visible md:pb-0">
+      {/* CLARA-01 / DIEGO-01: Grade 3x2 tátil no Mobile (>=44px), nunca colapsa a 4px! */}
+      <div
+        role="tablist"
+        aria-label="Estabelecimentos da Cidade"
+        className="grid shrink-0 grid-cols-3 gap-1.5 sm:grid-cols-6"
+      >
         {[
-          { id: 'tavern' as const, label: 'Taverna' },
-          { id: 'forge' as const, label: 'Ferreiro' },
-          { id: 'alchemy' as const, label: 'Alquimia' },
-          { id: 'market' as const, label: 'Mercado' },
-          { id: 'contracts' as const, label: 'Contratos' },
-          { id: 'temple' as const, label: 'Templo' },
+          { id: 'tavern' as const, label: 'Taverna', badge: isNight },
+          { id: 'forge' as const, label: 'Ferreiro', badge: false },
+          { id: 'alchemy' as const, label: 'Alquimia', badge: false },
+          { id: 'market' as const, label: 'Mercado', badge: effectiveDiscountPct > 0 },
+          { id: 'contracts' as const, label: 'Contratos', badge: contracts.some((c) => c.status === 'disponivel') },
+          { id: 'temple' as const, label: 'Templo', badge: state.hero.hp < state.hero.maxHp },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
+            role="tab"
+            aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`font-heading min-h-[40px] shrink-0 cursor-pointer rounded px-3 py-1.5 text-[10.5px] font-bold uppercase md:min-h-0 md:px-2 ${
+            className={`font-heading relative flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center rounded px-2 py-2 text-[10px] font-bold uppercase transition ${
               tab === t.id
-                ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
-                : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
+                ? 'btn-brass'
+                : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)] hover:border-[var(--border-brass)]'
             }`}
           >
             {t.label}
+            {t.badge && tab !== t.id && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-400"
+              />
+            )}
           </button>
         ))}
       </div>
@@ -388,14 +453,22 @@ export function CityHubView({
                     onClick={() => {
                       const target = equippedItems[0];
                       if (!target) return;
-                      if (onSpendGold(20, `Aplicar ${rune.name}`)) {
+                      const runeCost = priceWithDiscount(20);
+                      if (onSpendGold(runeCost, `Aplicar ${rune.name}`)) {
                         onApplyRune(target.id, rune.name, rune.atkBonus, rune.acBonus);
-                        notify(`✦ ${rune.name} gravada em ${target.name}!`);
+                        notify(`✦ ${rune.name} gravada em ${target.name} (-${runeCost} PO)!`);
                       }
                     }}
                     className="font-heading shrink-0 cursor-pointer rounded border border-indigo-400 px-2 py-1 text-[10px] font-bold text-indigo-200 disabled:opacity-40"
                   >
-                    20 PO
+                    {effectiveDiscountPct > 0 ? (
+                      <>
+                        <s className="mr-1 opacity-60">20</s>
+                        {priceWithDiscount(20)} PO
+                      </>
+                    ) : (
+                      '20 PO'
+                    )}
                   </button>
                 </div>
               ))}
@@ -413,15 +486,25 @@ export function CityHubView({
                   type="button"
                   disabled={!onUpgradeItem || (materials['Ferro Bruto'] || 0) < 1}
                   onClick={() => {
-                    if (onSpendGold(25, `Aprimorar ${item.name}`)) {
+                    const upgCost = priceWithDiscount(25);
+                    if (onSpendGold(upgCost, `Aprimorar ${item.name}`)) {
                       onConsumeMaterial('Ferro Bruto', 1);
                       onUpgradeItem?.(item.id);
-                      notify(`${item.name} aprimorado (+1 ATQ/CA)!`);
+                      notify(`${item.name} aprimorado (+1 ATQ/CA) por ${upgCost} PO!`);
                     }
                   }}
                   className="cursor-pointer rounded border border-amber-500/50 bg-amber-950/30 px-2 py-1 text-[10px] font-bold text-amber-200 disabled:opacity-40"
                 >
-                  ⬆ {item.name} (25 PO + 1 Ferro)
+                  ⬆ {item.name} (
+                  {effectiveDiscountPct > 0 ? (
+                    <>
+                      <s className="mr-0.5 opacity-60">25</s>
+                      {priceWithDiscount(25)}
+                    </>
+                  ) : (
+                    '25'
+                  )}{' '}
+                  PO + 1 Ferro)
                 </button>
               ))}
               {nextBagTier && onExpandBag && (
@@ -640,45 +723,82 @@ export function CityHubView({
             <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
               Quadro de Contratos & Recompensas
             </h4>
-            {contracts.map((ct) => (
-              <div key={ct.id} className="flex items-center justify-between gap-2 rounded bg-[var(--bg-scroll)] p-2.5">
-                <div>
-                  <strong className="font-heading block text-[var(--text-ink)]">{ct.title}</strong>
-                  <span className="block text-[10px] text-[var(--text-sub)]">{ct.target}</span>
-                  <span className="text-[10px] text-amber-300">
-                    +{ct.rewardGold} PO • +{ct.rewardXp} XP
-                  </span>
+            {contracts.map((ct) => {
+              const readyToClaim = ct.status === 'ativo' && (ct.targetKills === 0 || ct.progress >= ct.targetKills);
+              const isTracked = trackedContractId === ct.id;
+              return (
+                <div key={ct.id} className="flex flex-col gap-2 rounded bg-[var(--bg-scroll)] p-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <strong className="font-heading block text-[var(--text-ink)]">{ct.title}</strong>
+                      <span className="block text-[10px] text-[var(--text-sub)]">{ct.target}</span>
+                      <span className="text-[10px] text-amber-300">
+                        +{ct.rewardGold} PO • +{ct.rewardXp} XP
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 flex-col gap-1">
+                      <button
+                        type="button"
+                        disabled={ct.status === 'concluido' || (ct.status === 'ativo' && !readyToClaim)}
+                        onClick={() => {
+                          if (ct.status === 'disponivel') {
+                            onAcceptContract?.(ct.id, ct.title, state.enemiesDefeated || 0);
+                            notify(`Contrato aceito: ${ct.title}`);
+                          } else if (readyToClaim) {
+                            onClaimContract?.(ct.id, ct.title, ct.rewardGold, ct.rewardXp, ct.factionId);
+                            notify(`Contrato entregue! +${ct.rewardGold} PO e +${ct.rewardXp} XP!`);
+                          }
+                        }}
+                        className="font-heading min-h-[36px] cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {ct.status === 'disponivel'
+                          ? 'Aceitar'
+                          : ct.status === 'concluido'
+                            ? '✓ Pago'
+                            : readyToClaim
+                              ? 'Entregar'
+                              : `${ct.progress}/${ct.targetKills}`}
+                      </button>
+                      {ct.status === 'ativo' && onTrackContract && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onTrackContract(isTracked ? null : ct.id);
+                            notify(isTracked ? 'Rastreamento removido.' : `Rastreando "${ct.title}" no Mapa!`);
+                          }}
+                          className={`font-heading min-h-[32px] cursor-pointer rounded border px-2 py-0.5 text-[9.5px] font-bold uppercase ${
+                            isTracked
+                              ? 'border-emerald-400 bg-emerald-950/40 text-emerald-200'
+                              : 'border-[var(--border-brass)] bg-[var(--bg-inset)] text-[var(--border-brass-bright)]'
+                          }`}
+                        >
+                          {isTracked ? 'Rastreando' : 'Rastrear'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {ct.status === 'ativo' && ct.targetKills > 0 && (
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex justify-between text-[9.5px] text-[var(--text-faint)]">
+                        <span>Progresso de Caça</span>
+                        <strong className={readyToClaim ? 'text-emerald-300' : 'text-amber-200'}>
+                          {ct.progress}/{ct.targetKills}
+                        </strong>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/45">
+                        <div
+                          className="h-full transition-all"
+                          style={{
+                            width: `${Math.min(100, Math.round((ct.progress / ct.targetKills) * 100))}%`,
+                            backgroundColor: readyToClaim ? '#34d399' : '#f59e0b',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  disabled={ct.status === 'concluido'}
-                  onClick={() => {
-                    if (ct.status === 'disponivel') {
-                      setContracts((cs) =>
-                        cs.map((x) =>
-                          x.id === ct.id
-                            ? { ...x, status: 'ativo', acceptedAtDefeated: state.enemiesDefeated || 0 }
-                            : x,
-                        ),
-                      );
-                      notify(`Contrato aceito: ${ct.title}`);
-                    } else {
-                      const killsSince = (state.enemiesDefeated || 0) - (ct.acceptedAtDefeated ?? 0);
-                      if (ct.id === 'bounty_bandits' && killsSince < 2) {
-                        notify(`Derrote mais ${2 - killsSince} inimigo(s) após aceitar este contrato para entregar!`);
-                        return;
-                      }
-                      setContracts((cs) => cs.map((x) => (x.id === ct.id ? { ...x, status: 'concluido' } : x)));
-                      onEarnGold(ct.rewardGold, ct.title);
-                      notify(`Contrato entregue! +${ct.rewardGold} PO!`);
-                    }
-                  }}
-                  className="font-heading shrink-0 cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)] disabled:opacity-40"
-                >
-                  {ct.status === 'disponivel' ? 'Aceitar' : ct.status === 'ativo' ? 'Entregar' : '✓ Pago'}
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </section>
 
           <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3 text-xs">
@@ -727,10 +847,25 @@ export function CityHubView({
             </button>
             <button
               type="button"
-              onClick={onRespecTalents}
+              onClick={() => {
+                const respecCost = priceWithDiscount(25);
+                if (onSpendGold(respecCost, 'Redistribuir Talentos')) {
+                  onRespecTalents();
+                  notify(`Talentos redistribuídos (-${respecCost} PO)!`);
+                }
+              }}
               className="font-heading cursor-pointer rounded border border-indigo-400/60 bg-indigo-950/40 px-3 py-2 font-bold uppercase text-indigo-200"
             >
-              Redistribuir Talentos (25 PO)
+              Redistribuir Talentos (
+              {effectiveDiscountPct > 0 ? (
+                <>
+                  <s className="mr-1 opacity-60">25 PO</s>
+                  {priceWithDiscount(25)} PO
+                </>
+              ) : (
+                '25 PO'
+              )}
+              )
             </button>
             <button
               type="button"

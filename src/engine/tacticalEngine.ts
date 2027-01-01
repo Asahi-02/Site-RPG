@@ -11,6 +11,7 @@ import type {
 import type { Enemy, Hero } from '../types/rpg';
 import { computeEquipmentTotals, statMod } from '../data/items';
 import { rollDie } from '../data/rules';
+import { computeWeaponAttackBonus } from './srd52/heroSelectors';
 import { generateId } from '../utils/id';
 
 export const GRID_W = 10;
@@ -47,14 +48,13 @@ export function generateArenaTiles(biome: ArenaBiome): TacticalTile[][] {
         } else if (x === 2 && y === 6) {
           terrain = 'high_ground';
           elevation = 1;
-        } else if (
-          (x === 5 && (y === 0 || y === 7)) ||
-          (x === 6 && y === 0) ||
-          (x === 7 && y === 0) ||
-          (x === 8 && y === 0)
-        ) {
+        } else if (x === 5 && (y === 0 || y === 7)) {
+          // Calibrated to map-road.jpg bridge river crossing (zero water on dry grass/trees!)
           terrain = 'water';
           objectLabel = 'Rio da Ponte';
+        } else if ((x === 4 || x === 5) && y >= 2 && y <= 5) {
+          terrain = 'bridge';
+          objectLabel = 'Ponte de Pedra';
         }
       } else if (biome === 'citadel') {
         if ((x === 3 && y === 2) || (x === 3 && y === 5) || (x === 6 && y === 2) || (x === 6 && y === 5)) {
@@ -80,8 +80,8 @@ export function generateArenaTiles(biome: ArenaBiome): TacticalTile[][] {
           elevation = 1;
         }
       } else if (biome === 'ship') {
+        // Calibrated to map-ship.jpg dry wooden deck (zero water tile at dry plank 5,4!)
         if (x === 4 && (y === 2 || y === 5)) terrain = 'pillar';
-        else if (x === 5 && y === 4) terrain = 'water';
         else if (x === 6 && y === 2) {
           terrain = 'barrel';
           objectLabel = 'Barril de Pólvora';
@@ -257,13 +257,13 @@ export function checkElementalCombo(
   element: DamageElement,
 ): { newTerrain?: TerrainType; bonusDamage: number; label?: string } {
   if (tile.terrain === 'oil' && element === 'fogo') {
-    return { newTerrain: 'fire', bonusDamage: 6, label: '💥 COMBO: Óleo + Fogo! Explosão em chamas (+6)!' };
+    return { newTerrain: 'fire', bonusDamage: 6, label: '[Combo] Óleo + Fogo! Explosão em chamas (+6)!' };
   }
   if (tile.terrain === 'water' && element === 'raio') {
-    return { bonusDamage: 5, label: '⚡ COMBO: Água + Raio! Alvo eletrificado (+5)!' };
+    return { bonusDamage: 5, label: '[Combo] Água + Raio! Alvo eletrificado (+5)!' };
   }
   if (tile.terrain === 'poison_cloud' && element === 'fogo') {
-    return { newTerrain: 'fire', bonusDamage: 7, label: '☠🔥 COMBO: Veneno + Fogo! Fumaça Tóxica Explosiva (+7)!' };
+    return { newTerrain: 'fire', bonusDamage: 7, label: '[Combo] Veneno + Fogo! Fumaça Tóxica Explosiva (+7)!' };
   }
   return { bonusDamage: 0 };
 }
@@ -282,12 +282,13 @@ export function createTacticalBattle(
     hero.equipped.offhand?.icon === 'torch' ||
     hero.backpack.some((b) => b.icon === 'torch');
 
-  const isRanger = /patrulh|arqueir|rang/i.test(hero.archetype || '');
   const isGoliath = /golias/i.test(hero.race || '') || hero.speciesKey === 'golias';
   const baseSpeedM = isGoliath ? 10.5 : 9;
   const exhPenaltyFt = (hero.exhaustion || 0) * 5;
   const heroMoveRange = Math.max(2, Math.floor((baseSpeedM / 1.5) - exhPenaltyFt / 5));
 
+  const primaryWeapon = hero.equipped.melee || hero.equipped.ranged || hero.equipped.offhand || null;
+  const weaponAtkInfo = computeWeaponAttackBonus(hero, primaryWeapon, isRangedHero);
   const heroToken: TacticalToken = {
     id: 'hero',
     name: hero.name,
@@ -297,9 +298,9 @@ export function createTacticalBattle(
     y: 4,
     hp: hero.hp,
     maxHp: hero.maxHp,
-    tempHp: 0,
+    tempHp: hero.tempHp || 0,
     ac,
-    atkBonus: atkBonus + Math.max(0, statMod(isRanger ? hero.stats.DES : hero.stats.FOR)),
+    atkBonus: Math.max(atkBonus, weaponAtkInfo.total),
     damageDice: weaponDamageDice,
     element: 'fisico',
     moveRange: heroMoveRange,
@@ -518,7 +519,7 @@ export function stepEnemyAI(
       damage: 8,
       turnsUntilImpact: 1,
     });
-    log = `⚠ **${enemy.name} entra na FASE 2** e marca uma área vermelha perigosa no tabuleiro!`;
+    log = `[Alerta] **${enemy.name} entra na FASE 2** e marca uma área vermelha perigosa no tabuleiro!`;
   }
 
   // [149] Enemy morale panic when non-boss is low HP and another ally enemy has fallen
@@ -545,7 +546,7 @@ export function stepEnemyAI(
           { id: generateId(), x: enemy.x, y: enemy.y, text: 'Pânico!', color: 'info' as const, createdAt: Date.now() },
         ].slice(-8),
       },
-      log: `😱 ${enemy.name} entrou em pânico e recuou da luta!`,
+      log: `[Pânico] ${enemy.name} entrou em pânico e recuou da luta!`,
     };
   }
 
@@ -589,7 +590,7 @@ export function stepEnemyAI(
         color: 'crit',
         createdAt: Date.now(),
       });
-      log += `${log ? ' ' : ''}👁 Vigília disparou! ${heroTok.name} atingiu ${enemy.name} (-${owDmg} PV)!`;
+      log += `${log ? ' ' : ''}[Vigília] Disparou! ${heroTok.name} atingiu ${enemy.name} (-${owDmg} PV)!`;
       if (enemy.hp <= 0) {
         tokens[enemyIdx] = { ...enemy, hasActed: true };
         return {
@@ -600,7 +601,7 @@ export function stepEnemyAI(
             damageDealt: state.damageDealt + owDmg,
             floatingTexts: floatingTexts.slice(-8),
           },
-          log: `${log} ☠ ${enemy.name} tombou!`,
+          log: `${log} ${enemy.name} tombou!`,
         };
       }
     }
@@ -645,7 +646,7 @@ export function stepEnemyAI(
       log += `${log ? ' ' : ''}🛡 ${enemy.name} errou o ataque contra ${target.name}.`;
     }
   } else {
-    log += `${log ? ' ' : ''}♟ ${enemy.name} reposicionou-se na arena.`;
+    log += `${log ? ' ' : ''}${enemy.name} reposicionou-se na arena.`;
   }
 
   tokens[enemyIdx] = { ...enemy, hasActed: true };
@@ -900,5 +901,30 @@ export function resolveAoESaveDamage(
     damage: saved ? Math.max(1, Math.floor(rawDamage / 2)) : rawDamage,
     saved,
     roll,
+  };
+}
+
+/**
+ * DIEGO-06: Normaliza batalha restaurada após F5 garantindo limites válidos e zero textos flutuantes presos.
+ */
+export function normalizeRehydratedBattle(battle: TacticalState): TacticalState {
+  const maxX = Math.max(0, battle.width - 1);
+  const maxY = Math.max(0, battle.height - 1);
+  const tokens = battle.tokens.map((t) => ({
+    ...t,
+    x: Math.max(0, Math.min(maxX, t.x)),
+    y: Math.max(0, Math.min(maxY, t.y)),
+    hp: Math.max(0, Math.min(t.maxHp, t.hp)),
+  }));
+  const activeTurnIdx =
+    battle.turnOrder.length > 0
+      ? Math.max(0, Math.min(battle.turnOrder.length - 1, battle.activeTurnIdx))
+      : 0;
+  return {
+    ...battle,
+    tokens,
+    activeTurnIdx,
+    floatingTexts: [],
+    introShown: true,
   };
 }

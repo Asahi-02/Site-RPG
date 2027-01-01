@@ -1,3 +1,4 @@
+import { getWeatherDisplayLabel } from '../../data/rules';
 import type { GameMode } from '../../types/expansion';
 import type { WeatherType, WorldTime } from '../../types/rpg';
 import {
@@ -18,6 +19,7 @@ interface CompactHeaderProps {
   silver?: number;
   copper?: number;
   gameMode: GameMode;
+  suggestedMode?: GameMode | null;
   inCombat?: boolean;
   muted: boolean;
   focusMode: boolean;
@@ -31,11 +33,11 @@ interface CompactHeaderProps {
   onBackHome: () => void;
 }
 
-const MODE_ITEMS: Array<{ key: GameMode; label: string }> = [
-  { key: 'exploration', label: 'Exploração' },
-  { key: 'tactical', label: 'Batalha' },
-  { key: 'camp', label: 'Acampamento' },
-  { key: 'city', label: 'Cidade' },
+const MODE_ITEMS: Array<{ key: GameMode; label: string; tip: string }> = [
+  { key: 'exploration', label: 'Exploração', tip: 'Ler a história, investigar pistas e fazer escolhas livres' },
+  { key: 'tactical', label: 'Batalha', tip: 'Combate tático visto de cima com grade, movimento e magias' },
+  { key: 'camp', label: 'Acampamento', tip: 'Descansar, cozinhar buffs e conversar com companheiros' },
+  { key: 'city', label: 'Cidade', tip: 'Mercado, Forja, Alquimia, Templo, Taverna e Contratos' },
 ];
 
 function ModeIcon({ mode }: { mode: GameMode }) {
@@ -53,6 +55,7 @@ export function CompactHeader({
   silver = 0,
   copper = 0,
   gameMode,
+  suggestedMode = null,
   inCombat = false,
   muted,
   focusMode,
@@ -65,6 +68,7 @@ export function CompactHeader({
   onOpenCommandPalette,
   onBackHome,
 }: CompactHeaderProps) {
+  const weatherLabel = getWeatherDisplayLabel(worldTime, weather);
   return (
     <header className="surface-leather flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-[#9d7734] px-3 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.58)]">
       {/* Esquerda: Voltar + Cenário + Relógio/Clima */}
@@ -73,7 +77,7 @@ export function CompactHeader({
           type="button"
           onClick={onBackHome}
           title="Voltar ao início"
-          className="font-heading shrink-0 cursor-pointer rounded border border-[#9d7734] bg-[#140d07]/90 px-2.5 py-1 text-xs font-bold text-[#e5be67] transition hover:border-[#f2c96b] hover:bg-[#2a1c11]"
+          className="font-heading min-h-[38px] min-w-[38px] shrink-0 cursor-pointer rounded border border-[#9d7734] bg-[#140d07]/90 px-2.5 py-1 text-xs font-bold text-[#e5be67] transition hover:border-[#f2c96b] hover:bg-[#2a1c11] md:min-h-0 md:min-w-0"
         >
           ←
         </button>
@@ -82,7 +86,7 @@ export function CompactHeader({
             {scenarioTitle}
           </h2>
           <span className="block truncate text-[10px] italic text-[#cbb48c]">
-            {worldTime} • {weather} • {oracleLabel}
+            {worldTime} • {weatherLabel} • {oracleLabel}
           </span>
         </div>
       </div>
@@ -94,23 +98,32 @@ export function CompactHeader({
       >
         {MODE_ITEMS.map((m) => {
           const blockedInCombat = inCombat && (m.key === 'camp' || m.key === 'city');
+          const isSuggested = suggestedMode === m.key && gameMode !== m.key && !blockedInCombat;
           return (
             <button
               key={m.key}
               type="button"
               disabled={blockedInCombat}
-              title={blockedInCombat ? 'Indisponível durante combate ativo' : m.label}
+              title={blockedInCombat ? 'Indisponível durante combate ativo' : isSuggested ? `${m.tip} (Sugerido agora!)` : m.tip}
               onClick={() => onChangeMode(m.key)}
-              className={`font-heading flex min-h-[36px] min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 text-[8.5px] font-bold tracking-tight uppercase transition disabled:cursor-not-allowed disabled:opacity-40 sm:px-2 sm:text-[9.5px] md:min-h-0 md:px-2.5 md:py-1 md:text-[10px] md:tracking-wide ${
+              className={`font-heading relative flex min-h-[38px] min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 text-[8.5px] font-bold tracking-tight uppercase transition disabled:cursor-not-allowed disabled:opacity-40 sm:px-2 sm:text-[9.5px] md:min-h-0 md:px-2.5 md:py-1 md:text-[10px] md:tracking-wide ${
                 gameMode === m.key
                   ? 'btn-brass'
-                  : 'text-[#cbb48c] hover:bg-[#2a1c11] hover:text-[#f4e8ce]'
+                  : isSuggested
+                    ? 'border border-[#f2c96b]/70 bg-[#2a1c11] text-[#f2c96b]'
+                    : 'text-[#cbb48c] hover:bg-[#2a1c11] hover:text-[#f4e8ce]'
               }`}
             >
               <span className="hidden sm:inline-flex">
                 <ModeIcon mode={m.key} />
               </span>
               <span className="truncate">{m.key === 'camp' ? 'Acampar' : m.label}</span>
+              {isSuggested && (
+                <span
+                  aria-label="Sugerido agora"
+                  className="absolute -top-1 -right-0.5 h-2 w-2 rounded-full bg-amber-400 animate-pulse"
+                />
+              )}
             </button>
           );
         })}

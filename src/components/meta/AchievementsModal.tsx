@@ -39,7 +39,7 @@ export function AchievementsModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="🏆 Conquistas, Hall da Fama & Perfil Global" maxWidthClass="max-w-3xl">
+    <Modal open={open} onClose={onClose} title="Conquistas, Hall da Fama & Perfil Global" maxWidthClass="max-w-3xl">
       <div className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-faint)] pb-2">
           {[
@@ -83,7 +83,7 @@ export function AchievementsModal({
                 >
                   <div className="flex justify-between gap-2">
                     <strong className="font-heading text-[var(--border-brass-bright)]">
-                      {unlocked ? '🏆 ' : '○ '}
+                      {unlocked ? '★ ' : '○ '}
                       {ach.name}
                     </strong>
                     <span className="text-[10px] text-[var(--text-faint)]">
@@ -182,7 +182,7 @@ export function AchievementsModal({
                   }`}
                 >
                   <strong className="font-heading text-[var(--border-brass-bright)]">
-                    {unlocked ? '✦ ' : '🔒 '}
+                    {unlocked ? '✦ ' : '× '}
                     {end.label}
                   </strong>
                   <p className="mt-0.5 text-[11px] text-[var(--text-sub)]">{end.desc}</p>

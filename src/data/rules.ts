@@ -114,14 +114,14 @@ export const CONDITION_META: Record<
 > = {
   envenenado: {
     label: 'Envenenado',
-    icon: '☠',
+    icon: 'V',
     tone: 'text-lime-300 border-lime-500/70 bg-lime-950/60',
     description: 'Desvantagem em testes e sofre 1 PV de dano por turno.',
     dotDamage: 1,
   },
   sangrando: {
     label: 'Sangrando',
-    icon: '🩸',
+    icon: 'S',
     tone: 'text-rose-300 border-rose-500/70 bg-rose-950/60',
     description: 'Ferimento aberto: sofre 1 PV de dano no início de cada turno.',
     dotDamage: 1,
@@ -140,7 +140,7 @@ export const CONDITION_META: Record<
   },
   atordoado: {
     label: 'Atordoado',
-    icon: '⚡',
+    icon: '!',
     tone: 'text-yellow-200 border-yellow-500/75 bg-yellow-950/60',
     description: 'Desorientado: recebe Desvantagem nas rolagens.',
   },
@@ -162,19 +162,19 @@ export function getWorldTimePhase(time: WorldTime): {
 
 export const WORLD_TIME_META: Record<WorldTime, { icon: string; gradient: string }> = {
   Amanhecer: {
-    icon: '🌅',
+    icon: 'Amanhecer',
     gradient: 'from-amber-900/35 via-[var(--bg-inset)] to-[var(--bg-scroll-card)]',
   },
   Tarde: {
-    icon: '☀',
+    icon: 'Tarde',
     gradient: 'from-[var(--bg-inset)] to-[var(--bg-scroll-card)]',
   },
   Crepúsculo: {
-    icon: '🌇',
+    icon: 'Crepúsculo',
     gradient: 'from-orange-950/45 via-[var(--bg-inset)] to-[var(--bg-scroll-card)]',
   },
   Noite: {
-    icon: '🌙',
+    icon: 'Noite',
     gradient: 'from-indigo-950/55 via-[var(--bg-inset)] to-[var(--bg-scroll-card)]',
   },
 };
@@ -191,11 +191,29 @@ export const WEATHER_META: Record<
   WeatherType,
   { icon: string; label: string; ambientSuggestion: 'off' | 'forest' | 'rain' | 'tavern' | 'dungeon' }
 > = {
-  Ensolarado: { icon: '☀', label: 'Ensolarado', ambientSuggestion: 'forest' },
-  Nevoeiro: { icon: '🌫', label: 'Nevoeiro', ambientSuggestion: 'dungeon' },
-  Tempestade: { icon: '⛈', label: 'Tempestade', ambientSuggestion: 'rain' },
-  Neve: { icon: '❄', label: 'Neve', ambientSuggestion: 'forest' },
+  Ensolarado: { icon: 'Sol', label: 'Ensolarado', ambientSuggestion: 'forest' },
+  Nevoeiro: { icon: 'Névoa', label: 'Nevoeiro', ambientSuggestion: 'dungeon' },
+  Tempestade: { icon: 'Tempestade', label: 'Tempestade', ambientSuggestion: 'rain' },
+  Neve: { icon: 'Neve', label: 'Neve', ambientSuggestion: 'forest' },
 };
+
+export function normalizeWeatherForTime(
+  time: WorldTime,
+  weather: WeatherType,
+): { label: string; iconKey: 'sun' | 'moon' | 'fog' | 'storm' | 'snow' } {
+  if (weather === 'Ensolarado') {
+    if (time === 'Noite') return { label: 'Céu Estrelado', iconKey: 'moon' };
+    if (time === 'Crepúsculo') return { label: 'Céu Limpo', iconKey: 'sun' };
+    return { label: 'Ensolarado', iconKey: 'sun' };
+  }
+  if (weather === 'Nevoeiro') return { label: 'Nevoeiro', iconKey: 'fog' };
+  if (weather === 'Tempestade') return { label: 'Tempestade', iconKey: 'storm' };
+  return { label: 'Neve', iconKey: 'snow' };
+}
+
+export function getWeatherDisplayLabel(time: WorldTime, weather: WeatherType): string {
+  return normalizeWeatherForTime(time, weather).label;
+}
 
 export function rollDie(dieType: DieType): number {
   const sides = Number(dieType.slice(1)) || 20;

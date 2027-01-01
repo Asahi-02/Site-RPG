@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DiceEmblem, ScrollEmblem, SwordsEmblem } from './icons/UiEmblems';
 import { Modal } from './ui/Modal';
 
 interface OnboardingModalProps {
@@ -9,17 +10,17 @@ interface OnboardingModalProps {
 const STEPS = [
   {
     title: '1. Pergaminho & Ações Livres',
-    icon: '📜',
+    icon: ScrollEmblem,
     text: 'Escreva livremente o que seu herói faz no pergaminho (ou use os atalhos rápidos e o microfone). O Mestre narra o desfecho, cria missões, revela NPCs e atualiza o clima e a hora do dia.',
   },
   {
     title: '2. Dado D20 & Poliedros 3D',
-    icon: '🎲',
+    icon: DiceEmblem,
     text: 'Quando um desafio surge, a Câmara 3D exibe o dado (D4 a D20) com modificadores detalhados, Vantagem/Desvantagem, gesto de arrastar para arremessar e barra visual da meta (CD).',
   },
   {
     title: '3. Inventário & Oráculo IA',
-    icon: '⚔',
+    icon: SwordsEmblem,
     text: 'Equipe seus 8 espaços clicando ou arrastando itens da mochila (12 espaços protegidos contra perda), visite o Mercador e, se desejar, conecte sua chave Gemini ou proxy no botão Oráculo IA.',
   },
 ];
@@ -31,7 +32,9 @@ export function OnboardingModal({ open, onFinish }: OnboardingModalProps) {
   return (
     <Modal open={open} onClose={onFinish} title="Guia Rápido — Crônicas D20" maxWidthClass="max-w-md">
       <div className="flex flex-col gap-4 p-5 text-center">
-        <div className="text-4xl">{current.icon}</div>
+        <div className="flex justify-center text-[var(--border-brass-bright)]">
+          <current.icon size={40} />
+        </div>
         <h3 className="font-heading text-base font-bold text-[var(--border-brass-bright)]">
           {current.title}
         </h3>

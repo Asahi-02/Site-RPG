@@ -10,7 +10,7 @@ import type {
   QuestStatus,
 } from '../types/rpg';
 
-type CodexTab = 'lore' | 'quests' | 'npcs' | 'bestiary' | 'decisions' | 'notes';
+type CodexTab = 'lore' | 'quests' | 'npcs' | 'bestiary' | 'decisions' | 'repercussions' | 'notes';
 
 interface CodexPanelProps {
   memory: string;
@@ -20,6 +20,8 @@ interface CodexPanelProps {
   bestiary: BestiaryEntry[];
   notes: PersonalNote[];
   decisionsLog?: KeyDecision[];
+  consequenceFlags?: string[];
+  factionReputation?: Record<'guarda' | 'guilda' | 'arcano' | 'sombras', number>;
   onExportSave: () => void;
   onImportSaveFile: (file: File) => void;
   onAddQuest: (title: string, description: string) => void;
@@ -38,7 +40,15 @@ const TABS: Array<{ id: CodexTab; label: string }> = [
   { id: 'npcs', label: 'NPCs' },
   { id: 'bestiary', label: 'Bestiário' },
   { id: 'decisions', label: 'Decisões' },
+  { id: 'repercussions', label: 'Repercussões' },
   { id: 'notes', label: 'Notas' },
+];
+
+const FACTION_LABELS: Array<{ id: 'guarda' | 'guilda' | 'arcano' | 'sombras'; name: string; perk: string }> = [
+  { id: 'guarda', name: 'Guarda Real', perk: 'Descontos no Templo & respeito nas estradas' },
+  { id: 'guilda', name: 'Guilda dos Mercadores', perk: 'Melhores preços na Forja e Mercado' },
+  { id: 'arcano', name: 'Círculo Arcano', perk: 'Rotas arcanas em Parley & runas' },
+  { id: 'sombras', name: 'Irmandade das Sombras', perk: 'Atalhos furtivos & mercado noturno' },
 ];
 
 export function CodexPanel({
@@ -49,6 +59,8 @@ export function CodexPanel({
   bestiary,
   notes,
   decisionsLog = [],
+  consequenceFlags = [],
+  factionReputation,
   onExportSave,
   onImportSaveFile,
   onAddQuest,
@@ -159,7 +171,7 @@ export function CodexPanel({
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`font-heading cursor-pointer rounded px-2 py-1 text-[10px] font-bold uppercase transition ${
+            className={`font-heading min-h-[44px] cursor-pointer rounded px-2 py-1 text-[10px] font-bold uppercase transition md:min-h-0 ${
               tab === t.id
                 ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
                 : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)] hover:border-[var(--border-brass)]'
@@ -415,7 +427,7 @@ export function CodexPanel({
             {decisionsLog.map((d) => (
               <li key={d.id} className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-2">
                 <strong className="font-heading block text-[11px] text-[var(--border-brass-bright)]">
-                  ⚖ {d.title}
+                  ❖ {d.title}
                 </strong>
                 <span className="block text-[11px] text-[var(--text-ink)]">{d.choice}</span>
                 <span className="text-[9.5px] text-[var(--text-faint)]">
@@ -424,6 +436,59 @@ export function CodexPanel({
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {tab === 'repercussions' && (
+        <div className="flex flex-col gap-3 text-xs">
+          <div className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] p-2.5">
+            <h4 className="font-heading mb-2 text-[10.5px] font-bold uppercase text-[var(--border-brass-bright)]">
+              Reputação com Facções
+            </h4>
+            <div className="flex flex-col gap-2">
+              {FACTION_LABELS.map((fac) => {
+                const val = factionReputation?.[fac.id] ?? (fac.id === 'sombras' ? 30 : 50);
+                const pct = Math.max(0, Math.min(100, Math.round(((val + 100) / 200) * 100)));
+                return (
+                  <div key={fac.id}>
+                    <div className="flex justify-between text-[10.5px]">
+                      <strong className="font-heading text-[var(--text-ink)]">{fac.name}</strong>
+                      <span className="text-amber-300">{val}</span>
+                    </div>
+                    <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#8f241d] via-[#cfa246] to-[#34d399]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="text-[9.5px] text-[var(--text-faint)]">{fac.perk}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-2.5">
+            <h4 className="font-heading mb-1.5 text-[10.5px] font-bold uppercase text-[var(--border-brass-bright)]">
+              Marcas &amp; Consequências ({consequenceFlags.length})
+            </h4>
+            {consequenceFlags.length === 0 ? (
+              <p className="italic text-[var(--text-faint)]">
+                Suas escolhas de Parley, pistas e contratos aparecerão aqui e influenciarão cenas futuras.
+              </p>
+            ) : (
+              <ul className="flex flex-wrap gap-1.5">
+                {consequenceFlags.map((flag) => (
+                  <li
+                    key={flag}
+                    className="rounded border border-[var(--border-brass)]/60 bg-[var(--bg-scroll)] px-2 py-0.5 text-[10px] font-bold text-[#e5be67]"
+                  >
+                    {flag.replace(/_/g, ' ')}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
 

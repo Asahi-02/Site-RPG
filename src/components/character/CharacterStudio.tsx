@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DiceEmblem } from '../icons/UiEmblems';
 import type {
   AvatarBackdrop,
   AvatarBeardStyle,
@@ -202,9 +203,9 @@ export function CharacterStudio({
         <button
           type="button"
           onClick={randomize}
-          className="font-heading w-full cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--bg-scroll)] px-3 py-1.5 text-[10.5px] font-bold uppercase text-[var(--border-brass-bright)]"
+          className="font-heading inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-[var(--border-brass-bright)] bg-[var(--bg-scroll)] px-3 py-1.5 text-[10.5px] font-bold uppercase text-[var(--border-brass-bright)]"
         >
-          🎲 Aparência Aleatória
+          <DiceEmblem size={13} /> Aparência Aleatória
         </button>
         <div className="flex w-full gap-1.5">
           <button
@@ -405,7 +406,7 @@ export function CharacterStudio({
                 const unlocked = unlockedFrames.includes(f.key);
                 return (
                   <option key={f.key} value={f.key} disabled={!unlocked}>
-                    {f.label} {unlocked ? '' : '🔒'}
+                    {f.label} {unlocked ? '' : '(Bloqueada)'}
                   </option>
                 );
               })}

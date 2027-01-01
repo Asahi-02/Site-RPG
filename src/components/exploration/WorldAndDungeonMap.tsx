@@ -7,12 +7,21 @@ import { generateId } from '../../utils/id';
 interface WorldAndDungeonMapProps {
   nodes: MapNode[];
   discoveredNodeIds?: string[];
+  collectedNodeIds?: string[];
+  dungeonRooms?: DungeonRoom[];
+  trackedContractId?: string | null;
+  dexMod?: number;
+  hasLockpickProf?: boolean;
   mapPins?: Array<{ id: string; label: string; x: number; y: number }>;
   inCombat?: boolean;
   inCity?: boolean;
   onTravel: (node: MapNode) => void;
   onAddPin?: (pin: { id: string; label: string; x: number; y: number }) => void;
-  onGatherReward?: (materialName: string, qty: number, msg: string) => void;
+  onGatherReward?: (materialName: string, qty: number, msg: string, nodeId?: string) => void;
+  onUpdateDungeonRooms?: (rooms: DungeonRoom[]) => void;
+  onDungeonTrapDamage?: (damage: number, msg: string) => void;
+  onDungeonShrineHeal?: (heal: number, msg: string) => void;
+  onTriggerDungeonBoss?: () => void;
 }
 
 const INITIAL_ROOMS: DungeonRoom[] = [
@@ -27,20 +36,38 @@ const INITIAL_ROOMS: DungeonRoom[] = [
 export function WorldAndDungeonMap({
   nodes,
   discoveredNodeIds,
+  collectedNodeIds = [],
+  dungeonRooms,
+  trackedContractId = null,
+  dexMod = 0,
+  hasLockpickProf = false,
   mapPins = [],
   inCombat = false,
   inCity = false,
   onTravel,
   onAddPin,
   onGatherReward,
+  onUpdateDungeonRooms,
+  onDungeonTrapDamage,
+  onDungeonShrineHeal,
+  onTriggerDungeonBoss,
 }: WorldAndDungeonMapProps) {
   const [tab, setTab] = useState<'world' | 'dungeon' | 'lockpick'>('world');
   const [filter, setFilter] = useState<'all' | 'discovered' | 'boss'>('all');
   const [pinLabel, setPinLabel] = useState('');
-  const [rooms, setRooms] = useState<DungeonRoom[]>(INITIAL_ROOMS);
+  const [localRooms, setLocalRooms] = useState<DungeonRoom[]>(INITIAL_ROOMS);
+  const rooms = dungeonRooms && dungeonRooms.length > 0 ? dungeonRooms : localRooms;
+  const updateRooms = (next: DungeonRoom[]) => {
+    setLocalRooms(next);
+    onUpdateDungeonRooms?.(next);
+  };
   const [footprintAnim, setFootprintAnim] = useState<string | null>(null);
   const [trailLine, setTrailLine] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const currentNode = nodes.find((n) => n.status === 'current') || nodes[0];
+  const currentNodeId = currentNode?.id || 'default_node';
+  const alreadyCollected = collectedNodeIds.includes(currentNodeId);
 
   // Lockpicking timing bar state
   const [needle, setNeedle] = useState(10);
@@ -82,22 +109,34 @@ export function WorldAndDungeonMap({
       setStatusMsg('Coleta selvagem indisponível dentro da cidade — visite o Mercado ou explore a estrada.');
       return;
     }
+    if (alreadyCollected) {
+      setStatusMsg('Este local já foi saqueado. Viaje para outro nó do mapa para encontrar novos suprimentos.');
+      return;
+    }
     const pool = ['Erva Vermelha', 'Ferro Bruto', 'Couro Curtido', 'Madeira Antiga', 'Óleo Mineral', 'Ração Seca'];
     const mat = pool[Math.floor(Math.random() * pool.length)];
     const qty = rollDie('d4') > 2 ? 2 : 1;
-    const msg = `Coleta concluída: +${qty}x ${mat}!`;
+    const msg = `Coleta concluída em ${currentNode?.name || 'estrada'}: +${qty}x ${mat}!`;
     setStatusMsg(msg);
-    onGatherReward?.(mat, qty, msg);
+    onGatherReward?.(mat, qty, msg, currentNodeId);
   };
 
   const handleTryLockpick = () => {
     setLockActive(false);
-    if (needle >= 42 && needle <= 58) {
-      setStatusMsg('Fechadura aberta com perfeição! Baú destrancado (+1 Essência Arcana).');
-      setRooms((rs) => rs.map((r) => (r.id === 'r5' ? { ...r, locked: false, visited: true } : r)));
-      onGatherReward?.('Essência Arcana', 1, 'Baú trancado aberto: +1 Essência Arcana!');
+    const prof = hasLockpickProf ? 2 : 0;
+    const d20 = rollDie('d20');
+    const timingBonus = needle >= 42 && needle <= 58 ? 4 : 0;
+    const total = d20 + dexMod + prof + timingBonus;
+    if (total >= 12 || (needle >= 42 && needle <= 58)) {
+      setStatusMsg(
+        `Fechadura aberta! (d20=${d20} ${dexMod >= 0 ? `+${dexMod}` : dexMod}${prof ? `+${prof} Prof.` : ''}${timingBonus ? '+4 Precisão' : ''} = ${total}). Baú destrancado (+1 Essência Arcana)!`,
+      );
+      updateRooms(rooms.map((r) => (r.id === 'r5' ? { ...r, locked: false, visited: true } : r)));
+      onGatherReward?.('Essência Arcana', 1, 'Baú trancado aberto na masmorra: +1 Essência Arcana!', 'dungeon_treasure_r5');
     } else {
-      setStatusMsg(`✕ A gazua escorregou (${needle}%). Tente parar dentro da faixa dourada (42%–58%).`);
+      setStatusMsg(
+        `A gazua escorregou (d20=${d20}, total=${total} vs CD 12). Alinhe na faixa dourada (42%–58%) para ganhar +4!`,
+      );
     }
   };
 
@@ -138,20 +177,28 @@ export function WorldAndDungeonMap({
 
         <button
           type="button"
-          disabled={inCombat || inCity}
+          disabled={inCombat || inCity || alreadyCollected}
           title={
             inCombat
               ? 'Indisponível durante combate ativo'
               : inCity
                 ? 'Indisponível dentro da cidade'
-                : 'Coletar materiais da região'
+                : alreadyCollected
+                  ? 'Este local já foi saqueado'
+                  : 'Coletar materiais da região'
           }
           onClick={handleGather}
-          className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-200 disabled:cursor-not-allowed disabled:opacity-40"
+          className="font-heading min-h-[38px] cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-200 disabled:cursor-not-allowed disabled:opacity-45 md:min-h-0"
         >
-          Coletar / Rastrear
+          {alreadyCollected ? 'Saqueado' : 'Coletar / Rastrear'}
         </button>
       </div>
+
+      {trackedContractId && (
+        <div className="rounded border border-amber-400/60 bg-amber-950/35 px-2.5 py-1 text-[10.5px] text-amber-200">
+          Contrato rastreado ativo: avance pela estrada ou procure emboscadas para concluir a caçada!
+        </div>
+      )}
 
       {statusMsg && (
         <div className="rounded border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[11px] text-amber-200">
@@ -250,6 +297,20 @@ export function WorldAndDungeonMap({
             {filteredNodes.map((node) => {
               const isCurrent = node.status === 'current';
               const isDisc = discoveredNodeIds ? discoveredNodeIds.includes(node.id) || node.status !== 'locked' : node.status !== 'locked';
+              const labelText = isDisc ? node.name : '???';
+              const hasNeighborBelow = filteredNodes.some(
+                (other) =>
+                  other.id !== node.id &&
+                  Math.abs(other.x - node.x) < 58 &&
+                  other.y > node.y &&
+                  other.y - node.y < 52,
+              );
+              const isBosque = /bosque dos sussurros/i.test(node.name);
+              const labelAbove = hasNeighborBelow || isBosque;
+              const labelY = labelAbove ? Math.max(20, node.y - 18) : Math.min(216, node.y + 24);
+              const ribbonW = Math.max(46, Math.min(132, labelText.length * 5.8 + 12));
+              const ribbonX = Math.max(10, Math.min(350 - ribbonW, node.x - ribbonW / 2));
+              const textCenterX = ribbonX + ribbonW / 2;
               return (
                 <g
                   key={node.id}
@@ -282,15 +343,27 @@ export function WorldAndDungeonMap({
                     r={isCurrent ? 4.5 : 3}
                     fill={isCurrent ? '#f8df95' : isDisc ? '#efe0be' : '#7b6c55'}
                   />
+                  {/* Fita de Pergaminho anti-colisão para rótulo do local */}
+                  <rect
+                    x={ribbonX}
+                    y={labelY - 9}
+                    width={ribbonW}
+                    height={13}
+                    rx="2"
+                    fill={isDisc ? '#f7ecd0' : '#d8c5a0'}
+                    stroke={isCurrent ? '#8e241d' : '#7b5b2a'}
+                    strokeWidth="0.9"
+                    opacity="0.95"
+                  />
                   <text
-                    x={node.x}
-                    y={node.y + 24}
+                    x={textCenterX}
+                    y={labelY + 0.5}
                     textAnchor="middle"
-                    fill={isDisc ? '#26170b' : '#69533a'}
-                    fontSize="9.5"
+                    fill={isDisc ? '#26170b' : '#5a4630'}
+                    fontSize="8.5"
                     fontWeight="bold"
                   >
-                    {isDisc ? node.name : '???'}
+                    {labelText}
                   </text>
                 </g>
               );
@@ -348,10 +421,36 @@ export function WorldAndDungeonMap({
                 onClick={() => {
                   if (rm.locked) {
                     setTab('lockpick');
-                    setStatusMsg(`A sala "${rm.name}" está trancada! Use a gazua.`);
+                    setStatusMsg(`A sala "${rm.name}" está trancada! Use a gazua (teste de Prestidigitação).`);
                     return;
                   }
-                  setRooms((rs) => rs.map((x) => (x.id === rm.id ? { ...x, visited: true } : x)));
+                  const wasVisited = rm.visited;
+                  updateRooms(rooms.map((x) => (x.id === rm.id ? { ...x, visited: true } : x)));
+                  if (rm.kind === 'boss') {
+                    setStatusMsg('Câmara do Chefe alcançada! Preparando encontro tático...');
+                    onTriggerDungeonBoss?.();
+                    return;
+                  }
+                  if (!wasVisited && rm.kind === 'trap') {
+                    const save = rollDie('d20') + dexMod;
+                    if (save >= 12) {
+                      setStatusMsg(`Você desarmou a armadilha de "${rm.name}" (DES ${save} vs CD 12)!`);
+                    } else {
+                      onDungeonTrapDamage?.(3, `Armadilha ativada em ${rm.name}: -3 PV (DES ${save} vs CD 12)!`);
+                      setStatusMsg(`Armadilha ativada! Você sofreu -3 PV (DES ${save} vs CD 12).`);
+                    }
+                    return;
+                  }
+                  if (!wasVisited && rm.kind === 'shrine') {
+                    onDungeonShrineHeal?.(4, `Bênção do Santuário em ${rm.name}: +4 PV restaurados!`);
+                    setStatusMsg('Santuário ativado! +4 PV restaurados (uso único).');
+                    return;
+                  }
+                  if (!wasVisited && rm.kind === 'treasure') {
+                    onGatherReward?.('Essência Arcana', 1, 'Tesouro encontrado na masmorra: +1 Essência Arcana!', 'dungeon_treasure_r5');
+                    setStatusMsg('Tesouro recolhido: +1 Essência Arcana!');
+                    return;
+                  }
                   setStatusMsg(`Explorou: ${rm.name} (${kindPt[rm.kind]}).`);
                 }}
                 className={`cursor-pointer rounded-md border p-2.5 text-left text-xs ${

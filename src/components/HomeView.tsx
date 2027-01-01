@@ -17,7 +17,8 @@ import {
   isScenarioUnlocked,
   isSkinUnlocked,
 } from '../engine/metaProgression';
-import { MAX_SAVE_SLOTS } from '../engine/storage';
+import { loadCampaignFromSlot, MAX_SAVE_SLOTS } from '../engine/storage';
+import { exportCampaignAsJson } from '../utils/export';
 import { SRD_52_LICENSE_ATTRIBUTION } from '../data/srd52/types';
 import { DICE_ART, HOME_BACKDROP } from '../utils/assets';
 import type {
@@ -74,6 +75,9 @@ export interface HeroOverridesPayload {
   startingGold: number;
   maxHp?: number;
   difficulty?: DifficultyMode;
+  originFeat?: string;
+  cantrips?: string[];
+  level1Spells?: string[];
   veteranHero?: CampaignState['hero'];
   customScenarioMeta?: CampaignState['customScenarioMeta'];
 }
@@ -208,10 +212,37 @@ export function HomeView({
     'Cidadela Perdida',
   ]);
   const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<number | null>(null);
+  const [confirmOverwritePayload, setConfirmOverwritePayload] = useState<{
+    slotIndex: number;
+    run: () => void;
+  } | null>(null);
   const [targetSlot, setTargetSlot] = useState<number>(() => {
     const freeIdx = saveSlots.findIndex((s) => s === null);
     return freeIdx >= 0 ? freeIdx : 0;
   });
+
+  // DIEGO-03: resync targetSlot whenever saveSlots change (e.g. after delete or F5 with 5/5 full)
+  useEffect(() => {
+    setTargetSlot((cur) => {
+      if (cur < 0 || cur >= saveSlots.length) {
+        const freeIdx = saveSlots.findIndex((s) => s === null);
+        return freeIdx >= 0 ? freeIdx : 0;
+      }
+      if (saveSlots[cur] !== null) {
+        const freeIdx = saveSlots.findIndex((s) => s === null);
+        if (freeIdx >= 0) return freeIdx;
+      }
+      return cur;
+    });
+  }, [saveSlots]);
+
+  const requestStartInSlot = (slotIdx: number, run: () => void) => {
+    if (saveSlots[slotIdx] !== null) {
+      setConfirmOverwritePayload({ slotIndex: slotIdx, run });
+      return;
+    }
+    run();
+  };
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -234,32 +265,34 @@ export function HomeView({
 
   const handleBegin = () => {
     const preset = HERO_PRESETS[draft.presetIdx] || HERO_PRESETS[0];
-    onBeginQuest(scenarioKey, preset, customText, targetSlot, {
-      name: draft.name.trim() || preset.name,
-      race: draft.race.trim() || undefined,
-      archetype: draft.archetype.trim() || preset.archetype,
-      background: draft.background.trim() || undefined,
-      alignment: draft.alignment.trim() || undefined,
-      backstory: draft.backstory.trim() || undefined,
-      appearance: draft.appearance,
-      stats: draft.stats,
-      portraitId: draft.portraitId,
-      portraitUrl: draft.portraitUrl,
-      proficiencies: draft.proficiencies,
-      equipped: draft.equipped,
-      startingGold: draft.startingGold,
-      difficulty,
-      veteranHero: useVeteran && veteranCandidate ? veteranCandidate : undefined,
-      customScenarioMeta:
-        scenarioKey === 'custom'
-          ? {
-              stars: customStars,
-              biome: customBiome,
-              bossName: customBoss.trim() || 'Senhor das Sombras',
-              locations: customLocs.filter((l) => l.trim().length > 0),
-            }
-          : undefined,
-    });
+    requestStartInSlot(targetSlot, () =>
+      onBeginQuest(scenarioKey, preset, customText, targetSlot, {
+        name: draft.name.trim() || preset.name,
+        race: draft.race.trim() || undefined,
+        archetype: draft.archetype.trim() || preset.archetype,
+        background: draft.background.trim() || undefined,
+        alignment: draft.alignment.trim() || undefined,
+        backstory: draft.backstory.trim() || undefined,
+        appearance: draft.appearance,
+        stats: draft.stats,
+        portraitId: draft.portraitId,
+        portraitUrl: draft.portraitUrl,
+        proficiencies: draft.proficiencies,
+        equipped: draft.equipped,
+        startingGold: draft.startingGold,
+        difficulty,
+        veteranHero: useVeteran && veteranCandidate ? veteranCandidate : undefined,
+        customScenarioMeta:
+          scenarioKey === 'custom'
+            ? {
+                stars: customStars,
+                biome: customBiome,
+                bossName: customBoss.trim() || 'Senhor das Sombras',
+                locations: customLocs.filter((l) => l.trim().length > 0),
+              }
+            : undefined,
+      }),
+    );
   };
 
   const selectedScenarioTitle =
@@ -356,18 +389,18 @@ export function HomeView({
               : 'border border-transparent text-[#cbb48c] hover:text-[#f4e8ce]'
           }`}
         >
-          <CastleEmblem size={15} /> Salão da Mesa &amp; Criação D&amp;D 5.5e
+          <CastleEmblem size={15} /> Modo Guiado (4 Passos) • Mesa &amp; Cenários
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('sheet')}
-          className={`font-heading flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded px-4 py-2.5 text-xs font-bold tracking-wider uppercase transition md:min-h-0 ${
+          className={`font-heading flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded px-4 py-2.5 text-xs font-bold tracking-wider uppercase transition md:min-h-0 ${
             activeTab === 'sheet'
               ? 'border border-[#d9ac4e] bg-[#2e1f12] text-[#f2c96b] shadow-inner'
               : 'border border-[#8b6830]/50 bg-[#140d07]/60 text-[#e5be67] hover:border-[#d9ac4e]'
           }`}
         >
-          <SwordsEmblem size={15} /> Forja de Ficha de Personagem
+          <SwordsEmblem size={15} /> Folha Completa / Biblioteca
         </button>
       </nav>
 
@@ -594,7 +627,8 @@ export function HomeView({
                         type="button"
                         onClick={() => onDuplicateSlot(idx)}
                         title="Duplicar para slot livre"
-                        className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-1.5 py-1 text-[9.5px] text-[#cbb48c]"
+                        aria-label="Duplicar slot"
+                        className="font-heading min-h-[44px] min-w-[44px] cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-1.5 py-1 text-[10px] text-[#cbb48c] md:min-h-0 md:min-w-0 md:text-[9.5px]"
                       >
                         ⧉
                       </button>
@@ -605,7 +639,7 @@ export function HomeView({
                             onDeleteSlot(idx);
                             setConfirmDeleteSlot(null);
                           }}
-                          className="btn-wax font-heading cursor-pointer rounded px-1.5 py-1 text-[9.5px] font-bold uppercase"
+                          className="btn-wax font-heading min-h-[44px] min-w-[44px] cursor-pointer rounded px-2 py-1 text-[10px] font-bold uppercase md:min-h-0 md:min-w-0 md:px-1.5 md:text-[9.5px]"
                         >
                           OK
                         </button>
@@ -614,7 +648,8 @@ export function HomeView({
                           type="button"
                           onClick={() => setConfirmDeleteSlot(idx)}
                           title="Excluir slot"
-                          className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-1.5 py-1 text-[9.5px] text-rose-300"
+                          aria-label="Excluir slot"
+                          className="font-heading min-h-[44px] min-w-[44px] cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-2 py-1 text-sm text-rose-300 md:min-h-0 md:min-w-0 md:px-1.5 md:text-[9.5px]"
                         >
                           ×
                         </button>
@@ -818,39 +853,105 @@ export function HomeView({
               difficultyLabel={diffDef.label}
               targetSlot={targetSlot}
               onStartWithHero={(payload) => {
-                onBeginQuest(scenarioKey, payload.preset, customText, targetSlot, {
-                  name: payload.name,
-                  title: payload.title,
-                  race: payload.race,
-                  archetype: payload.archetype,
-                  background: payload.background,
-                  alignment: payload.alignment,
-                  backstory: payload.backstory,
-                  appearance: payload.appearance,
-                  stats: payload.stats,
-                  portraitId: payload.portraitId,
-                  proficiencies: payload.proficiencies,
-                  expertises: payload.expertises,
-                  equipped: payload.equipped,
-                  startingGold: payload.startingGold,
-                  maxHp: payload.maxHp,
-                  difficulty,
-                  veteranHero: useVeteran && veteranCandidate ? veteranCandidate : undefined,
-                  customScenarioMeta:
-                    scenarioKey === 'custom'
-                      ? {
-                          stars: customStars,
-                          biome: customBiome,
-                          bossName: customBoss.trim() || 'Senhor das Sombras',
-                          locations: customLocs.filter((l) => l.trim().length > 0),
-                        }
-                      : undefined,
-                });
+                requestStartInSlot(targetSlot, () =>
+                  onBeginQuest(scenarioKey, payload.preset, customText, targetSlot, {
+                    name: payload.name,
+                    title: payload.title,
+                    race: payload.race,
+                    archetype: payload.archetype,
+                    background: payload.background,
+                    alignment: payload.alignment,
+                    backstory: payload.backstory,
+                    appearance: payload.appearance,
+                    stats: payload.stats,
+                    portraitId: payload.portraitId,
+                    proficiencies: payload.proficiencies,
+                    expertises: payload.expertises,
+                    equipped: payload.equipped,
+                    startingGold: payload.startingGold,
+                    maxHp: payload.maxHp,
+                    originFeat: payload.originFeat,
+                    cantrips: payload.cantrips,
+                    level1Spells: payload.level1Spells,
+                    difficulty,
+                    veteranHero: useVeteran && veteranCandidate ? veteranCandidate : undefined,
+                    customScenarioMeta:
+                      scenarioKey === 'custom'
+                        ? {
+                            stars: customStars,
+                            biome: customBiome,
+                            bossName: customBoss.trim() || 'Senhor das Sombras',
+                            locations: customLocs.filter((l) => l.trim().length > 0),
+                          }
+                        : undefined,
+                  }),
+                );
               }}
             />
           </section>
         </>
       )}
+
+      {/* Modal de Confirmação de Sobrescrita de Slot Ocupado (DIEGO-03) */}
+      {confirmOverwritePayload && saveSlots[confirmOverwritePayload.slotIndex] && (() => {
+        const existing = saveSlots[confirmOverwritePayload.slotIndex]!;
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmar substituição de tomo salvo"
+          >
+            <div className="ornate-frame flex w-full max-w-md flex-col gap-3 rounded-lg bg-[var(--bg-scroll)] p-5 text-[var(--text-ink)]">
+              <span className="font-heading text-[10px] font-bold tracking-[0.16em] uppercase text-amber-400">
+                Slot {confirmOverwritePayload.slotIndex + 1} Ocupado
+              </span>
+              <h3 className="font-display text-lg text-[var(--border-brass-bright)]">
+                Substituir Campanha Salva?
+              </h3>
+              <div className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3 text-xs">
+                <strong className="font-heading block text-[#f4e8ce]">
+                  {existing.heroName} (Nível {existing.level})
+                </strong>
+                <span className="block text-[#cbb48c]">{existing.scenarioTitle}</span>
+                <span className="text-[10px] text-[#9f8967]">
+                  Última sessão: {new Date(existing.updatedAt).toLocaleString('pt-BR')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const full = loadCampaignFromSlot(confirmOverwritePayload.slotIndex);
+                  if (full) exportCampaignAsJson(full);
+                }}
+                className="font-heading min-h-[44px] cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-3 py-2 text-[10.5px] font-bold uppercase text-emerald-200 hover:border-emerald-300"
+              >
+                Exportar Backup JSON antes de substituir
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmOverwritePayload(null)}
+                  className="font-heading min-h-[44px] flex-1 cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-3 py-2 text-[10.5px] font-bold uppercase text-[var(--text-sub)]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const run = confirmOverwritePayload.run;
+                    setConfirmOverwritePayload(null);
+                    run();
+                  }}
+                  className="btn-wax font-heading min-h-[44px] flex-1 cursor-pointer rounded px-3 py-2 text-[10.5px] font-bold uppercase"
+                >
+                  Substituir Slot {confirmOverwritePayload.slotIndex + 1}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Rodapé Legal Obrigatório CC-BY-4.0 (SRD 5.2 p. 1) */}
       <footer className="ornate-frame mt-2 flex flex-col gap-2 rounded-md bg-[#160f09]/92 px-4 py-3 text-[10px] text-[#b59f79]">

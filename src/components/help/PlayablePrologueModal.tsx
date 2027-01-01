@@ -50,7 +50,7 @@ export function PlayablePrologueModal({ open, onComplete, onClose }: PlayablePro
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="🎓 Prólogo Jogável — O Teste do Novato" maxWidthClass="max-w-lg">
+    <Modal open={open} onClose={onClose} title="Prólogo Jogável — O Teste do Novato" maxWidthClass="max-w-lg">
       <div className="flex flex-col gap-4 p-5">
         {!finished ? (
           <>
@@ -81,7 +81,7 @@ export function PlayablePrologueModal({ open, onComplete, onClose }: PlayablePro
           </>
         ) : (
           <div className="flex flex-col items-center gap-3 text-center">
-            <span className="font-display text-4xl text-amber-300">🎲 {lastRoll}</span>
+            <span className="font-display text-4xl text-amber-300">D20: {lastRoll}</span>
             <h3 className="font-heading text-base font-bold text-emerald-300">
               Sucesso! Goblin derrotado (+25 XP)
             </h3>

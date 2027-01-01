@@ -1,11 +1,36 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { statMod } from '../data/items';
 import { buildExclusiveApproach } from '../data/bg3Narrative';
-import { WEATHER_META, WORLD_TIME_META } from '../data/rules';
-import type { CampaignState, FontScale, RollMode, StatKey } from '../types/rpg';
+import { getWeatherDisplayLabel, normalizeWeatherForTime, WORLD_TIME_META } from '../data/rules';
+import type { CampaignState, FontScale, RollMode, StatKey, WorldTime } from '../types/rpg';
 import { CombatBanner } from './CombatBanner';
 import { ScenarioArt } from './icons/ScenarioArt';
+import {
+  BookOpenEmblem,
+  DawnEmblem,
+  DuskEmblem,
+  FogEmblem,
+  MoonEmblem,
+  SnowflakeEmblem,
+  StormEmblem,
+  SunEmblem,
+} from './icons/UiEmblems';
 import { RichNarration } from './RichNarration';
+
+function TimeEmblem({ time }: { time: WorldTime }) {
+  if (time === 'Amanhecer') return <DawnEmblem size={12} className="inline-block text-amber-300" />;
+  if (time === 'Crepúsculo') return <DuskEmblem size={12} className="inline-block text-orange-300" />;
+  if (time === 'Noite') return <MoonEmblem size={12} className="inline-block text-indigo-300" />;
+  return <SunEmblem size={12} className="inline-block text-amber-300" />;
+}
+
+function WeatherIcon({ iconKey }: { iconKey: 'sun' | 'moon' | 'fog' | 'storm' | 'snow' }) {
+  if (iconKey === 'moon') return <MoonEmblem size={12} className="inline-block text-indigo-200" />;
+  if (iconKey === 'fog') return <FogEmblem size={12} className="inline-block text-stone-300" />;
+  if (iconKey === 'storm') return <StormEmblem size={12} className="inline-block text-sky-300" />;
+  if (iconKey === 'snow') return <SnowflakeEmblem size={12} className="inline-block text-cyan-200" />;
+  return <SunEmblem size={12} className="inline-block text-amber-300" />;
+}
 
 interface StoryPaneProps {
   state: CampaignState;
@@ -100,11 +125,14 @@ export function StoryPane({
   onResolveSkillChallengeStep,
 }: StoryPaneProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const optionsRef = useRef<HTMLDivElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [bookMode, setBookMode] = useState(false);
   const [showMechLog, setShowMechLog] = useState(true);
   const [mobileQuickOpen, setMobileQuickOpen] = useState(false);
+  const [mobileSuggestionsOpen, setMobileSuggestionsOpen] = useState(false);
   const [expandedRollId, setExpandedRollId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showScrollBottom, setShowScrollBottom] = useState(false);
@@ -114,7 +142,9 @@ export function StoryPane({
   const recognitionRef = useRef<SpeechRecInstance | null>(null);
 
   const timeMeta = WORLD_TIME_META[state.worldTime] || WORLD_TIME_META.Tarde;
-  const weatherMeta = WEATHER_META[state.weather] || WEATHER_META.Ensolarado;
+  const normalizedWeather = normalizeWeatherForTime(state.worldTime, state.weather);
+  const weatherDisplay = getWeatherDisplayLabel(state.worldTime, state.weather);
+  const firstDmIndex = state.messages.findIndex((m) => m.role === 'dm');
   const lastDmIndex = [...state.messages].map((m) => m.role).lastIndexOf('dm');
 
   useEffect(() => {
@@ -133,8 +163,19 @@ export function StoryPane({
         setOptionsOpen(false);
       }
     };
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (optionsRef.current && !optionsRef.current.contains(e.target as Node)) {
+        setOptionsOpen(false);
+      }
+    };
     window.addEventListener('keydown', onEsc, true);
-    return () => window.removeEventListener('keydown', onEsc, true);
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onEsc, true);
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
   }, [optionsOpen]);
 
   const handleScroll = () => {
@@ -238,25 +279,29 @@ export function StoryPane({
   ];
 
   return (
-    <section className="ornate-frame relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md bg-[var(--bg-scroll)]">
+    <section
+      className={`ornate-frame relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-md bg-[var(--bg-scroll)] ${
+        bookMode ? 'mx-auto w-full max-w-3xl shadow-[0_24px_60px_rgba(0,0,0,0.75)]' : ''
+      }`}
+    >
       {/* Banner da Cena com Hora e Clima */}
       <div
-        className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-faint)] bg-gradient-to-r px-3.5 py-2 ${timeMeta.gradient}`}
+        className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-faint)] bg-gradient-to-r px-3 py-1.5 sm:px-3.5 sm:py-2 ${timeMeta.gradient}`}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded border border-[var(--border-brass)] bg-[var(--bg-leather)] text-[var(--border-brass-bright)]">
+          <div className="hidden h-10 w-14 shrink-0 items-center justify-center rounded border border-[var(--border-brass)] bg-[var(--bg-leather)] text-[var(--border-brass-bright)] sm:flex">
             <ScenarioArt scenarioKey={state.scenarioKey} width={50} height={32} />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--text-faint)]">
               <span className="font-heading tracking-widest uppercase">Crônica em Curso</span>
               <span>•</span>
-              <span title="Hora do dia">
-                {timeMeta.icon} {state.worldTime}
+              <span title="Hora do dia" className="inline-flex items-center gap-1">
+                <TimeEmblem time={state.worldTime} /> {state.worldTime}
               </span>
               <span>•</span>
-              <span title="Clima atual">
-                {weatherMeta.icon} {weatherMeta.label}
+              <span title="Clima atual" className="inline-flex items-center gap-1">
+                <WeatherIcon iconKey={normalizedWeather.iconKey} /> {weatherDisplay}
               </span>
             </div>
             <h3 className="font-heading truncate text-sm font-bold text-[var(--text-ink)]">
@@ -265,97 +310,146 @@ export function StoryPane({
           </div>
         </div>
 
-        <div className="relative flex items-center gap-1.5">
+        <div ref={optionsRef} className="relative flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setBookMode((b) => !b)}
+            title="Alternar Modo Livro (leitura imersiva limpa)"
+            className={`font-heading inline-flex min-h-[44px] cursor-pointer items-center gap-1 rounded border px-2 py-1 text-[10px] font-bold uppercase md:min-h-0 ${
+              bookMode
+                ? 'border-[var(--border-brass-bright)] bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                : 'border-[var(--border-brass)] bg-[var(--bg-inset)] text-[var(--text-sub)] hover:text-[var(--text-ink)]'
+            }`}
+          >
+            <BookOpenEmblem size={12} />
+            <span className="hidden sm:inline">{bookMode ? 'Sair Livro' : 'Modo Livro'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setHelpOpen((h) => !h)}
             title="Ajuda rápida do Pergaminho"
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10.5px] font-bold text-[var(--border-brass-bright)]"
+            aria-label="Ajuda rápida do Pergaminho"
+            className="font-heading min-h-[44px] min-w-[44px] cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[11px] font-bold text-[var(--border-brass-bright)] md:min-h-0 md:min-w-0 md:text-[10.5px]"
           >
             ?
           </button>
           <button
             type="button"
+            aria-expanded={optionsOpen}
+            aria-haspopup="menu"
             onClick={() => setOptionsOpen((o) => !o)}
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--text-ink)] hover:border-[var(--border-brass-bright)]"
+            className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--text-ink)] hover:border-[var(--border-brass-bright)] md:min-h-0"
           >
             Opções ▾
           </button>
           {optionsOpen && (
-            <div className="absolute top-8 right-0 z-30 flex w-48 flex-col gap-1.5 rounded-md border border-[var(--border-brass-bright)] bg-[var(--bg-leather)] p-2.5 text-xs shadow-2xl">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-heading text-[10px] uppercase text-[var(--text-sub)]">Fonte</span>
-                <div className="flex overflow-hidden rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] text-[10px]">
-                  {(['sm', 'md', 'lg'] as FontScale[]).map((s, idx) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => onChangeFontScale(s)}
-                      className={`font-heading cursor-pointer px-1.5 py-0.5 font-bold ${
-                        fontScale === s
-                          ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
-                          : 'text-[var(--text-sub)]'
-                      }`}
-                    >
-                      {idx === 0 ? 'A-' : idx === 1 ? 'A' : 'A+'}
-                    </button>
-                  ))}
+            <>
+              {/* Backdrop apenas no Mobile (< 640px) */}
+              <div
+                aria-hidden="true"
+                onClick={() => setOptionsOpen(false)}
+                className="fixed inset-0 z-40 bg-black/60 sm:hidden"
+              />
+              <div
+                role="menu"
+                className="fixed inset-x-0 bottom-0 z-50 flex flex-col gap-2 rounded-t-xl border-t-2 border-[var(--border-brass-bright)] bg-[var(--bg-leather)] p-4 pb-[calc(env(safe-area-inset-bottom)+16px)] text-xs shadow-2xl sm:absolute sm:inset-x-auto sm:top-9 sm:right-0 sm:bottom-auto sm:w-52 sm:max-w-[calc(100vw-24px)] sm:gap-1.5 sm:rounded-md sm:border sm:p-2.5 sm:pb-2.5"
+              >
+                <div className="mb-1 flex items-center justify-between sm:hidden">
+                  <span className="font-heading text-xs font-bold uppercase text-[var(--border-brass-bright)]">
+                    Opções do Pergaminho
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOptionsOpen(false)}
+                    className="min-h-[44px] min-w-[44px] cursor-pointer rounded border border-[var(--border-faint)] text-xs text-[var(--text-sub)]"
+                  >
+                    ✕
+                  </button>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMechLog((v) => !v);
-                  setOptionsOpen(false);
-                }}
-                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--text-ink)]"
-              >
-                {showMechLog ? '✓ ' : ''}Log Mecânico
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchOpen((o) => !o);
-                  setOptionsOpen(false);
-                }}
-                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--text-ink)]"
-              >
-                Buscar no Log
-              </button>
-              <button
-                type="button"
-                disabled={!canUndo || isNarrating}
-                onClick={() => {
-                  onUndoTurn();
-                  setOptionsOpen(false);
-                }}
-                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--text-ink)] disabled:opacity-40"
-              >
-                ↶ Desfazer Turno
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onExportMarkdown();
-                  setOptionsOpen(false);
-                }}
-                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--border-brass-bright)]"
-              >
-                Exportar Conto (.md)
-              </button>
-              {onStartSkillChallenge && !state.activeSkillChallenge?.active && (
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-heading text-[10px] uppercase text-[var(--text-sub)]">Fonte</span>
+                  <div className="flex overflow-hidden rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] text-[10px]">
+                    {(['sm', 'md', 'lg'] as FontScale[]).map((s, idx) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => onChangeFontScale(s)}
+                        className={`font-heading min-h-[44px] min-w-[40px] cursor-pointer px-2 py-0.5 font-bold sm:min-h-0 sm:min-w-0 sm:px-1.5 ${
+                          fontScale === s
+                            ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                            : 'text-[var(--text-sub)]'
+                        }`}
+                      >
+                        {idx === 0 ? 'A-' : idx === 1 ? 'A' : 'A+'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
-                    onStartSkillChallenge();
+                    setBookMode((v) => !v);
                     setOptionsOpen(false);
                   }}
-                  className="font-heading cursor-pointer rounded border border-amber-500/50 bg-amber-950/35 px-2 py-1 text-left text-[10px] uppercase text-amber-200"
+                  className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-left text-[10.5px] uppercase text-[var(--border-brass-bright)] sm:min-h-0 sm:px-2 sm:py-1 sm:text-[10px]"
                 >
-                  Cena de Tensão
+                  {bookMode ? '✓ ' : ''}Modo Livro Limpo
                 </button>
-              )}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMechLog((v) => !v);
+                    setOptionsOpen(false);
+                  }}
+                  className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-left text-[10.5px] uppercase text-[var(--text-ink)] sm:min-h-0 sm:px-2 sm:py-1 sm:text-[10px]"
+                >
+                  {showMechLog ? '✓ ' : ''}Log Mecânico
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen((o) => !o);
+                    setOptionsOpen(false);
+                  }}
+                  className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-left text-[10.5px] uppercase text-[var(--text-ink)] sm:min-h-0 sm:px-2 sm:py-1 sm:text-[10px]"
+                >
+                  Buscar no Log
+                </button>
+                <button
+                  type="button"
+                  disabled={!canUndo || isNarrating}
+                  onClick={() => {
+                    onUndoTurn();
+                    setOptionsOpen(false);
+                  }}
+                  className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-left text-[10.5px] uppercase text-[var(--text-ink)] disabled:opacity-40 sm:min-h-0 sm:px-2 sm:py-1 sm:text-[10px]"
+                >
+                  ↶ Desfazer Turno
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExportMarkdown();
+                    setOptionsOpen(false);
+                  }}
+                  className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-left text-[10.5px] uppercase text-[var(--border-brass-bright)] sm:min-h-0 sm:px-2 sm:py-1 sm:text-[10px]"
+                >
+                  Exportar Conto (.md)
+                </button>
+                {onStartSkillChallenge && !state.activeSkillChallenge?.active && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onStartSkillChallenge();
+                      setOptionsOpen(false);
+                    }}
+                    className="font-heading min-h-[44px] cursor-pointer rounded border border-amber-500/50 bg-amber-950/35 px-2.5 py-1.5 text-left text-[10.5px] uppercase text-amber-200 sm:min-h-0 sm:px-2 sm:py-1 sm:text-[10px]"
+                  >
+                    Cena de Tensão
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -366,8 +460,8 @@ export function StoryPane({
         </div>
       )}
 
-      {/* [135] Alerta Preventivo Inteligente */}
-      {((state.hero.hp > 0 && state.hero.hp / Math.max(1, state.hero.maxHp) < 0.2) ||
+      {/* [135] Alerta Preventivo Inteligente (oculto no Modo Livro) */}
+      {!bookMode && ((state.hero.hp > 0 && state.hero.hp / Math.max(1, state.hero.maxHp) < 0.2) ||
         (Boolean(state.activeEnemy) && !state.hero.equipped.melee && !state.hero.equipped.ranged)) && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/50 bg-amber-950/40 px-3.5 py-1.5 text-[11px] text-amber-200">
           {state.hero.hp / Math.max(1, state.hero.maxHp) < 0.2 && (
@@ -379,8 +473,8 @@ export function StoryPane({
         </div>
       )}
 
-      {/* [139] Dica educativa após 2 falhas seguidas */}
-      {state.rollHistory.length >= 2 &&
+      {/* [139] Dica educativa após 2 falhas seguidas (oculta no Modo Livro) */}
+      {!bookMode && state.rollHistory.length >= 2 &&
         state.rollHistory.slice(0, 2).every((r) => !r.isGood) && (
           <div className="shrink-0 border-b border-sky-500/40 bg-sky-950/35 px-3.5 py-1 text-[10.5px] text-sky-200">
             Dica: Após falhas seguidas, tente mudar de abordagem usando sua perícia proficiente, equipamento aprimorado ou Vantagem (Furtivo/Flanqueio).
@@ -460,7 +554,7 @@ export function StoryPane({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className={`flex flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-4 pb-8 sm:px-6 ${fontClass}`}
+        className={`flex min-h-[200px] flex-1 flex-col gap-3 overflow-y-auto px-3.5 pt-3 pb-6 sm:gap-3.5 sm:px-6 sm:pt-4 sm:pb-8 ${fontClass}`}
       >
         {visibleMessages.length === 0 ? (
           <p className="text-center text-sm italic text-[var(--text-faint)]">
@@ -520,6 +614,7 @@ export function StoryPane({
                   </div>
                   <RichNarration
                     text={msg.text}
+                    enableDropcap={state.messages[firstDmIndex]?.id === msg.id}
                     typewriter={Boolean(typewriterEnabled && msg.isNew && isLastDm)}
                     onFinishTyping={onMessagesSeen}
                     highlightQuery={searchQuery}
@@ -680,9 +775,18 @@ export function StoryPane({
         </div>
       )}
 
-      {/* Sugestões do Mestre com Preview de Teste [163] + Opção Exclusiva de Classe/Raça [164] */}
-      {state.suggestions?.length > 0 && (
-        <div className="flex shrink-0 flex-wrap gap-1.5 px-3.5 pb-1.5">
+      {/* Sugestões do Mestre com Preview de Teste [163] + Opção Exclusiva [164] (recolhíveis no Mobile para >=55% de leitura) */}
+      {!bookMode && state.suggestions?.length > 0 && (
+        <div className="shrink-0 border-t border-[var(--border-faint)] bg-[var(--bg-scroll)]/85 px-3 py-1">
+          <button
+            type="button"
+            onClick={() => setMobileSuggestionsOpen((o) => !o)}
+            className="font-heading flex min-h-[38px] w-full cursor-pointer items-center justify-between text-[10px] font-bold uppercase text-[var(--border-brass-bright)] md:hidden"
+          >
+            <span>Escolhas Sugeridas ({state.suggestions.length + 1})</span>
+            <span>{mobileSuggestionsOpen ? '▾ Ocultar' : '▸ Ver'}</span>
+          </button>
+          <div className={`${mobileSuggestionsOpen ? 'mt-1.5 flex' : 'hidden'} max-h-[160px] flex-wrap gap-1.5 overflow-y-auto pb-1 md:flex md:max-h-none md:overflow-visible`}>
           {state.suggestions.map((sug, i) => {
             const badge = inferChoiceCheckBadge(sug, state.hero.stats);
             return (
@@ -740,10 +844,12 @@ export function StoryPane({
               </button>
             );
           })()}
+          </div>
         </div>
       )}
 
-      {/* Atalhos Rápidos (recolhíveis no mobile para >= 50% de área de leitura!) */}
+      {/* Atalhos Rápidos (recolhíveis no mobile e ocultos no Modo Livro) */}
+      {!bookMode && (
       <div className="shrink-0 border-t border-[var(--border-faint)] bg-[var(--bg-inset)]/70 px-3 py-1">
         <button
           type="button"
@@ -769,12 +875,13 @@ export function StoryPane({
           ))}
         </div>
       </div>
+      )}
 
       {/* Formulário de Ação */}
       <form
         onSubmit={handleFormSubmit}
         noValidate
-        className="flex shrink-0 flex-col gap-1 border-t border-[var(--border-brass)] bg-[var(--bg-leather)] px-3.5 py-2.5"
+        className="flex shrink-0 flex-col gap-1 border-t border-[var(--border-brass)] bg-[var(--bg-leather)] px-3.5 py-2 pb-16 sm:pb-2.5 md:py-2.5"
       >
         <div className="flex gap-2">
           <input

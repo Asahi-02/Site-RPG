@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtMod, statMod } from '../data/items';
-import { CONDITION_META, SKILL_TO_STAT, STAT_INFO, STAT_KEYS, getProficiencyBonus } from '../data/rules';
+import { CONDITION_META, STAT_INFO, STAT_KEYS, getProficiencyBonus } from '../data/rules';
 import { SRD_WEAPONS } from '../data/srd52/equipment';
 import { getExhaustionEffects } from '../engine/srd52/conditions';
+import { computeAcBreakdown, computeSkillModifier } from '../engine/srd52/heroSelectors';
 import type { DiceRollResult, DiceSkinKey, Hero, RollHistoryEntry, StatKey } from '../types/rpg';
 import { D20Canvas } from './D20Canvas';
 import { getClassTreeForPreset, getTalentPassiveBonuses } from '../data/classTrees';
@@ -492,30 +493,51 @@ export function HeroPanel({
         })}
       </div>
 
-      {/* Perícias Proficientes (Modificador + Proficiência + Bônus Passivos da Árvore) */}
-      {hero.proficiencies.length > 0 && (() => {
+      {/* Perícias Proficientes (Modificador + Proficiência + Especialização 2× + Talentos) */}
+      {(() => {
+        const acInfo = computeAcBreakdown(hero);
         const passiveBonuses = getTalentPassiveBonuses(
           hero.presetId,
           hero.unlockedTalents,
           hero.talentRanks,
         );
         return (
-          <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[10px]">
-            <span className="font-heading text-[var(--text-faint)]">Perícias:</span>
-            {hero.proficiencies.map((skill) => {
-              const statKey = SKILL_TO_STAT[skill] || 'DES';
-              const talentBonus = passiveBonuses.skillBonuses[skill] || 0;
-              const totalMod = statMod(hero.stats[statKey]) + profBonus + talentBonus;
-              return (
-                <span
-                  key={skill}
-                  title={`${skill} (${statKey} ${fmtMod(statMod(hero.stats[statKey]))} + Prof. +${profBonus}${talentBonus > 0 ? ` + Talento +${talentBonus}` : ''})`}
-                  className="font-heading rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-px text-[var(--border-brass-bright)]"
-                >
-                  {skill} {fmtMod(totalMod)}
-                </span>
-              );
-            })}
+          <div className="flex flex-col gap-1.5 pt-0.5 text-[10px]">
+            <div
+              title={acInfo.lines.map((l) => `${l.label}: ${l.value}`).join(' • ')}
+              className="flex cursor-help items-center justify-between gap-2 rounded border border-[var(--border-brass)]/60 bg-[var(--bg-inset)] px-2 py-1"
+            >
+              <span className="font-heading uppercase text-[var(--text-sub)]">CA (Defesa)</span>
+              <strong className="font-heading text-xs text-[var(--border-brass-bright)]">{acInfo.ac}</strong>
+            </div>
+            {acInfo.unarmoredWarning && (
+              <p className="rounded border border-amber-400/65 bg-amber-950/45 px-2 py-1 text-[9.5px] text-amber-200">
+                {acInfo.unarmoredWarning}
+              </p>
+            )}
+            {hero.proficiencies.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="font-heading text-[var(--text-faint)]">Perícias:</span>
+                {hero.proficiencies.map((skill) => {
+                  const talentBonus = passiveBonuses.skillBonuses[skill] || 0;
+                  const skInfo = computeSkillModifier(hero, skill, talentBonus);
+                  return (
+                    <span
+                      key={skill}
+                      title={`${skill} (${skInfo.formula})`}
+                      className={`font-heading rounded border px-1.5 py-px ${
+                        skInfo.isExpertise
+                          ? 'border-[#f2c96b] bg-[#3a280e] font-bold text-[#f8df95]'
+                          : 'border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--border-brass-bright)]'
+                      }`}
+                    >
+                      {skill} {fmtMod(skInfo.total)}
+                      {skInfo.isExpertise ? ' (2×)' : ''}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </div>
         );
       })()}

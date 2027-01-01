@@ -136,25 +136,25 @@ export function DiceCinemaModal({
       if (isCrit) {
         verdictLabel = '✦ 20 NATURAL • RENASCIDO COM 1 PV! ✦';
       } else if (isFumble) {
-        verdictLabel = '☠ 1 NATURAL • DUAS FALHAS CONTRA A MORTE! ☠';
+        verdictLabel = '1 NATURAL • DUAS FALHAS CONTRA A MORTE!';
         isGood = false;
       } else if (chosen >= 10) {
         verdictLabel = `✦ SUCESSO CONTRA A MORTE (${chosen} vs CD 10) ✦`;
       } else {
-        verdictLabel = `✖ FALHA CONTRA A MORTE (${chosen} vs CD 10) ✖`;
+        verdictLabel = `FALHA CONTRA A MORTE (${chosen} vs CD 10)`;
         isGood = false;
       }
     } else if (die === 'd20') {
       if (isCrit) {
         verdictLabel = '✦ 20 NATURAL • TRIUNFO LENDÁRIO! ✦';
       } else if (isFumble) {
-        verdictLabel = '☠ 1 NATURAL • FALHA CRÍTICA! ☠';
+        verdictLabel = '1 NATURAL • FALHA CRÍTICA!';
         isGood = false;
       } else if (targetDc !== null) {
         if (total >= targetDc) {
           verdictLabel = `✦ SUCESSO! (${total} atingiu CD ${targetDc}) ✦`;
         } else {
-          verdictLabel = `✖ FALHA (${total} contra CD ${targetDc}) ✖`;
+          verdictLabel = `FALHA (${total} contra CD ${targetDc})`;
           isGood = false;
         }
       }

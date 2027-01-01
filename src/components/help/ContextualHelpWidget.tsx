@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LampEmblem } from '../icons/UiEmblems';
 
 const HINT_COPY: Record<string, { title: string; body: string }> = {
   tactical: {
@@ -35,8 +36,9 @@ export function ContextualHintBanner({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-400/60 bg-amber-950/35 px-3 py-2 text-xs text-amber-100">
       <div className="min-w-0 flex-1">
-        <strong className="font-heading mr-1.5 text-[10.5px] uppercase text-amber-300">
-          💡 {info.title}:
+        <strong className="font-heading mr-1.5 inline-flex items-center gap-1 text-[10.5px] uppercase text-amber-300">
+          <LampEmblem size={12} className="shrink-0 text-amber-300" />
+          {info.title}:
         </strong>
         <span>{info.body}</span>
       </div>

@@ -107,7 +107,7 @@ export function AtmosphericOverlay({
       {waxSealTitle && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
           <div className="flex flex-col items-center gap-2 rounded-full border-4 border-amber-300/70 bg-gradient-to-br from-rose-700 to-rose-950 px-10 py-10 text-center shadow-2xl animate-crit-pulse">
-            <span className="font-display text-3xl text-amber-200">⚜</span>
+            <span className="font-display text-3xl text-amber-200">❖</span>
             <strong className="font-heading max-w-[160px] text-xs font-bold tracking-widest uppercase text-amber-100">
               {waxSealTitle}
             </strong>
@@ -117,7 +117,7 @@ export function AtmosphericOverlay({
 
       {/* Cartão de Capítulo Compacto (abaixo do header, não cobre botões de modo) */}
       {chapterBanner && (
-        <div className="pointer-events-none fixed inset-x-0 top-[62px] z-40 flex justify-center px-3">
+        <div className="pointer-events-none fixed inset-x-0 top-[118px] z-40 flex justify-center px-3 md:top-[62px]">
           <div className="surface-leather rounded-md border border-[#d9ac4e] px-4 py-1.5 text-center shadow-xl">
             <span className="font-heading text-[9px] tracking-[0.18em] uppercase text-[var(--border-brass-bright)]">
               ❖ Novo Capítulo • {chapterBanner} ❖
@@ -135,7 +135,7 @@ export function AtmosphericOverlay({
           className="fixed inset-x-0 top-1/3 z-50 flex cursor-pointer flex-col items-center justify-center border-y-2 border-rose-500/80 bg-gradient-to-r from-transparent via-black/92 to-transparent px-6 py-5 text-center shadow-2xl animate-fade-slide"
         >
           <span className="font-heading text-[11px] font-bold tracking-[0.26em] uppercase text-rose-400">
-            ☠ Chefe Encontrado ☠
+            Chefe Encontrado
           </span>
           <h3 className="font-display text-2xl text-amber-200 sm:text-4xl">
             {bossBanner.name}

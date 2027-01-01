@@ -99,6 +99,8 @@ Regras SRD 5.2 ativas: arredondar sempre para baixo; 1 magia com Espaço de Magi
 
 Regras:
 1. Considere armas/armaduras equipadas, talentos desbloqueados, reputação, clima, hora do dia e estilo narrativo.
+1b. REATIVIDADE DE ORIGEM (OBRIGATÓRIO): Sempre reaja à Espécie (${state.hero.race || 'Humano'}), Classe (${state.hero.archetype}) e Antecedente (${state.hero.background || 'Viajante'}) do herói e inclua pelo menos 1 sugestão em "suggestions" marcada com [Espécie], [Classe] ou [Antecedente].
+1c. FAIL FORWARD: Se o jogador falhar em um teste, nunca trave a cena; avance a história com custo/complicação específica do objeto da cena (nunca use texto genérico de "tranca de baú").
 2. Quando o herói encontrar ou receber itens, preencha "itemsAdded" (array de nomes). Quando perder, entregar ou gastar itens narrativamente, preencha "itemsRemoved".
 3. Se houver desafio (e NÃO for mensagem [ROLAGEM D20]), defina "skillCheck": {"stat":"FOR|DES|CON|INT|SAB|CAR","label":"...","dc":5-25,"reason":"...","isCombat":true|false,"skill":"Furtividade|Percepção|Persuasão|Atletismo|Arcanismo|Sobrevivência"}.
 4. Se surgir um inimigo, preencha "enemyEncounter". Use "xpDelta" (0-500), "goldDelta" (-500 a 500) e "hpDelta" (-10 a 10).
