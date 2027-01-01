@@ -451,7 +451,7 @@ export function StoryPane({
                           title="Ouvir narração em voz alta (pt-BR)"
                           className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-[9.5px] text-[var(--text-sub)] hover:text-[var(--border-brass-bright)]"
                         >
-                          {speakingMsgId === msg.id ? '⏹ Parar' : '🔊 Ouvir'}
+                          {speakingMsgId === msg.id ? 'Parar' : 'Ouvir'}
                         </button>
                       )}
                       {isLastDm && state.lastActionText && !isNarrating && (
@@ -688,7 +688,7 @@ export function StoryPane({
           type="text"
           value={actionInput}
           onChange={(e) => setActionInput(e.target.value)}
-          placeholder="Inscreva sua ação... (Ctrl+Enter para enviar)"
+          placeholder="Sua ação... (Ctrl+Enter)"
           autoComplete="off"
           required
           disabled={state.hero.hp <= 0}

@@ -99,7 +99,7 @@ export function CityHubView({
     const r = rollDie('d20') + statMod(state.hero.stats.CAR);
     if (r >= 13) {
       setDiscountPct(20);
-      notify(`🤝 Barganha bem-sucedida (${r})! Você conseguiu 20% de desconto na cidade!`);
+      notify(`Barganha bem-sucedida (${r})! Você conseguiu 20% de desconto na cidade!`);
     } else {
       setDiscountPct(0);
       notify(`😅 O mercador apenas riu da proposta (${r}). Preços normais.`);
@@ -161,12 +161,12 @@ export function CityHubView({
 
       <div className="flex flex-wrap gap-1.5">
         {[
-          { id: 'tavern' as const, label: '🍺 Taverna & Dados' },
+          { id: 'tavern' as const, label: 'Taverna & Dados' },
           { id: 'forge' as const, label: '⚒ Ferreiro & Runas' },
           { id: 'alchemy' as const, label: '⚗ Alquimista' },
-          { id: 'market' as const, label: '🛒 Mercado & Leilão' },
-          { id: 'contracts' as const, label: '📜 Contratos & Facções' },
-          { id: 'temple' as const, label: '⛪ Templo & Banco' },
+          { id: 'market' as const, label: 'Mercado & Leilão' },
+          { id: 'contracts' as const, label: 'Contratos & Facções' },
+          { id: 'temple' as const, label: 'Templo & Banco' },
         ].map((t) => (
           <button
             key={t.id}
@@ -212,7 +212,7 @@ export function CityHubView({
 
           <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3.5 text-xs">
             <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
-              🍺 Balcão & Estalagem
+              Balcão & Estalagem
             </h4>
             <button
               type="button"
@@ -374,7 +374,7 @@ export function CityHubView({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
           <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3">
             <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
-              🛒 Carrinho & Escambo (Desconto: {discountPct}%)
+              Carrinho & Escambo (Desconto: {discountPct}%)
             </h4>
             {marketCatalog.map((m) => (
               <div key={m.id} className="flex items-center justify-between rounded bg-[var(--bg-scroll)] px-2.5 py-1.5">
@@ -416,7 +416,7 @@ export function CityHubView({
                     cart.forEach((item) => onAddCraftedItem(item.name, 1));
                     setCart([]);
                     setBarterItemId('');
-                    notify(`🛒 Compra concluída (${total} PO após desconto/escambo)!`);
+                    notify(`Compra concluída (${total} PO após desconto/escambo)!`);
                   }
                 }}
                 className="font-heading cursor-pointer rounded bg-[var(--gold-primary)] px-3 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)] disabled:opacity-40"
@@ -550,7 +550,7 @@ export function CityHubView({
                   onClick={() => {
                     if (ct.status === 'disponivel') {
                       setContracts((cs) => cs.map((x) => (x.id === ct.id ? { ...x, status: 'ativo' } : x)));
-                      notify(`📜 Contrato aceito: ${ct.title}`);
+                      notify(`Contrato aceito: ${ct.title}`);
                     } else {
                       setContracts((cs) => cs.map((x) => (x.id === ct.id ? { ...x, status: 'concluido' } : x)));
                       onEarnGold(ct.rewardGold, ct.title);

@@ -16,6 +16,7 @@ interface CompactHeaderProps {
   weather: WeatherType;
   gold: number;
   gameMode: GameMode;
+  inCombat?: boolean;
   muted: boolean;
   focusMode: boolean;
   oracleLabel: string;
@@ -48,6 +49,7 @@ export function CompactHeader({
   weather,
   gold,
   gameMode,
+  inCombat = false,
   muted,
   focusMode,
   oracleLabel,
@@ -81,26 +83,31 @@ export function CompactHeader({
         </div>
       </div>
 
-      {/* Centro: Modos Contextuais */}
+      {/* Centro: Modos Contextuais (Desktop + Mobile compacto!) */}
       <nav
         aria-label="Modos de jogo"
-        className="hidden items-center gap-1 rounded border border-[#8b6830]/60 bg-[#120b06]/90 p-0.5 md:flex"
+        className="order-3 flex w-full items-center justify-between gap-1 rounded border border-[#8b6830]/60 bg-[#120b06]/90 p-0.5 md:order-none md:w-auto md:justify-start"
       >
-        {MODE_ITEMS.map((m) => (
-          <button
-            key={m.key}
-            type="button"
-            onClick={() => onChangeMode(m.key)}
-            className={`font-heading flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-[10px] font-bold tracking-wide uppercase transition ${
-              gameMode === m.key
-                ? 'btn-brass'
-                : 'text-[#cbb48c] hover:bg-[#2a1c11] hover:text-[#f4e8ce]'
-            }`}
-          >
-            <ModeIcon mode={m.key} />
-            {m.label}
-          </button>
-        ))}
+        {MODE_ITEMS.map((m) => {
+          const blockedInCombat = inCombat && (m.key === 'camp' || m.key === 'city');
+          return (
+            <button
+              key={m.key}
+              type="button"
+              disabled={blockedInCombat}
+              title={blockedInCombat ? 'Indisponível durante combate ativo' : m.label}
+              onClick={() => onChangeMode(m.key)}
+              className={`font-heading flex flex-1 cursor-pointer items-center justify-center gap-1 rounded px-2 py-1.5 text-[10px] font-bold tracking-wide uppercase transition disabled:cursor-not-allowed disabled:opacity-40 md:flex-none md:px-2.5 md:py-1 ${
+                gameMode === m.key
+                  ? 'btn-brass'
+                  : 'text-[#cbb48c] hover:bg-[#2a1c11] hover:text-[#f4e8ce]'
+              }`}
+            >
+              <ModeIcon mode={m.key} />
+              <span className="truncate">{m.key === 'camp' ? 'Acampar' : m.label}</span>
+            </button>
+          );
+        })}
       </nav>
 
       {/* Direita: Ouro, Ctrl+K, Foco, Áudio, Config, Pausa */}

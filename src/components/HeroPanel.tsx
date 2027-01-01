@@ -410,18 +410,31 @@ export function HeroPanel({
         })}
       </div>
 
-      {/* Perícias Proficientes */}
+      {/* Perícias Proficientes (Modificador de Atributo + Bônus de Proficiência) */}
       {hero.proficiencies.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[10px]">
           <span className="font-heading text-[var(--text-faint)]">Perícias:</span>
-          {hero.proficiencies.map((skill) => (
-            <span
-              key={skill}
-              className="font-heading rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-px text-[var(--border-brass-bright)]"
-            >
-              {skill} +{profBonus}
-            </span>
-          ))}
+          {hero.proficiencies.map((skill) => {
+            const skillStatMap: Record<string, StatKey> = {
+              Furtividade: 'DES',
+              Percepção: 'SAB',
+              Sobrevivência: 'SAB',
+              Persuasão: 'CAR',
+              Atletismo: 'FOR',
+              Arcanismo: 'INT',
+            };
+            const statKey = skillStatMap[skill] || 'DES';
+            const totalMod = statMod(hero.stats[statKey]) + profBonus;
+            return (
+              <span
+                key={skill}
+                title={`${skill} (${statKey} ${fmtMod(statMod(hero.stats[statKey]))} + Prof. +${profBonus})`}
+                className="font-heading rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-px text-[var(--border-brass-bright)]"
+              >
+                {skill} {fmtMod(totalMod)}
+              </span>
+            );
+          })}
         </div>
       )}
     </section>

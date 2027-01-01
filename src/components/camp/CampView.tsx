@@ -60,7 +60,7 @@ export function CampView({
       onTriggerAmbush();
     } else {
       setWatchResult(`✓ Vigia tranquila (${r}). Você avistou perigos de longe e descansou em segurança (+10 XP).`);
-      onLogMessage(`🔥 Vigia noturna bem-sucedida (${r}). Nenhum inimigo surpreendeu o grupo.`);
+      onLogMessage(`Vigia noturna bem-sucedida (${r}). Nenhum inimigo surpreendeu o grupo.`);
     }
   };
 
@@ -111,8 +111,8 @@ export function CampView({
       {/* Sub-abas */}
       <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-faint)] pb-2">
         {[
-          { id: 'fire' as const, label: '🔥 Fogueira & Descanso' },
-          { id: 'party' as const, label: '🤝 Grupo, Pets & Montaria' },
+          { id: 'fire' as const, label: 'Fogueira & Descanso' },
+          { id: 'party' as const, label: 'Grupo, Pets & Montaria' },
           { id: 'stash' as const, label: `🧰 Baú (${stash.length})` },
           { id: 'mirror' as const, label: '🪞 Espelho do Aventureiro' },
         ].map((t) => (
@@ -173,7 +173,7 @@ export function CampView({
                 onClick={onCampTraining}
                 className="font-heading cursor-pointer rounded border border-emerald-500/50 bg-emerald-950/35 px-3 py-1.5 text-[10px] font-bold uppercase text-emerald-200"
               >
-                ⚔ Treino Noturno (+15 XP)
+                Treino Noturno (+15 XP)
               </button>
               <button
                 type="button"

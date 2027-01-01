@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { GLOSSARY_TERMS } from '../data/achievements';
 
 interface RichNarrationProps {
@@ -90,8 +90,15 @@ export function RichNarration({
   highlightQuery,
 }: RichNarrationProps) {
   const [visibleLen, setVisibleLen] = useState(typewriter ? 0 : text.length);
+  const finishedRef = useRef(false);
+  const onFinishRef = useRef(onFinishTyping);
 
   useEffect(() => {
+    onFinishRef.current = onFinishTyping;
+  }, [onFinishTyping]);
+
+  useEffect(() => {
+    finishedRef.current = false;
     if (!typewriter) {
       setVisibleLen(text.length);
       return;
@@ -103,14 +110,20 @@ export function RichNarration({
         const next = prev + step;
         if (next >= text.length) {
           window.clearInterval(timer);
-          onFinishTyping?.();
           return text.length;
         }
         return next;
       });
     }, 18);
     return () => window.clearInterval(timer);
-  }, [text, typewriter, onFinishTyping]);
+  }, [text, typewriter]);
+
+  useEffect(() => {
+    if (typewriter && visibleLen >= text.length && !finishedRef.current) {
+      finishedRef.current = true;
+      onFinishRef.current?.();
+    }
+  }, [typewriter, visibleLen, text.length]);
 
   const isTyping = typewriter && visibleLen < text.length;
   const shown = isTyping ? text.slice(0, visibleLen) : text;

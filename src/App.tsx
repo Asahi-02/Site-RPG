@@ -168,18 +168,23 @@ export default function App() {
   const [homeDemoCaption, setHomeDemoCaption] = useState('Toque no dado para rolar o destino');
   const [rollMode, setRollMode] = useState<RollMode>('normal');
   const [rollConfig, setRollConfig] = useState<DiceRollConfig | null>(null);
-  const [backpackOverflow, setBackpackOverflow] = useState<PendingBackpackOverflow | null>(null);
+  const [backpackOverflowQueue, setBackpackOverflowQueue] = useState<PendingBackpackOverflow[]>([]);
+  const backpackOverflow = backpackOverflowQueue[0] ?? null;
   const [mobileBadges, setMobileBadges] = useState<{ inventory: boolean; codex: boolean }>({
     inventory: false,
     codex: false,
   });
 
   const pushToast = useCallback((kind: ToastMessage['kind'], title: string, message: string) => {
-    const id = generateId();
-    setToasts((prev) => [...prev.slice(-3), { id, kind, title, message }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 5500);
+    setToasts((prev) => {
+      // Deduplica avisos idênticos já visíveis (evita empilhamento em Mochila Cheia)
+      if (prev.some((t) => t.title === title && t.message === message)) return prev;
+      const id = generateId();
+      window.setTimeout(() => {
+        setToasts((cur) => cur.filter((t) => t.id !== id));
+      }, 5500);
+      return [...prev.slice(-2), { id, kind, title, message }];
+    });
   }, []);
 
   const persistMeta = useCallback(
@@ -263,10 +268,17 @@ export default function App() {
           }
           break;
         case 'backpackFull':
-          setBackpackOverflow({
-            pendingItem: eff.pendingItem,
-            source: eff.source,
-            unequipSlot: eff.unequipSlot,
+          setBackpackOverflowQueue((q) => {
+            const exists = q.some((x) => x.pendingItem.id === eff.pendingItem.id);
+            if (exists) return q;
+            return [
+              ...q,
+              {
+                pendingItem: eff.pendingItem,
+                source: eff.source,
+                unequipSlot: eff.unequipSlot,
+              },
+            ];
           });
           break;
       }
@@ -979,10 +991,16 @@ export default function App() {
             weather={state.weather}
             gold={state.hero.currency.gold}
             gameMode={gameMode}
+            inCombat={Boolean(state.activeEnemy || tacticalBattle?.active)}
             muted={settings.muted}
             focusMode={focusMode}
             oracleLabel={oracleLabel}
             onChangeMode={(m) => {
+              const inFight = Boolean(state.activeEnemy || tacticalBattle?.active);
+              if (inFight && (m === 'camp' || m === 'city')) {
+                pushToast('warning', 'Ação Bloqueada', 'Conclua ou fuja do combate antes de acampar ou ir à cidade.');
+                return;
+              }
               if (m === 'tactical' && !tacticalBattle) {
                 const prog = SCENARIO_PROGRESSION[state.scenarioKey] || SCENARIO_PROGRESSION.general;
                 const demoEnemy = state.activeEnemy || {
@@ -1000,13 +1018,21 @@ export default function App() {
                 setTacticalBattle(createTacticalBattle(state.hero, demoEnemy, prog.biome));
               }
               setGameMode(m);
+              setMobileTab('story');
             }}
             onToggleMute={() => updateSettings({ muted: !settings.muted })}
             onToggleFocus={() => setFocusMode((f) => !f)}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenPause={() => setPauseOpen(true)}
             onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-            onBackHome={() => setView('home')}
+            onBackHome={() => {
+              try {
+                sessionStorage.removeItem('cronicas_d20_active_session_v1');
+              } catch {
+                // ignore
+              }
+              setView('home');
+            }}
           />
 
           <HeroMiniHud
@@ -1749,6 +1775,7 @@ export default function App() {
 
       <BackpackFullModal
         overflow={backpackOverflow}
+        queueCount={backpackOverflowQueue.length}
         backpack={state.hero.backpack}
         onReplace={(dropItemId) => {
           if (!backpackOverflow) return;
@@ -1759,9 +1786,9 @@ export default function App() {
             unequipSlot: backpackOverflow.unequipSlot,
             source: backpackOverflow.source,
           });
-          setBackpackOverflow(null);
+          setBackpackOverflowQueue((q) => q.slice(1));
         }}
-        onCancel={() => setBackpackOverflow(null)}
+        onCancel={() => setBackpackOverflowQueue((q) => q.slice(1))}
       />
 
       <FallenHeroModal

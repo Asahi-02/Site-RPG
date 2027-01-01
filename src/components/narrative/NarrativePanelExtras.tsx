@@ -13,10 +13,10 @@ interface NarrativePanelExtrasProps {
 }
 
 const TONE_BUTTONS: Array<{ key: EmotionalTone; label: string }> = [
-  { key: 'diplomatico', label: '🤝 Diplomático' },
+  { key: 'diplomatico', label: 'Diplomático' },
   { key: 'ameacador', label: '😠 Ameaçador' },
-  { key: 'sarcastico', label: '😏 Sarcástico' },
-  { key: 'cauteloso', label: '🛡 Cauteloso' },
+  { key: 'sarcastico', label: 'Sarcástico' },
+  { key: 'cauteloso', label: 'Cauteloso' },
 ];
 
 export function NarrativePanelExtras({
@@ -76,7 +76,9 @@ export function NarrativePanelExtras({
       {/* Reputação compacta + Extras interativos */}
       <div className="flex flex-wrap items-center gap-2 text-[9.5px]">
         <span className="text-amber-200" title="Honra / Astúcia / Compaixão / Temor">
-          ⚖ H:{reputation.honra} A:{reputation.astucia} C:{reputation.compaixao} T:{reputation.temor}
+          <span title="Reputação Moral: Honra, Astúcia, Compaixão e Temor (0–100)">
+            Honra {reputation.honra} • Astúcia {reputation.astucia} • Compaixão {reputation.compaixao} • Temor {reputation.temor}
+          </span>
         </span>
         <button
           type="button"
@@ -87,14 +89,14 @@ export function NarrativePanelExtras({
           }}
           className="font-heading cursor-pointer rounded border border-[var(--border-faint)] px-2 py-0.5 text-[var(--border-brass-bright)]"
         >
-          🍺 Rumor
+          Rumor
         </button>
         <button
           type="button"
           onClick={() => setBookOpen(true)}
           className="font-heading cursor-pointer rounded border border-[var(--border-faint)] px-2 py-0.5 text-[var(--text-ink)]"
         >
-          📜 Livros
+          Livros
         </button>
         <button
           type="button"
@@ -112,7 +114,7 @@ export function NarrativePanelExtras({
       )}
 
       {/* Modal de Livros & Cartas Legíveis */}
-      <Modal open={bookOpen} onClose={() => setBookOpen(false)} title="📜 Cartas & Tomos Antigos" maxWidthClass="max-w-lg">
+      <Modal open={bookOpen} onClose={() => setBookOpen(false)} title="Cartas & Tomos Antigos" maxWidthClass="max-w-lg">
         <div className="flex flex-col gap-3 p-5">
           {READABLE_BOOKS.map((b) => (
             <article key={b.id} className="rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] p-3.5">

@@ -5,7 +5,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDef[] = [
   { id: 'slayer_10', name: 'Flagelo dos Monstros', desc: 'Derrote 10 inimigos no total.', category: 'combate', target: 10 },
   { id: 'slayer_25', name: 'Lâmina Implacável', desc: 'Derrote 25 inimigos no total.', category: 'combate', target: 25, titleReward: 'o Implacável' },
   { id: 'boss_first', name: 'Matador de Chefes', desc: 'Derrote um chefe de cenário.', category: 'combate', target: 1, frameUnlock: 'prata' },
-  { id: 'boss_3', name: 'Terror dos Tiramos', desc: 'Derrote 3 chefes.', category: 'combate', target: 3, titleReward: 'o Matador de Dragões' },
+  { id: 'boss_3', name: 'Terror dos Tiranos', desc: 'Derrote 3 chefes.', category: 'combate', target: 3, titleReward: 'o Matador de Dragões' },
   { id: 'flank_master', name: 'Mestre do Flanqueio', desc: 'Realize um ataque flanqueado na arena.', category: 'combate', target: 1 },
   { id: 'combo_element', name: 'Alquimista Tático', desc: 'Ative um combo elemental no tabuleiro.', category: 'combate', target: 1 },
   { id: 'crit_kill', name: 'Golpe Fulminante', desc: 'Cause um acerto crítico em combate.', category: 'combate', target: 1 },

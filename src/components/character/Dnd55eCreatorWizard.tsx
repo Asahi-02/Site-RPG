@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BACKGROUNDS_55E,
   CLASSES_55E,
@@ -74,10 +74,31 @@ interface Dnd55eCreatorWizardProps {
 
 const STEP_LABELS: Array<{ step: WizardStep; label: string }> = [
   { step: 1, label: '1. Aparência' },
-  { step: 2, label: '2. Espécie & Classe' },
-  { step: 3, label: '3. Atributos' },
+  { step: 2, label: '2. Espécie, Classe & Atributos' },
+  { step: 3, label: '3. Origem & Perícias' },
   { step: 4, label: '4. Resumo' },
 ];
+
+const WIZARD_DRAFT_KEY = 'cronicas_d20_wizard_draft_v1';
+const RANDOM_NAMES = ['Aelar Valenor', 'Kaelen Thorne', 'Lyra Silvaverde', 'Torvin Ferropé', 'Elyndra Alvorada', 'Veyra Sombria', 'Aldric Solis', 'Brunna Pedrafria'];
+
+function readWizardDraft(): Partial<{
+  step: WizardStep;
+  name: string;
+  speciesKey: string;
+  classKey: string;
+  bgKey: string;
+  backstory: string;
+  baseStats: Record<StatKey, number>;
+}> {
+  try {
+    const raw = sessionStorage.getItem(WIZARD_DRAFT_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
 
 const STANDARD_ARRAY_55E = [15, 14, 13, 12, 10, 8];
 
@@ -89,21 +110,22 @@ export function Dnd55eCreatorWizard({
   onStartWithHero,
   onCancelToHall,
 }: Dnd55eCreatorWizardProps) {
-  const [step, setStep] = useState<WizardStep>(2);
+  const draft = useMemo(() => readWizardDraft(), []);
+  const [step, setStep] = useState<WizardStep>(draft.step ?? 2);
   const [studioTab, setStudioTab] = useState<StudioTab>('rosto');
   const [portraitMode, setPortraitMode] = useState<'painted' | 'paperdoll'>('painted');
   const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
 
-  const [name, setName] = useState('Aelar Valenor');
-  const [speciesKey, setSpeciesKey] = useState(SPECIES_55E[1].key);
-  const [classKey, setClassKey] = useState(CLASSES_55E[1].key);
-  const [bgKey, setBgKey] = useState(BACKGROUNDS_55E[5].key);
+  const [name, setName] = useState(draft.name ?? 'Aelar Valenor');
+  const [speciesKey, setSpeciesKey] = useState(draft.speciesKey ?? SPECIES_55E[1].key);
+  const [classKey, setClassKey] = useState(draft.classKey ?? CLASSES_55E[1].key);
+  const [bgKey, setBgKey] = useState(draft.bgKey ?? BACKGROUNDS_55E[5].key);
   const [bgMode, setBgMode] = useState<'2_1' | '1_1_1'>('2_1');
   const [bgPrimary, setBgPrimary] = useState<StatKey>('SAB');
   const [bgSecondary, setBgSecondary] = useState<StatKey>('CON');
   const [statMethod, setStatMethod] = useState<StatMethod>('pointbuy');
   const [baseStats, setBaseStats] = useState<Record<StatKey, number>>(() =>
-    normalizePointBuyStats({ ...CLASSES_55E[1].recommendedPointBuy }),
+    normalizePointBuyStats({ ...(draft.baseStats ?? CLASSES_55E[1].recommendedPointBuy) }),
   );
   const [selectedSkills, setSelectedSkills] = useState<SkillName[]>([
     'Furtividade',
@@ -121,8 +143,20 @@ export function Dnd55eCreatorWizard({
     hairStyle: 2,
     backdrop: 'bosque',
   });
-  const [backstory, setBackstory] = useState('');
+  const [backstory, setBackstory] = useState(draft.backstory ?? '');
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Persiste rascunho no sessionStorage para sobreviver a F5
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        WIZARD_DRAFT_KEY,
+        JSON.stringify({ step, name, speciesKey, classKey, bgKey, backstory, baseStats }),
+      );
+    } catch {
+      // ignore
+    }
+  }, [step, name, speciesKey, classKey, bgKey, backstory, baseStats]);
 
   const species = SPECIES_55E.find((s) => s.key === speciesKey) || SPECIES_55E[0];
   const cls = CLASSES_55E.find((c) => c.key === classKey) || CLASSES_55E[0];
@@ -245,7 +279,12 @@ export function Dnd55eCreatorWizard({
   };
 
   const handleAdvance = () => {
-    if (step === 3 && statMethod === 'pointbuy' && spent > POINT_BUY_BUDGET) {
+    if (name.trim().length < 2) {
+      setValidationError('Informe um nome válido para o herói (mínimo 2 letras).');
+      setStep(1);
+      return;
+    }
+    if (step === 2 && statMethod === 'pointbuy' && spent > POINT_BUY_BUDGET) {
       setValidationError('Gasto acima de 27 pontos. Reduza um atributo ou clique em Resetar.');
       return;
     }
@@ -259,6 +298,16 @@ export function Dnd55eCreatorWizard({
   };
 
   const handleLaunch = () => {
+    if (name.trim().length < 2) {
+      setValidationError('Informe um nome válido para o herói (mínimo 2 letras).');
+      setStep(1);
+      return;
+    }
+    try {
+      sessionStorage.removeItem(WIZARD_DRAFT_KEY);
+    } catch {
+      // ignore
+    }
     const preset = HERO_PRESETS.find((p) => p.id === cls.treePresetId) || HERO_PRESETS[0];
     const fullEquipped: Record<SlotKey, string> = {
       ...preset.equipped,
@@ -267,7 +316,7 @@ export function Dnd55eCreatorWizard({
     const allProfs = Array.from(new Set<SkillName>([...selectedSkills, ...bg.skills]));
     onStartWithHero({
       preset,
-      name: name.trim() || preset.name,
+      name: name.trim(),
       race: species.name,
       archetype: cls.name,
       background: bg.name,
@@ -362,12 +411,29 @@ export function Dnd55eCreatorWizard({
                   <span className="font-heading text-[11px] font-bold tracking-wider uppercase text-[#4d3318]">
                     Nome do Aventureiro
                   </span>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="rounded border border-[#8e6d36] bg-[#fdf7e6] px-3 py-2 text-sm font-bold text-[#22140a] shadow-inner focus:border-[#b88628] focus:outline-none"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (validationError) setValidationError(null);
+                      }}
+                      placeholder="Ex.: Aelar Valenor"
+                      className="flex-1 rounded border border-[#8e6d36] bg-[#fdf7e6] px-3 py-2 text-sm font-bold text-[#22140a] shadow-inner focus:border-[#b88628] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pick = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
+                        setName(pick);
+                        setValidationError(null);
+                      }}
+                      className="font-heading cursor-pointer rounded border border-[#8e6d36] bg-[#e9d9b4] px-3 py-1.5 text-[10px] font-bold uppercase text-[#3b2510] hover:bg-[#f6ebd0]"
+                    >
+                      Sortear
+                    </button>
+                  </div>
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="font-heading text-[11px] font-bold tracking-wider uppercase text-[#4d3318]">
@@ -396,7 +462,7 @@ export function Dnd55eCreatorWizard({
                       Espécie (D&amp;D 5.5e)
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-3 gap-2">
                     {SPECIES_55E.map((sp) => (
                       <button
                         key={sp.key}
@@ -425,7 +491,7 @@ export function Dnd55eCreatorWizard({
                       Classe (D&amp;D 5.5e)
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {CLASSES_55E.map((c) => (
                       <button
                         key={c.key}

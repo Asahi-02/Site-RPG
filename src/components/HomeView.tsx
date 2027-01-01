@@ -297,7 +297,7 @@ export function HomeView({
             onClick={() => importInputRef.current?.click()}
             className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#140d08] px-3 py-1.5 text-[11px] font-bold uppercase text-[#f4e8ce] hover:border-[#f2c96b]"
           >
-            Carregar Tomo
+            Importar Save (.json)
           </button>
           <input
             ref={importInputRef}
@@ -397,7 +397,7 @@ export function HomeView({
                 </h1>
                 <p className="mb-5 max-w-[56ch] text-sm text-[#e0cca8] drop-shadow sm:text-base">
                   Forje seu herói no fólio D&amp;D 5.5e, comande batalhas táticas vistas de cima,
-                  evolua sua Árvore de Habilidades e conquiste os <strong>7 cenários</strong> para
+                  evolua sua Árvore de Habilidades e conquiste os <strong>7 cenários oficiais</strong> (+ Reino Autoral) para
                   quebrar as correntes das <strong>skins de D20</strong>.
                 </p>
 

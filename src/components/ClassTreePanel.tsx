@@ -395,24 +395,24 @@ export function ClassTreePanel({
               transformOrigin: 'top left',
             }}
           >
-            {/* Marcadores de Tier */}
+            {/* Marcadores de Tier em faixa superior isolada */}
             {TIER_LABELS.map((tl) => (
               <span
                 key={tl.tier}
-                style={{ left: `${PAD_X + tl.col * COL_W}px`, top: '14px' }}
-                className="font-heading absolute rounded border border-[#8b6830]/60 bg-[#2b1a0c]/85 px-2 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b]"
+                style={{ left: `${PAD_X + tl.col * COL_W}px`, top: '10px' }}
+                className="font-heading absolute z-20 rounded border border-[#8b6830]/75 bg-[#2b1a0c]/95 px-2 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b]"
               >
                 {tl.label}
               </span>
             ))}
 
-            {/* Placas de Ramo em Pergaminho */}
+            {/* Placas de Ramo em Pergaminho (com respiro abaixo dos Tiers) */}
             {tree.branchPlates.map((plate) => (
               <span
                 key={plate.label}
                 style={{
                   left: `${PAD_X + plate.col * COL_W - 8}px`,
-                  top: `${PAD_Y + plate.row * ROW_H - 22}px`,
+                  top: `${Math.max(46, PAD_Y + plate.row * ROW_H - 26)}px`,
                 }}
                 className="font-heading pointer-events-none absolute z-10 rounded-sm border border-[#8b6830] bg-gradient-to-b from-[#f8ebd0] to-[#dfd0ad] px-2 py-0.5 text-[8.5px] font-bold tracking-wider text-[#3b2510] shadow-sm"
               >

@@ -5,6 +5,7 @@ import { Modal } from './ui/Modal';
 
 interface BackpackFullModalProps {
   overflow: PendingBackpackOverflow | null;
+  queueCount?: number;
   backpack: InventoryItem[];
   onReplace: (dropItemId: string) => void;
   onCancel: () => void;
@@ -12,6 +13,7 @@ interface BackpackFullModalProps {
 
 export function BackpackFullModal({
   overflow,
+  queueCount = 0,
   backpack,
   onReplace,
   onCancel,
@@ -20,7 +22,7 @@ export function BackpackFullModal({
     <Modal
       open={Boolean(overflow)}
       onClose={onCancel}
-      title="Mochila Cheia (12 / 12 Espaços)"
+      title={`Mochila Cheia (12 / 12 Espaços)${queueCount > 1 ? ` • +${queueCount - 1} na fila` : ''}`}
       maxWidthClass="max-w-lg"
     >
       {overflow && (

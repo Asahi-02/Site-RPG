@@ -258,8 +258,16 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
 
   if (/investigar|observar|olhar|procurar|examinar/.test(lower)) {
     const possibleWeather = state.turnCount % 4 === 0 ? WEATHER_OPTIONS[(state.turnCount / 4) % WEATHER_OPTIONS.length] : null;
+    const timePhrase =
+      state.worldTime === 'Amanhecer'
+        ? 'ao Amanhecer'
+        : state.worldTime === 'Tarde'
+          ? 'pela Tarde'
+          : state.worldTime === 'Crepúsculo'
+            ? 'ao Crepúsculo'
+            : 'à Noite';
     return {
-      narration: `Você examina os detalhes do local com olhar atento. Sob a luz de **${state.worldTime}** e clima **${state.weather}**, marcas recentes revelam a passagem de aliados ou inimigos.`,
+      narration: `Você examina os detalhes do local com olhar atento. Sob a luz ${timePhrase} e clima **${state.weather}**, marcas recentes revelam a passagem de aliados ou inimigos.`,
       skillCheck: {
         stat: 'INT',
         label: 'Investigação Minuciosa',
@@ -276,8 +284,17 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
     };
   }
 
+  const timePhrase =
+    state.worldTime === 'Amanhecer'
+      ? 'ao Amanhecer'
+      : state.worldTime === 'Tarde'
+        ? 'pela Tarde'
+        : state.worldTime === 'Crepúsculo'
+          ? 'ao Crepúsculo'
+          : 'à Noite';
+
   return {
-    narration: `Você avança em **${state.title}** (*${userText}*). O vento de **${state.worldTime}** traz ecos distantes sobre o caminho, exigindo prontidão diante do desconhecido.`,
+    narration: `Você avança em **${state.title}** ${timePhrase}. O vento carrega ecos distantes sobre o caminho, exigindo prontidão diante do desconhecido.`,
     skillCheck: {
       stat: 'DES',
       label: 'Furtividade & Prontidão',

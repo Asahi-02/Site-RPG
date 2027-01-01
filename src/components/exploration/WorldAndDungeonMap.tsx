@@ -73,7 +73,7 @@ export function WorldAndDungeonMap({
     const pool = ['Erva Vermelha', 'Ferro Bruto', 'Couro Curtido', 'Madeira Antiga', 'Óleo Mineral', 'Ração Seca'];
     const mat = pool[Math.floor(Math.random() * pool.length)];
     const qty = rollDie('d4') > 2 ? 2 : 1;
-    const msg = `🌿 Coleta concluída: +${qty}x ${mat}!`;
+    const msg = `Coleta concluída: +${qty}x ${mat}!`;
     setStatusMsg(msg);
     onGatherReward?.(mat, qty, msg);
   };
@@ -94,9 +94,9 @@ export function WorldAndDungeonMap({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1">
           {[
-            { id: 'world' as const, label: '🗺 Mapa-Múndi' },
-            { id: 'dungeon' as const, label: '🧱 Masmorra' },
-            { id: 'lockpick' as const, label: '🔐 Gazua' },
+            { id: 'world' as const, label: 'Mapa-Múndi' },
+            { id: 'dungeon' as const, label: 'Masmorra' },
+            { id: 'lockpick' as const, label: 'Gazua' },
           ].map((t) => (
             <button
               key={t.id}
@@ -118,7 +118,7 @@ export function WorldAndDungeonMap({
           onClick={handleGather}
           className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-200"
         >
-          🌿 Coletar / Rastrear
+          Coletar / Rastrear
         </button>
       </div>
 
@@ -284,7 +284,7 @@ export function WorldAndDungeonMap({
                   return;
                 }
                 setRooms((rs) => rs.map((x) => (x.id === rm.id ? { ...x, visited: true } : x)));
-                setStatusMsg(`🧱 Explorou: ${rm.name} (${rm.kind}).`);
+                setStatusMsg(`Explorou: ${rm.name} (${rm.kind}).`);
               }}
               className={`cursor-pointer rounded-md border p-2.5 text-left text-xs ${
                 rm.visited

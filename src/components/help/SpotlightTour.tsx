@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface SpotlightTourProps {
   open: boolean;
@@ -17,6 +17,17 @@ const TOUR_STEPS = [
 
 export function SpotlightTour({ open, onFinish }: SpotlightTourProps) {
   const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIdx(0);
+        onFinish();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onFinish]);
   if (!open) return null;
   const cur = TOUR_STEPS[idx];
 

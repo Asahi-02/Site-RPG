@@ -1,6 +1,18 @@
 import type { SoundCue } from '../types/rpg';
 
 let sharedCtx: AudioContext | null = null;
+let userUnlocked = false;
+
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    userUnlocked = true;
+    if (sharedCtx && sharedCtx.state === 'suspended') {
+      void sharedCtx.resume().catch(() => {});
+    }
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('keydown', unlock, { passive: true });
+}
 
 interface AudioLevels {
   muted: boolean;
@@ -26,10 +38,14 @@ export function getAudioContext(): AudioContext | null {
     };
     const AudioCtx = win.AudioContext || win.webkitAudioContext;
     if (!AudioCtx) return null;
+    // Evita warning de autoplay antes do primeiro gesto do usuário (exceto em ambiente de teste sem pointerdown)
+    if (!sharedCtx && !userUnlocked && typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.hasBeenActive) {
+      return null;
+    }
     if (!sharedCtx) {
       sharedCtx = new AudioCtx();
     }
-    if (sharedCtx.state === 'suspended') {
+    if (sharedCtx.state === 'suspended' && userUnlocked) {
       void sharedCtx.resume().catch(() => {});
     }
     return sharedCtx;
@@ -40,6 +56,7 @@ export function getAudioContext(): AudioContext | null {
 
 export function resetAudioContextForTest(): void {
   sharedCtx = null;
+  userUnlocked = true;
 }
 
 function effectiveGain(base: number): number {
