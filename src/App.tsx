@@ -1436,6 +1436,7 @@ export default function App() {
                   {combatViewMode !== 'narrative' && (
                     <TacticalArena
                       battle={tacticalBattle}
+                      heroArchetype={state.hero.archetype}
                       combatViewMode={combatViewMode}
                       animationIntensity={settings.animationIntensity}
                       onChangeViewMode={setCombatViewMode}
@@ -1780,6 +1781,7 @@ export default function App() {
                         nodes={state.mapNodes}
                         discoveredNodeIds={state.discoveredNodeIds}
                         mapPins={state.mapPins}
+                        inCombat={Boolean(state.activeEnemy)}
                         onTravel={handleTravel}
                         onAddPin={(pin) =>
                           mutateCampaign((prev) => ({
@@ -2166,21 +2168,36 @@ export default function App() {
           const pt = getSpellDisplayNamePt(spell);
           const circleLabel = spell.level === 0 ? 'Truque' : `Círculo ${spell.level}`;
           if (view === 'game') {
-            mutateCampaign((prev) => ({
-              ...prev,
-              hero: spell.concentration
-                ? { ...prev.hero, concentratingOn: pt }
-                : prev.hero,
-              messages: [
-                ...prev.messages,
-                {
-                  id: generateId(),
-                  role: 'system',
-                  text: `Conjuração SRD 5.2: ${pt} (${circleLabel} • ${spell.school}${spell.concentration ? ' • Concentração' : ''} • ${spell.range})`,
-                  timestamp: Date.now(),
+            mutateCampaign((prev) => {
+              const prevSlots = prev.hero.spellSlots;
+              const nextSlots =
+                spell.level > 0 && prevSlots?.[spell.level]
+                  ? {
+                      ...prevSlots,
+                      [spell.level]: {
+                        ...prevSlots[spell.level],
+                        used: Math.min(prevSlots[spell.level].max, prevSlots[spell.level].used + 1),
+                      },
+                    }
+                  : prevSlots;
+              return {
+                ...prev,
+                hero: {
+                  ...prev.hero,
+                  ...(spell.concentration ? { concentratingOn: pt } : {}),
+                  spellSlots: nextSlots,
                 },
-              ],
-            }));
+                messages: [
+                  ...prev.messages,
+                  {
+                    id: generateId(),
+                    role: 'system',
+                    text: `Conjuração SRD 5.2: ${pt} (${circleLabel} • ${spell.school}${spell.concentration ? ' • Concentração' : ''} • ${spell.range})`,
+                    timestamp: Date.now(),
+                  },
+                ],
+              };
+            });
           }
           pushToast(
             'info',

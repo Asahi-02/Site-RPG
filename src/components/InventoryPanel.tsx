@@ -67,6 +67,7 @@ export function InventoryPanel({
 }: InventoryPanelProps) {
   const [selection, setSelection] = useState<InspectorSelection>(null);
   const [armoryOpen, setArmoryOpen] = useState(false);
+  const [sandboxOpen, setSandboxOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [forgeInput, setForgeInput] = useState('');
   const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'value' | 'name'>('default');
@@ -255,20 +256,54 @@ export function InventoryPanel({
             </span>
             <button
               type="button"
-              onClick={() => setArmoryOpen((o) => !o)}
-              className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
+              disabled={inCombat}
+              title={inCombat ? 'Indisponível em combate' : 'Exibir ferramentas de criação livre (Sandbox / Mestre)'}
+              onClick={() => setSandboxOpen((s) => !s)}
+              className="font-heading min-h-[32px] cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-0.5 text-[9.5px] font-bold uppercase text-[var(--text-faint)] hover:border-[var(--border-brass)] hover:text-[var(--border-brass-bright)] disabled:cursor-not-allowed disabled:opacity-40 md:min-h-0"
             >
-              {armoryOpen ? 'Fechar Arsenal' : '+ Arsenal Básico'}
+              {sandboxOpen ? 'Ocultar Sandbox' : 'Modo Mestre'}
             </button>
           </div>
 
-          <ArmoryDrawer
-            open={armoryOpen}
-            onAddCatalogItem={(name, rarity, quantity, desc) => {
-              onAddItem(name, false, { rarity, quantity, desc });
-              setHint(`${name} adicionado à Mochila!`);
-            }}
-          />
+          {sandboxOpen && !inCombat && (
+            <div className="flex flex-col gap-2 rounded border border-dashed border-[var(--border-brass)]/60 bg-[var(--bg-inset)]/75 p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] italic text-[var(--text-faint)]">
+                  Ferramentas opcionais de teste (criam itens sem custo):
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setArmoryOpen((o) => !o)}
+                  className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-2 py-0.5 text-[9.5px] font-bold uppercase text-[var(--border-brass-bright)]"
+                >
+                  {armoryOpen ? 'Fechar Arsenal' : '+ Arsenal Básico'}
+                </button>
+              </div>
+              <ArmoryDrawer
+                open={armoryOpen}
+                onAddCatalogItem={(name, rarity, quantity, desc) => {
+                  onAddItem(name, false, { rarity, quantity, desc });
+                  setHint(`${name} adicionado à Mochila!`);
+                }}
+              />
+              <form onSubmit={handleForgeSubmit} className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={forgeInput}
+                  onChange={(e) => setForgeInput(e.target.value)}
+                  placeholder="Forjar item (ex: Botas Élficas, Arco Curto)..."
+                  autoComplete="off"
+                  className="min-w-0 flex-1 rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-2.5 py-1.5 text-xs text-[var(--text-ink)] outline-none focus:border-[var(--border-brass-bright)]"
+                />
+                <button
+                  type="submit"
+                  className="font-heading shrink-0 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-3 py-1.5 text-[10px] font-bold uppercase text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
+                >
+                  + Criar
+                </button>
+              </form>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-[10px]">
             <div className="flex gap-1">
@@ -300,8 +335,8 @@ export function InventoryPanel({
             </select>
           </div>
 
-          {/* [236] Seletor de Munição Especial (exibido apenas com arma de projétil equipada) */}
-          {onChangeAmmo && hero.equipped.ranged && (
+          {/* [236] Seletor de Munição Especial (apenas para arcos e bestas reais) */}
+          {onChangeAmmo && hero.equipped.ranged && /arco|besta/i.test(hero.equipped.ranged.name) && (
             <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-[10px]">
               <span className="font-heading uppercase text-[var(--text-sub)]">Munição:</span>
               <select
@@ -372,23 +407,6 @@ export function InventoryPanel({
           )}
         </div>
       </DndContext>
-
-      <form onSubmit={handleForgeSubmit} className="flex gap-1.5 pt-1">
-        <input
-          type="text"
-          value={forgeInput}
-          onChange={(e) => setForgeInput(e.target.value)}
-          placeholder="Forjar item (ex: Botas Élficas, Arco Curto)..."
-          autoComplete="off"
-          className="min-w-0 flex-1 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-xs text-[var(--text-ink)] outline-none focus:border-[var(--border-brass-bright)]"
-        />
-        <button
-          type="submit"
-          className="font-heading shrink-0 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3 py-1.5 text-[10px] font-bold uppercase text-[var(--border-brass-bright)] hover:border-[var(--border-brass-bright)]"
-        >
-          + Criar
-        </button>
-      </form>
     </section>
   );
 }

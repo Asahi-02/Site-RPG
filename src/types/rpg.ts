@@ -67,11 +67,23 @@ export interface HeroCondition {
 }
 
 export type SkillName =
+  | 'Acrobacia'
+  | 'Arcanismo'
+  | 'Atletismo'
+  | 'Atuação'
+  | 'Enganação'
   | 'Furtividade'
+  | 'História'
+  | 'Intimidação'
+  | 'Intuição'
+  | 'Investigação'
+  | 'Lidar com Animais'
+  | 'Medicina'
+  | 'Natureza'
   | 'Percepção'
   | 'Persuasão'
-  | 'Atletismo'
-  | 'Arcanismo'
+  | 'Prestidigitação'
+  | 'Religião'
   | 'Sobrevivência';
 
 export interface ClassAbility {
@@ -187,6 +199,7 @@ export interface Hero {
   heroicInspiration?: boolean;
   concentratingOn?: string | null;
   subclass?: string;
+  spellSlots?: Record<number, { used: number; max: number }>;
 }
 
 export interface Enemy {

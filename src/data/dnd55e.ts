@@ -167,12 +167,12 @@ export const CLASSES_55E: Class55e[] = [
   },
   {
     key: 'patrulheiro',
-    name: 'Arqueiro',
+    name: 'Patrulheiro (Arqueiro)',
     hitDie: 10,
     primaryStats: ['DES', 'SAB'],
     roleBadges: ['Dano à Distância', 'Furtividade'],
     skillLimit: 3,
-    skillChoices: ['Furtividade', 'Percepção', 'Sobrevivência', 'Atletismo'],
+    skillChoices: ['Atletismo', 'Furtividade', 'Intuição', 'Investigação', 'Lidar com Animais', 'Natureza', 'Percepção', 'Sobrevivência'],
     recommendedPointBuy: { FOR: 10, DES: 15, CON: 13, INT: 8, SAB: 14, CAR: 12 },
     equipmentPackages: [
       { id: 'p1', label: 'Arco Longo + Adaga', desc: 'Precisão à distância e reserva ágil.', equipped: { ranged: 'Arco Curto de Caça', melee: 'Adaga de Guarda', armor: 'Gibão de Couro' } },
@@ -192,7 +192,7 @@ export const CLASSES_55E: Class55e[] = [
     primaryStats: ['INT', 'CON'],
     roleBadges: ['Controle Arcano', 'AoE'],
     skillLimit: 2,
-    skillChoices: ['Arcanismo', 'Percepção', 'Persuasão', 'Sobrevivência'],
+    skillChoices: ['Arcanismo', 'História', 'Intuição', 'Investigação', 'Medicina', 'Religião'],
     recommendedPointBuy: { FOR: 8, DES: 14, CON: 13, INT: 15, SAB: 12, CAR: 10 },
     equipmentPackages: [
       { id: 'm1', label: 'Cajado Rúnico + Grimório', desc: 'Foco arcano clássico.', equipped: { melee: 'Cajado de Carvalho', armor: 'Manto de Viajante' } },

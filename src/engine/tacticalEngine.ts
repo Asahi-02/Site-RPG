@@ -274,6 +274,12 @@ export function createTacticalBattle(
     hero.equipped.offhand?.icon === 'torch' ||
     hero.backpack.some((b) => b.icon === 'torch');
 
+  const isRanger = /patrulh|arqueir|rang/i.test(hero.archetype || '');
+  const isGoliath = /golias/i.test(hero.race || '') || hero.speciesKey === 'golias';
+  const baseSpeedM = isGoliath ? 10.5 : 9;
+  const exhPenaltyFt = (hero.exhaustion || 0) * 5;
+  const heroMoveRange = Math.max(2, Math.floor((baseSpeedM / 1.5) - exhPenaltyFt / 5));
+
   const heroToken: TacticalToken = {
     id: 'hero',
     name: hero.name,
@@ -285,11 +291,11 @@ export function createTacticalBattle(
     maxHp: hero.maxHp,
     tempHp: 0,
     ac,
-    atkBonus: atkBonus + Math.max(0, statMod(hero.stats.FOR)),
+    atkBonus: atkBonus + Math.max(0, statMod(isRanger ? hero.stats.DES : hero.stats.FOR)),
     damageDice: weaponDamageDice,
     element: 'fisico',
-    moveRange: 4,
-    moveLeft: 4,
+    moveRange: heroMoveRange,
+    moveLeft: heroMoveRange,
     attackRange: isRangedHero ? 5 : hero.equipped.ranged ? 4 : 1,
     hasActed: false,
     initiative: rollDie('d20') + statMod(hero.stats.DES),
@@ -437,7 +443,23 @@ export function createTacticalBattle(
     reactionAvailable: true,
     undoMoveSnapshot: null,
     combatLogEntries: [
-      { id: generateId(), text: `Combate iniciado em ${biome}!`, kind: 'system' },
+      {
+        id: generateId(),
+        text: `Combate iniciado ${
+          biome === 'ship'
+            ? 'no Convés do Navio'
+            : biome === 'road'
+              ? 'na Estrada Real'
+              : biome === 'citadel'
+                ? 'na Cidadela de Pedra'
+                : biome === 'lava'
+                  ? 'na Caverna Vulcânica'
+                  : biome === 'catacombs'
+                    ? 'nas Catacumbas'
+                    : 'na Taverna da Névoa Rubra'
+        }!`,
+        kind: 'system',
+      },
     ],
     readyTrigger: null,
     weaponSet: hero.equipped.melee ? 'melee' : 'ranged',

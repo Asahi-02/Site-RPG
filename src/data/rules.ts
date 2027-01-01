@@ -37,20 +37,44 @@ export const STAT_INFO: Record<StatKey, { name: string; tooltip: string }> = {
 };
 
 export const SKILL_TO_STAT: Record<SkillName, StatKey> = {
+  Acrobacia: 'DES',
+  Arcanismo: 'INT',
+  Atletismo: 'FOR',
+  Atuação: 'CAR',
+  Enganação: 'CAR',
   Furtividade: 'DES',
+  História: 'INT',
+  Intimidação: 'CAR',
+  Intuição: 'SAB',
+  Investigação: 'INT',
+  'Lidar com Animais': 'SAB',
+  Medicina: 'SAB',
+  Natureza: 'INT',
   Percepção: 'SAB',
   Persuasão: 'CAR',
-  Atletismo: 'FOR',
-  Arcanismo: 'INT',
+  Prestidigitação: 'DES',
+  Religião: 'INT',
   Sobrevivência: 'SAB',
 };
 
 export const ALL_SKILLS: SkillName[] = [
+  'Acrobacia',
+  'Arcanismo',
+  'Atletismo',
+  'Atuação',
+  'Enganação',
   'Furtividade',
+  'História',
+  'Intimidação',
+  'Intuição',
+  'Investigação',
+  'Lidar com Animais',
+  'Medicina',
+  'Natureza',
   'Percepção',
   'Persuasão',
-  'Atletismo',
-  'Arcanismo',
+  'Prestidigitação',
+  'Religião',
   'Sobrevivência',
 ];
 
@@ -67,10 +91,19 @@ export function getNextLevelXp(level: number): number {
 export function inferSkillFromLabel(label: string): SkillName | null {
   const l = label.toLowerCase();
   if (/furtiv|esgueir|esconder|sil[eê]ncio/.test(l)) return 'Furtividade';
+  if (/acrob|equil[ií]brio|cambalhota/.test(l)) return 'Acrobacia';
   if (/percep|emboscada|vigiar|observar|procurar|ouvir/.test(l)) return 'Percepção';
-  if (/persuas|negoci|convenc|diplom|convers|intimid/.test(l)) return 'Persuasão';
+  if (/investig|pista|dedu[cç]|decifrar/.test(l)) return 'Investigação';
+  if (/hist[oó]ri|lenda|linhagem/.test(l)) return 'História';
+  if (/intui[cç]|blef|mentira/.test(l)) return 'Intuição';
+  if (/intimid|amea[cç]/.test(l)) return 'Intimidação';
+  if (/engan|disfar[cç]|mentir/.test(l)) return 'Enganação';
+  if (/persuas|negoci|convenc|diplom|convers/.test(l)) return 'Persuasão';
   if (/atlet|escalar|empurr|saltar|for[cç]a|correr/.test(l)) return 'Atletismo';
   if (/arcan|runa|magi|feiti[cç]|grim[oó]rio|selo/.test(l)) return 'Arcanismo';
+  if (/natureza|bot[aâ]nic|planta/.test(l)) return 'Natureza';
+  if (/religi|altar|deus|prece/.test(l)) return 'Religião';
+  if (/medicin|curativ|ferimento/.test(l)) return 'Medicina';
   if (/sobreviv|rastros|trilha|acamp|bosque|ca[cç]a/.test(l)) return 'Sobrevivência';
   return null;
 }
@@ -114,6 +147,18 @@ export const CONDITION_META: Record<
 };
 
 export const WORLD_TIME_ORDER: WorldTime[] = ['Amanhecer', 'Tarde', 'Crepúsculo', 'Noite'];
+
+export function getWorldTimePhase(time: WorldTime): {
+  phrase: string;
+  isNight: boolean;
+  isTwilight: boolean;
+  blackMarketOpen: boolean;
+} {
+  if (time === 'Amanhecer') return { phrase: 'ao Amanhecer', isNight: false, isTwilight: false, blackMarketOpen: false };
+  if (time === 'Tarde') return { phrase: 'pela Tarde', isNight: false, isTwilight: false, blackMarketOpen: false };
+  if (time === 'Crepúsculo') return { phrase: 'ao Crepúsculo', isNight: false, isTwilight: true, blackMarketOpen: true };
+  return { phrase: 'à Noite', isNight: true, isTwilight: false, blackMarketOpen: true };
+}
 
 export const WORLD_TIME_META: Record<WorldTime, { icon: string; gradient: string }> = {
   Amanhecer: {

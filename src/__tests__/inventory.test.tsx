@@ -76,6 +76,7 @@ describe('Fluxo de Inventário (equipar, desequipar, trocar e mochila cheia 12/1
     );
 
     expect(screen.getByText(/Arsenal Equipado \(8\/8\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Modo Mestre'));
     fireEvent.click(screen.getByText('+ Arsenal Básico'));
     expect(screen.getByPlaceholderText(/Buscar item no arsenal/i)).toBeInTheDocument();
 

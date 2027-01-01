@@ -1149,6 +1149,13 @@ export function campaignReducer(
                 : campaign.hero.classAbility.charges,
           }
         : null;
+      const isWarlock = /bruxo/i.test(campaign.hero.archetype || '');
+      const restoredSlots =
+        isWarlock && campaign.hero.spellSlots
+          ? Object.fromEntries(
+              Object.entries(campaign.hero.spellSlots).map(([k, v]) => [k, { ...v, used: 0 }]),
+            )
+          : campaign.hero.spellSlots;
       return {
         ...store,
         campaign: {
@@ -1157,6 +1164,7 @@ export function campaignReducer(
             ...campaign.hero,
             hp: campaign.hero.hp + actual,
             classAbility: ability,
+            spellSlots: restoredSlots,
           },
           messages: [
             ...campaign.messages,
@@ -1189,6 +1197,11 @@ export function campaignReducer(
         ? { ...campaign.hero.classAbility, charges: campaign.hero.classAbility.maxCharges }
         : null;
       const clearedConditions = campaign.hero.conditions.filter((c) => c.type === 'abencoado');
+      const restoredAllSlots = campaign.hero.spellSlots
+        ? Object.fromEntries(
+            Object.entries(campaign.hero.spellSlots).map(([k, v]) => [k, { ...v, used: 0 }]),
+          )
+        : undefined;
       return {
         ...store,
         campaign: {
@@ -1200,6 +1213,7 @@ export function campaignReducer(
             conditions: clearedConditions,
             deathSaves: { successes: 0, failures: 0, stabilized: false },
             classAbility: ability,
+            spellSlots: restoredAllSlots,
           },
           messages: [
             ...campaign.messages,

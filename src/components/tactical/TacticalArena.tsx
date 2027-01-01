@@ -41,6 +41,7 @@ import {
 
 interface TacticalArenaProps {
   battle: TacticalState;
+  heroArchetype?: string;
   combatViewMode?: CombatViewMode;
   animationIntensity?: AnimationIntensity;
   onChangeViewMode?: (mode: CombatViewMode) => void;
@@ -54,6 +55,7 @@ interface ActionSkillDef {
   id: string;
   key: string;
   name: string;
+  shortLabel: string;
   icon: string;
   levelLabel?: string;
   kind: 'attack' | 'cone' | 'line' | 'circle' | 'push' | 'dash' | 'ready';
@@ -68,14 +70,39 @@ interface ActionSkillDef {
   costType: 'action' | 'bonus';
 }
 
-const ARENA_SKILLS: ActionSkillDef[] = [
-  { id: 'strike', key: '1', name: 'Golpe Ágil', icon: '⚔', kind: 'attack', element: 'cortante', range: 1, diceMax: 8, areaLabel: 'Alvo Único', costType: 'action' },
-  { id: 'burning_hands', key: '2', name: 'Mãos Flamejantes', icon: '🔥', levelLabel: 'Nível 1', kind: 'cone', element: 'fogo', range: 4, aoeLength: 4, diceMax: 12, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Cone de 4,5m', costType: 'action' },
-  { id: 'arrow_rain', key: '3', name: 'Chuva de Flechas', icon: '🏹', levelLabel: 'Nível 1', kind: 'circle', element: 'perfurante', range: 6, aoeLength: 1, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área Circular', costType: 'action' },
-  { id: 'thunderwave', key: '4', name: 'Onda de Choque', icon: '⚡', levelLabel: 'Nível 1', kind: 'line', element: 'raio', range: 5, aoeLength: 5, diceMax: 10, isSaveSpell: true, saveStat: 'CON', saveDc: 13, areaLabel: 'Linha de 6m', costType: 'action' },
-  { id: 'push', key: '5', name: 'Empurrar', icon: '💨', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
-  { id: 'ready', key: '6', name: 'Vigília', icon: '👁', kind: 'ready', element: 'perfurante', range: 5, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
-];
+export function buildClassArenaSkills(archetype = ''): ActionSkillDef[] {
+  const a = archetype.toLowerCase();
+  const isMage = /mago|maga|feiticeir|brux|clérig|clerig|druida|bardo/.test(a);
+  if (isMage) {
+    return [
+      { id: 'strike', key: '1', name: 'Raio Arcano', shortLabel: 'Raio', icon: '⚡', kind: 'attack', element: 'raio', range: 5, diceMax: 8, areaLabel: 'Alvo Único', costType: 'action' },
+      { id: 'burning_hands', key: '2', name: 'Mãos Flamejantes', shortLabel: 'Chamas', icon: '🔥', levelLabel: 'Nível 1', kind: 'cone', element: 'fogo', range: 4, aoeLength: 4, diceMax: 12, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Cone de 4,5m', costType: 'action' },
+      { id: 'arcane_pulse', key: '3', name: 'Pulso Arcano', shortLabel: 'Pulso', icon: '✦', levelLabel: 'Nível 1', kind: 'circle', element: 'sagrado', range: 6, aoeLength: 1, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área Circular', costType: 'action' },
+      { id: 'thunderwave', key: '4', name: 'Onda de Choque', shortLabel: 'Onda', icon: '⚡', levelLabel: 'Nível 1', kind: 'line', element: 'raio', range: 5, aoeLength: 5, diceMax: 10, isSaveSpell: true, saveStat: 'CON', saveDc: 13, areaLabel: 'Linha de 6m', costType: 'action' },
+      { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '💨', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
+      { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '👁', kind: 'ready', element: 'sagrado', range: 5, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
+    ];
+  }
+  const isWarrior = /guerreir|paladin|bárbar|barbar|monge/.test(a);
+  if (isWarrior) {
+    return [
+      { id: 'strike', key: '1', name: 'Golpe Pesado', shortLabel: 'Golpe', icon: '⚔', kind: 'attack', element: 'cortante', range: 1, diceMax: 10, areaLabel: 'Corpo a Corpo', costType: 'action' },
+      { id: 'burning_hands', key: '2', name: 'Fender (Cleave)', shortLabel: 'Fender', icon: '⚔', kind: 'cone', element: 'cortante', range: 2, aoeLength: 2, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 12, areaLabel: 'Arco Frontal', costType: 'action' },
+      { id: 'dash', key: '3', name: 'Investida', shortLabel: 'Investida', icon: '💨', kind: 'line', element: 'fisico', range: 3, aoeLength: 3, diceMax: 8, areaLabel: 'Linha Curta', costType: 'action' },
+      { id: 'thunderwave', key: '4', name: 'Brado de Guerra', shortLabel: 'Brado', icon: '⚡', kind: 'circle', element: 'fisico', range: 2, aoeLength: 1, diceMax: 6, isSaveSpell: true, saveStat: 'SAB', saveDc: 12, areaLabel: 'Área Próxima', costType: 'action' },
+      { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '💨', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
+      { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '👁', kind: 'ready', element: 'fisico', range: 2, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
+    ];
+  }
+  return [
+    { id: 'strike', key: '1', name: 'Golpe Ágil', shortLabel: 'Golpe', icon: '⚔', kind: 'attack', element: 'cortante', range: 1, diceMax: 8, areaLabel: 'Alvo Único', costType: 'action' },
+    { id: 'burning_hands', key: '2', name: 'Mãos Flamejantes', shortLabel: 'Chamas', icon: '🔥', levelLabel: 'Nível 1', kind: 'cone', element: 'fogo', range: 4, aoeLength: 4, diceMax: 12, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Cone de 4,5m', costType: 'action' },
+    { id: 'arrow_rain', key: '3', name: 'Chuva de Flechas', shortLabel: 'Flechas', icon: '🏹', levelLabel: 'Nível 1', kind: 'circle', element: 'perfurante', range: 6, aoeLength: 1, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área Circular', costType: 'action' },
+    { id: 'thunderwave', key: '4', name: 'Onda de Choque', shortLabel: 'Onda', icon: '⚡', levelLabel: 'Nível 1', kind: 'line', element: 'raio', range: 5, aoeLength: 5, diceMax: 10, isSaveSpell: true, saveStat: 'CON', saveDc: 13, areaLabel: 'Linha de 6m', costType: 'action' },
+    { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '💨', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
+    { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '👁', kind: 'ready', element: 'perfurante', range: 5, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
+  ];
+}
 
 const TILE_PX = 58;
 
@@ -187,12 +214,14 @@ type CastPhase = 'idle' | 'aiming' | 'confirming';
 
 export function TacticalArena({
   battle,
+  heroArchetype = '',
   animationIntensity = 'balanced',
   onUpdateBattle,
   onLootCollected,
   onBattleEnd,
   onOpenDiceRoll,
 }: TacticalArenaProps) {
+  const arenaSkills = useMemo(() => buildClassArenaSkills(heroArchetype), [heroArchetype]);
   const [phase, setPhase] = useState<CastPhase>('idle');
   const [activeSkillId, setActiveSkillId] = useState<string>('strike');
   const [upcastLevel, setUpcastLevel] = useState<1 | 2 | 3>(1);
@@ -213,7 +242,7 @@ export function TacticalArena({
 
   const heroToken = battle.tokens.find((t) => t.id === 'hero');
   const aliveEnemies = useMemo(() => battle.tokens.filter((t) => t.team === 'enemy' && t.hp > 0), [battle.tokens]);
-  const activeSkill = ARENA_SKILLS.find((s) => s.id === activeSkillId) || ARENA_SKILLS[0];
+  const activeSkill = arenaSkills.find((s) => s.id === activeSkillId) || arenaSkills[0];
   const biomePal = BIOME_PALETTE[battle.biome] || BIOME_PALETTE.road;
   const actionAvail = battle.actionAvailable !== false;
   const bonusAvail = battle.bonusActionAvailable !== false;
@@ -660,7 +689,7 @@ export function TacticalArena({
       } else if (e.key.toLowerCase() === 'w') {
         onUpdateBattle({ ...battle, weaponSet: battle.weaponSet === 'ranged' ? 'melee' : 'ranged' });
       } else if (['1', '2', '3', '4', '5', '6'].includes(e.key)) {
-        const sk = ARENA_SKILLS[Number(e.key) - 1];
+        const sk = arenaSkills[Number(e.key) - 1];
         if (sk) handlePrepareSkill(sk);
       }
     };
@@ -715,11 +744,11 @@ export function TacticalArena({
         </button>
       )}
 
-      {/* [75] Banner Início de Combate (faixa segura sem bloquear grid) */}
+      {/* [75] Banner Início de Combate (faixa segura central dentro do grid, 1.5s) */}
       {showIntroBanner && (
-        <div className="pointer-events-none absolute inset-x-0 top-14 z-40 flex justify-center">
-          <span className="font-display flex items-center gap-2 rounded border-2 border-[#cfa246] bg-[#140d07]/90 px-6 py-1.5 text-sm tracking-[0.2em] text-[#f2c96b] shadow-2xl animate-fade-slide">
-            <SwordsEmblem size={16} /> COMBATE INICIADO <SwordsEmblem size={16} />
+        <div className="pointer-events-none fixed inset-x-0 top-[76px] z-40 flex justify-center px-3">
+          <span className="font-display flex items-center gap-2 rounded border-2 border-[#cfa246] bg-[#140d07]/92 px-5 py-1 text-xs tracking-[0.2em] text-[#f2c96b] shadow-2xl animate-fade-slide">
+            <SwordsEmblem size={14} /> COMBATE INICIADO <SwordsEmblem size={14} />
           </span>
         </div>
       )}
@@ -805,7 +834,7 @@ export function TacticalArena({
       )}
 
       {/* Arena 2.5D com Camada de Terreno em Cache */}
-      <div className="relative min-h-[340px] flex-1 overflow-auto rounded-md border-2 border-[#cfa246]/70 bg-[#140e09] p-2">
+      <div className="relative min-h-[300px] w-full max-w-full flex-1 overflow-auto rounded-md border-2 border-[#cfa246]/70 bg-[#140e09] p-4">
         <div
           className="relative mx-auto"
           style={{
@@ -1082,9 +1111,9 @@ export function TacticalArena({
             )}
           </div>
 
-          {/* Slots 1–6 Habilidades com Emblemas Metálicos */}
+          {/* Slots 1–6 Habilidades com Emblemas Metálicos e Rótulos Claros */}
           <div className="flex flex-wrap gap-1.5">
-            {ARENA_SKILLS.map((sk) => {
+            {arenaSkills.map((sk) => {
               const selected = phase !== 'idle' && activeSkillId === sk.id;
               return (
                 <button
@@ -1093,7 +1122,7 @@ export function TacticalArena({
                   disabled={!actionAvail && sk.costType === 'action'}
                   onClick={() => handlePrepareSkill(sk)}
                   title={`${sk.name} (${sk.areaLabel})`}
-                  className={`relative flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded border-2 transition disabled:opacity-40 ${
+                  className={`relative flex min-h-[48px] w-[58px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded border-2 px-1 py-1 transition disabled:opacity-40 ${
                     selected
                       ? 'border-[#f8df95] bg-gradient-to-b from-[#6a3b14] to-[#2e1808] shadow-[0_0_14px_rgba(248,223,149,0.55)]'
                       : 'border-[#9d7734] bg-gradient-to-b from-[#2a1c11] to-[#140d07] hover:border-[#f2c96b]'
@@ -1102,7 +1131,10 @@ export function TacticalArena({
                   <span className="absolute top-0.5 left-1 text-[8px] font-bold text-[#f2c96b]">
                     {sk.key}
                   </span>
-                  <SkillEmblem id={sk.id} size={20} />
+                  <SkillEmblem id={sk.id} size={18} />
+                  <span className="font-heading max-w-full truncate text-[8px] font-bold leading-none text-[#f3e6ca]">
+                    {sk.shortLabel}
+                  </span>
                 </button>
               );
             })}

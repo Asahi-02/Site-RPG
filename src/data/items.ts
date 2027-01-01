@@ -381,12 +381,12 @@ export function getItemProfile(rawName: string): Omit<InventoryItem, 'id'> {
   }
 
   if (/bota|greva|sapato|sand[aá]lia/.test(n)) {
-    const ac = rarity === 'raro' || rarity === 'epico' || rarity === 'lendario' ? 2 : 1;
+    const ac = rarity === 'raro' || rarity === 'epico' || rarity === 'lendario' ? 2 : rarity === 'incomum' ? 1 : 0;
     return {
       name,
       slot: 'boots',
       icon: 'boots',
-      bonusText: `CA +${ac}`,
+      bonusText: ac > 0 ? `CA +${ac}` : 'Mobilidade',
       ac,
       atk: 0,
       consumable: false,
@@ -394,19 +394,19 @@ export function getItemProfile(rawName: string): Omit<InventoryItem, 'id'> {
       rarity,
       durability: 100,
       maxDurability: 100,
-      desc: 'Calçado de proteção e marcha para o espaço de Botas.',
+      desc: 'Calçado de marcha para o espaço de Botas (itens comuns não empilham CA no D&D 5.5e).',
       value: Math.round(12 * rarityMult),
     };
   }
 
   if (/elmo|capuz|capacete|coroa|tiara|chap[eé]u/.test(n)) {
     const isHood = /capuz|chap[eé]u/.test(n);
-    const ac = rarity === 'incomum' || rarity === 'raro' ? 2 : 1;
+    const ac = isHood && rarity === 'comum' ? 0 : rarity === 'incomum' || rarity === 'raro' ? 2 : 1;
     return {
       name,
       slot: 'head',
       icon: isHood ? 'hood' : 'head',
-      bonusText: `CA +${ac}`,
+      bonusText: ac > 0 ? `CA +${ac}` : 'Vestimenta',
       ac,
       atk: 0,
       consumable: false,
@@ -423,8 +423,10 @@ export function getItemProfile(rawName: string): Omit<InventoryItem, 'id'> {
     /armadura|roupa de couro|gib[aã]o|cota|manto|t[uú]nica|peitoral|coura[cç]a|couro/.test(n) &&
     !/bota|capuz|luva|bra[cç]adeira|manopla/.test(n)
   ) {
-    const ac =
-      rarity === 'lendario'
+    const isCloth = /manto|t[uú]nica/.test(n) && rarity === 'comum';
+    const ac = isCloth
+      ? 0
+      : rarity === 'lendario'
         ? 5
         : /placas/.test(n)
           ? 4
@@ -435,7 +437,7 @@ export function getItemProfile(rawName: string): Omit<InventoryItem, 'id'> {
       name,
       slot: 'armor',
       icon: 'armor',
-      bonusText: `CA +${ac}`,
+      bonusText: ac > 0 ? `CA +${ac}` : 'Traje Arcano',
       ac,
       atk: 0,
       consumable: false,
@@ -443,25 +445,28 @@ export function getItemProfile(rawName: string): Omit<InventoryItem, 'id'> {
       rarity,
       durability: 100,
       maxDurability: 100,
-      desc: 'Vestimenta protetora equipada no espaço de Armadura.',
+      desc: isCloth
+        ? 'Veste leve sem armadura (CA base = 10 + DES no D&D 5.5e).'
+        : 'Vestimenta protetora equipada no espaço de Armadura.',
       value: Math.round(24 * rarityMult),
     };
   }
 
   if (/luva|manopla|bra[cç]adeira/.test(n)) {
+    const ac = rarity === 'comum' ? 0 : 1;
     return {
       name,
       slot: 'hands',
       icon: 'hands',
-      bonusText: 'CA +1',
-      ac: 1,
+      bonusText: ac > 0 ? `CA +${ac}` : 'Aderência',
+      ac,
       atk: 0,
       consumable: false,
       quantity: 1,
       rarity,
       durability: 100,
       maxDurability: 100,
-      desc: 'Proteção para punhos e mãos de aventureiro.',
+      desc: 'Proteção para punhos e mãos de aventureiro (itens comuns não empilham CA no D&D 5.5e).',
       value: Math.round(12 * rarityMult),
     };
   }
@@ -472,12 +477,12 @@ export function getItemProfile(rawName: string): Omit<InventoryItem, 'id'> {
     )
   ) {
     const isRing = /anel/.test(n);
-    const ac = rarity === 'epico' || rarity === 'lendario' ? 2 : 1;
+    const ac = rarity === 'epico' || rarity === 'lendario' ? 2 : rarity === 'comum' ? 0 : 1;
     return {
       name,
       slot: 'relic',
       icon: isRing ? 'ring' : 'relic',
-      bonusText: `CA +${ac}`,
+      bonusText: ac > 0 ? `CA +${ac}` : 'Foco / Amuleto',
       ac,
       atk: 0,
       consumable: false,

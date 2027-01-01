@@ -371,7 +371,14 @@ export function Dnd55eCreatorWizard({
     }
     const preset = HERO_PRESETS.find((p) => p.id === cls.treePresetId) || HERO_PRESETS[0];
     const fullEquipped: Record<SlotKey, string> = {
-      ...preset.equipped,
+      head: '',
+      armor: '',
+      melee: '',
+      ranged: '',
+      offhand: '',
+      hands: '',
+      boots: '',
+      relic: '',
       ...(eqPkg.equipped as Partial<Record<SlotKey, string>>),
     };
     const allProfs = Array.from(new Set<SkillName>([...selectedSkills, ...bg.skills]));
@@ -758,6 +765,42 @@ export function Dnd55eCreatorWizard({
                     >
                       +1 / +1 / +1
                     </button>
+                    {bgMode === '2_1' && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <label className="flex items-center gap-1 text-[10px] font-bold text-[#3b2510]">
+                          +2:
+                          <select
+                            aria-label="Atributo com bônus +2"
+                            value={bg.eligibleStats.includes(bgPrimary) ? bgPrimary : bg.eligibleStats[0]}
+                            onChange={(e) => {
+                              const nextP = e.target.value as StatKey;
+                              setBgPrimary(nextP);
+                              if (bgSecondary === nextP) {
+                                setBgSecondary(bg.eligibleStats.find((k) => k !== nextP) || bg.eligibleStats[1]);
+                              }
+                            }}
+                            className="rounded border border-[#8e6d36] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] text-[#26170b]"
+                          >
+                            {bg.eligibleStats.map((k) => (
+                              <option key={k} value={k}>{k}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="flex items-center gap-1 text-[10px] font-bold text-[#3b2510]">
+                          +1:
+                          <select
+                            aria-label="Atributo com bônus +1"
+                            value={bg.eligibleStats.includes(bgSecondary) && bgSecondary !== bgPrimary ? bgSecondary : bg.eligibleStats.find((k) => k !== bgPrimary) || bg.eligibleStats[1]}
+                            onChange={(e) => setBgSecondary(e.target.value as StatKey)}
+                            className="rounded border border-[#8e6d36] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] text-[#26170b]"
+                          >
+                            {bg.eligibleStats.filter((k) => k !== bgPrimary).map((k) => (
+                              <option key={k} value={k}>{k}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )}
                     <span className="italic text-[#2f5d3c]">{bg.originFeatDesc}</span>
                   </div>
                 </div>
@@ -1122,8 +1165,11 @@ export function Dnd55eCreatorWizard({
           <span className="hidden sm:inline-block sm:w-[100px]" aria-hidden="true" />
         )}
 
-        <div className="surface-parchment font-heading rounded border border-[#a98137] px-4 py-1 text-xs font-bold tracking-wider uppercase text-[#26170b]">
-          NÍVEL 1 • PV: {startHp} • CA: {startAc} • DESLOCAMENTO: {species.speedMeters}m
+        <div
+          title={`PV = d${cls.hitDie} (${cls.hitDie}) + CON (${fmtMod(statMod(totalStats.CON))})${species.hpPerLevelBonus > 0 ? ` + ${species.name} (+${species.hpPerLevelBonus})` : ''}${bg.hpBonusFlat > 0 ? ` + ${bg.originFeat} (+${bg.hpBonusFlat})` : ''} = ${startHp} • CA = Classe de Armadura (dificuldade para ser atingido)`}
+          className="surface-parchment font-heading rounded border border-[#a98137] px-4 py-1 text-center text-xs font-bold tracking-wider uppercase text-[#26170b]"
+        >
+          NÍVEL 1 • PV: {startHp} <span className="hidden text-[9.5px] font-normal sm:inline">(d{cls.hitDie}{fmtMod(statMod(totalStats.CON))}{species.hpPerLevelBonus + bg.hpBonusFlat > 0 ? `+${species.hpPerLevelBonus + bg.hpBonusFlat}` : ''})</span> • CA: {startAc} • DESLOCAMENTO: {species.speedMeters}m ({Math.floor(species.speedMeters / 1.5)} casas)
         </div>
 
         <button

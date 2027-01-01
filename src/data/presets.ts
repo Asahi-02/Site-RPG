@@ -1214,6 +1214,14 @@ export function createCampaignState(
       ? [...customOverrides.proficiencies]
       : [...heroPreset.proficiencies];
 
+  const startingSpellSlots = /mago|maga|feiticeir|cl[eé]rig|druida|bardo/i.test(heroArchetype)
+    ? { 1: { used: 0, max: 2 } }
+    : /bruxo/i.test(heroArchetype)
+      ? { 1: { used: 0, max: 1 } }
+      : /patrulh|arqueir|paladin/i.test(heroArchetype)
+        ? { 1: { used: 0, max: 2 } }
+        : undefined;
+
   const startingGold = veteran
     ? veteran.currency.gold
     : typeof customOverrides?.startingGold === 'number' && Number.isFinite(customOverrides.startingGold)
@@ -1287,6 +1295,7 @@ export function createCampaignState(
       hp: maxHp,
       maxHp,
       stats,
+      spellSlots: veteran?.spellSlots || startingSpellSlots,
       equipped,
       backpack,
       currency: veteran

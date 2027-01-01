@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtMod, statMod } from '../data/items';
-import { CONDITION_META, STAT_INFO, STAT_KEYS, getProficiencyBonus } from '../data/rules';
+import { CONDITION_META, SKILL_TO_STAT, STAT_INFO, STAT_KEYS, getProficiencyBonus } from '../data/rules';
 import { SRD_WEAPONS } from '../data/srd52/equipment';
 import { getExhaustionEffects } from '../engine/srd52/conditions';
 import type { DiceRollResult, DiceSkinKey, Hero, RollHistoryEntry, StatKey } from '../types/rpg';
@@ -164,6 +164,19 @@ export function HeroPanel({
         <div className="h-1.5 overflow-hidden rounded-full border border-indigo-400/30 bg-[var(--bg-inset)]">
           <div className="h-full bg-indigo-400 transition-all duration-300" style={{ width: `${resPct}%` }} />
         </div>
+        {hero.spellSlots && Object.keys(hero.spellSlots).length > 0 && (
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[9.5px] text-sky-200/90">
+            <span className="font-heading uppercase text-[var(--text-faint)]">Espaços de Magia:</span>
+            {Object.entries(hero.spellSlots).map(([circle, slot]) => {
+              const avail = Math.max(0, slot.max - slot.used);
+              return (
+                <span key={circle} className="font-heading rounded border border-sky-400/35 bg-[var(--bg-inset)] px-1.5 py-px">
+                  Nv.{circle}: {'●'.repeat(avail)}{'○'.repeat(Math.max(0, slot.used))} ({avail}/{slot.max})
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Barra de XP e Subida de Nível */}
@@ -467,15 +480,7 @@ export function HeroPanel({
         <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[10px]">
           <span className="font-heading text-[var(--text-faint)]">Perícias:</span>
           {hero.proficiencies.map((skill) => {
-            const skillStatMap: Record<string, StatKey> = {
-              Furtividade: 'DES',
-              Percepção: 'SAB',
-              Sobrevivência: 'SAB',
-              Persuasão: 'CAR',
-              Atletismo: 'FOR',
-              Arcanismo: 'INT',
-            };
-            const statKey = skillStatMap[skill] || 'DES';
+            const statKey = SKILL_TO_STAT[skill] || 'DES';
             const totalMod = statMod(hero.stats[statKey]) + profBonus;
             return (
               <span

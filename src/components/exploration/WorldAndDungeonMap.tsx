@@ -8,6 +8,7 @@ interface WorldAndDungeonMapProps {
   nodes: MapNode[];
   discoveredNodeIds?: string[];
   mapPins?: Array<{ id: string; label: string; x: number; y: number }>;
+  inCombat?: boolean;
   onTravel: (node: MapNode) => void;
   onAddPin?: (pin: { id: string; label: string; x: number; y: number }) => void;
   onGatherReward?: (materialName: string, qty: number, msg: string) => void;
@@ -26,6 +27,7 @@ export function WorldAndDungeonMap({
   nodes,
   discoveredNodeIds,
   mapPins = [],
+  inCombat = false,
   onTravel,
   onAddPin,
   onGatherReward,
@@ -70,6 +72,10 @@ export function WorldAndDungeonMap({
   });
 
   const handleGather = () => {
+    if (inCombat) {
+      setStatusMsg('Não há tempo para coletar recursos durante combate ativo!');
+      return;
+    }
     const pool = ['Erva Vermelha', 'Ferro Bruto', 'Couro Curtido', 'Madeira Antiga', 'Óleo Mineral', 'Ração Seca'];
     const mat = pool[Math.floor(Math.random() * pool.length)];
     const qty = rollDie('d4') > 2 ? 2 : 1;
@@ -81,9 +87,9 @@ export function WorldAndDungeonMap({
   const handleTryLockpick = () => {
     setLockActive(false);
     if (needle >= 42 && needle <= 58) {
-      setStatusMsg('🔓 Fechadura aberta com perfeição! Baú destrancado (+1 Essência Arcana).');
+      setStatusMsg('Fechadura aberta com perfeição! Baú destrancado (+1 Essência Arcana).');
       setRooms((rs) => rs.map((r) => (r.id === 'r5' ? { ...r, locked: false, visited: true } : r)));
-      onGatherReward?.('Essência Arcana', 1, '🔓 Baú trancado aberto: +1 Essência Arcana!');
+      onGatherReward?.('Essência Arcana', 1, 'Baú trancado aberto: +1 Essência Arcana!');
     } else {
       setStatusMsg(`✕ A gazua escorregou (${needle}%). Tente parar dentro da faixa dourada (42%–58%).`);
     }
@@ -115,8 +121,10 @@ export function WorldAndDungeonMap({
 
         <button
           type="button"
+          disabled={inCombat}
+          title={inCombat ? 'Indisponível durante combate ativo' : 'Coletar materiais da região'}
           onClick={handleGather}
-          className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-200"
+          className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-200 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Coletar / Rastrear
         </button>
@@ -273,32 +281,42 @@ export function WorldAndDungeonMap({
 
       {tab === 'dungeon' && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {rooms.map((rm) => (
-            <button
-              key={rm.id}
-              type="button"
-              onClick={() => {
-                if (rm.locked) {
-                  setTab('lockpick');
-                  setStatusMsg(`🔒 A sala "${rm.name}" está trancada! Use a gazua.`);
-                  return;
-                }
-                setRooms((rs) => rs.map((x) => (x.id === rm.id ? { ...x, visited: true } : x)));
-                setStatusMsg(`Explorou: ${rm.name} (${rm.kind}).`);
-              }}
-              className={`cursor-pointer rounded-md border p-2.5 text-left text-xs ${
-                rm.visited
-                  ? 'border-[var(--border-brass-bright)] bg-[var(--bg-scroll-card)]'
-                  : 'border-[var(--border-faint)] bg-[var(--bg-inset)] opacity-80'
-              }`}
-            >
-              <strong className="font-heading block text-[11px] text-[var(--border-brass-bright)]">
-                {rm.locked ? '🔒 ' : rm.kind === 'boss' ? '☠ ' : rm.kind === 'treasure' ? '💎 ' : '▢ '}
-                {rm.name}
-              </strong>
-              <span className="text-[10px] capitalize text-[var(--text-sub)]">{rm.kind}</span>
-            </button>
-          ))}
+          {rooms.map((rm) => {
+            const kindPt: Record<DungeonRoom['kind'], string> = {
+              start: 'Início',
+              normal: 'Câmara',
+              trap: 'Armadilha',
+              shrine: 'Santuário',
+              treasure: 'Tesouro',
+              boss: 'Chefe',
+            };
+            return (
+              <button
+                key={rm.id}
+                type="button"
+                onClick={() => {
+                  if (rm.locked) {
+                    setTab('lockpick');
+                    setStatusMsg(`A sala "${rm.name}" está trancada! Use a gazua.`);
+                    return;
+                  }
+                  setRooms((rs) => rs.map((x) => (x.id === rm.id ? { ...x, visited: true } : x)));
+                  setStatusMsg(`Explorou: ${rm.name} (${kindPt[rm.kind]}).`);
+                }}
+                className={`cursor-pointer rounded-md border p-2.5 text-left text-xs ${
+                  rm.visited
+                    ? 'border-[var(--border-brass-bright)] bg-[var(--bg-scroll-card)]'
+                    : 'border-[var(--border-faint)] bg-[var(--bg-inset)] opacity-80'
+                }`}
+              >
+                <strong className="font-heading block text-[11px] text-[var(--border-brass-bright)]">
+                  {rm.locked ? '[Trancada] ' : rm.kind === 'boss' ? '❖ ' : rm.kind === 'treasure' ? '✦ ' : ''}
+                  {rm.name}
+                </strong>
+                <span className="text-[10px] text-[var(--text-sub)]">{kindPt[rm.kind]}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
