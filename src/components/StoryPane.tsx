@@ -110,6 +110,7 @@ export function StoryPane({
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecInstance | null>(null);
 
   const timeMeta = WORLD_TIME_META[state.worldTime] || WORLD_TIME_META.Tarde;
@@ -151,7 +152,12 @@ export function StoryPane({
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
     const clean = actionInput.trim();
-    if (!clean || isNarrating) return;
+    if (isNarrating) return;
+    if (!clean) {
+      setActionError('Escreva uma ação livre ou clique em uma das sugestões acima antes de agir.');
+      return;
+    }
+    setActionError(null);
     onSubmitAction(clean);
   };
 
@@ -454,7 +460,7 @@ export function StoryPane({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className={`flex flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4 sm:px-6 ${fontClass}`}
+        className={`flex flex-1 flex-col gap-3.5 overflow-y-auto px-4 pt-4 pb-8 sm:px-6 ${fontClass}`}
       >
         {visibleMessages.length === 0 ? (
           <p className="text-center text-sm italic text-[var(--text-faint)]">
@@ -586,7 +592,7 @@ export function StoryPane({
                   key={msg.id}
                   className="font-heading self-center rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-3.5 py-1 text-center text-[11px] text-[var(--text-sub)] animate-fade-slide"
                 >
-                  {msg.text}
+                  <RichNarration text={msg.text} highlightQuery={searchQuery} />
                 </div>
               );
             }
@@ -599,7 +605,7 @@ export function StoryPane({
                   title="Clique para ver a fórmula detalhada"
                   className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-3.5 py-1.5 text-xs font-bold text-[var(--border-brass-bright)]"
                 >
-                  {msg.text}
+                  <RichNarration text={msg.text} highlightQuery={searchQuery} />
                 </button>
                 {expandedRollId === msg.id && (
                   <p className="mt-1 text-[10px] italic text-[var(--text-sub)]">
@@ -680,19 +686,41 @@ export function StoryPane({
           {state.suggestions.map((sug, i) => {
             const badge = inferChoiceCheckBadge(sug, state.hero.stats);
             return (
-              <button
+              <div
                 key={`${sug}-${i}`}
-                type="button"
-                onClick={() => setActionInput(sug)}
-                className="shrink-0 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll-card)] px-2.5 py-1 text-xs text-[var(--text-sub)] transition hover:border-[var(--border-brass-bright)] hover:text-[var(--text-ink)]"
+                className="flex shrink-0 items-stretch overflow-hidden rounded border border-[var(--border-brass)] bg-[var(--bg-scroll-card)] transition hover:border-[var(--border-brass-bright)]"
               >
-                {sug}
-                {badge && (
-                  <span className="ml-1.5 text-[9.5px] font-bold text-[var(--border-brass-bright)]">
-                    {badge}
-                  </span>
-                )}
-              </button>
+                <button
+                  type="button"
+                  disabled={isNarrating || state.hero.hp <= 0}
+                  onClick={() => {
+                    setActionError(null);
+                    onSubmitAction(sug);
+                  }}
+                  title="Clique para executar esta ação diretamente"
+                  className="min-h-[44px] cursor-pointer px-2.5 py-1 text-left text-xs text-[var(--text-sub)] transition hover:text-[var(--text-ink)] disabled:opacity-45 md:min-h-0"
+                >
+                  {sug}
+                  {badge && (
+                    <span className="ml-1.5 text-[9.5px] font-bold text-[var(--border-brass-bright)]">
+                      {badge}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionError(null);
+                    setActionInput(sug);
+                    document.getElementById('action-input')?.focus();
+                  }}
+                  title="Editar texto desta sugestão antes de enviar"
+                  aria-label={`Editar sugestão: ${sug}`}
+                  className="flex min-h-[44px] min-w-[32px] cursor-pointer items-center justify-center border-l border-[var(--border-faint)] bg-[var(--bg-inset)]/60 px-1.5 text-[10px] text-[var(--text-faint)] transition hover:text-[var(--border-brass-bright)] md:min-h-0"
+                >
+                  ✎
+                </button>
+              </div>
             );
           })}
           {(() => {
@@ -700,9 +728,13 @@ export function StoryPane({
             return (
               <button
                 type="button"
-                onClick={() => onSubmitAction(excl.actionText)}
+                disabled={isNarrating || state.hero.hp <= 0}
+                onClick={() => {
+                  setActionError(null);
+                  onSubmitAction(excl.actionText);
+                }}
                 title="Executar abordagem exclusiva da sua Espécie / Classe / Antecedente"
-                className="shrink-0 cursor-pointer rounded border border-indigo-400/70 bg-indigo-950/40 px-2.5 py-1 text-xs font-bold text-indigo-200 transition hover:border-indigo-300"
+                className="min-h-[44px] shrink-0 cursor-pointer rounded border border-[#cfa246] bg-[#2a1d10]/85 px-2.5 py-1 text-xs font-bold text-[#f3d48b] transition hover:border-[#f5d88d] disabled:opacity-45 md:min-h-0"
               >
                 ✦ {excl.label}
               </button>
@@ -741,41 +773,51 @@ export function StoryPane({
       {/* Formulário de Ação */}
       <form
         onSubmit={handleFormSubmit}
-        className="flex shrink-0 gap-2 border-t border-[var(--border-brass)] bg-[var(--bg-leather)] px-3.5 py-2.5"
+        noValidate
+        className="flex shrink-0 flex-col gap-1 border-t border-[var(--border-brass)] bg-[var(--bg-leather)] px-3.5 py-2.5"
       >
-        <input
-          id="action-input"
-          type="text"
-          value={actionInput}
-          onChange={(e) => setActionInput(e.target.value)}
-          placeholder="Sua ação... (Ctrl+Enter)"
-          autoComplete="off"
-          required
-          disabled={state.hero.hp <= 0}
-          className="min-w-0 flex-1 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3 py-2 text-sm text-[var(--text-ink)] outline-none focus:border-[var(--border-brass-bright)] disabled:opacity-50"
-        />
-        {speechSupported && (
+        <div className="flex gap-2">
+          <input
+            id="action-input"
+            type="text"
+            value={actionInput}
+            onChange={(e) => {
+              setActionInput(e.target.value);
+              if (actionError) setActionError(null);
+            }}
+            placeholder="Sua ação... (Ctrl+Enter)"
+            autoComplete="off"
+            disabled={state.hero.hp <= 0}
+            className="min-w-0 flex-1 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3 py-2 text-sm text-[var(--text-ink)] outline-none focus:border-[var(--border-brass-bright)] disabled:opacity-50"
+          />
+          {speechSupported && (
+            <button
+              type="button"
+              onClick={toggleVoiceDictation}
+              title="Ditar ação por voz (pt-BR)"
+              aria-label="Ditar ação por voz"
+              className={`min-h-[44px] shrink-0 cursor-pointer rounded border px-2.5 py-2 text-sm md:min-h-0 ${
+                isListening
+                  ? 'border-rose-400 bg-rose-900/70 text-rose-100 animate-pulse'
+                  : 'border-[var(--border-brass)] bg-[var(--bg-inset)] text-[var(--text-sub)] hover:border-[var(--border-brass-bright)]'
+              }`}
+            >
+              Voz
+            </button>
+          )}
           <button
-            type="button"
-            onClick={toggleVoiceDictation}
-            title="Ditar ação por voz (pt-BR)"
-            aria-label="Ditar ação por voz"
-            className={`shrink-0 cursor-pointer rounded border px-2.5 py-2 text-sm ${
-              isListening
-                ? 'border-rose-400 bg-rose-900/70 text-rose-100 animate-pulse'
-                : 'border-[var(--border-brass)] bg-[var(--bg-inset)] text-[var(--text-sub)] hover:border-[var(--border-brass-bright)]'
-            }`}
+            type="submit"
+            disabled={isNarrating || state.hero.hp <= 0}
+            className="font-heading min-h-[44px] shrink-0 cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)] hover:bg-[var(--gold-hover)] disabled:opacity-50 md:min-h-0"
           >
-            Voz
+            {isNarrating ? 'Narrando...' : 'Agir'}
           </button>
+        </div>
+        {actionError && (
+          <p role="alert" className="text-[11px] font-medium text-amber-300">
+            {actionError}
+          </p>
         )}
-        <button
-          type="submit"
-          disabled={isNarrating || state.hero.hp <= 0}
-          className="font-heading shrink-0 cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)] hover:bg-[var(--gold-hover)] disabled:opacity-50"
-        >
-          {isNarrating ? 'Narrando...' : 'Agir'}
-        </button>
       </form>
     </section>
   );

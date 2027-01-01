@@ -86,12 +86,12 @@ export function DiceVaultModal({
               </button>
 
               <div className="relative flex flex-col items-center">
-                <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-lg border-2 border-[#d9ac4e]/75 bg-black/45 shadow-[0_0_32px_rgba(242,201,107,0.28)]">
+                <div className="relative flex h-32 w-32 items-center justify-center overflow-hidden rounded-lg bg-transparent">
                   {heroArt && !spinMode ? (
                     <img
                       src={heroArt}
                       alt={`Prévia da skin ${info?.label || previewKey}`}
-                      className={`h-full w-full object-cover ${!unlocked ? 'brightness-90 opacity-90' : ''}`}
+                      className={`h-full w-full object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.85)] ${!unlocked ? 'brightness-90 opacity-90' : ''}`}
                     />
                   ) : (
                     <D20Canvas
@@ -102,11 +102,9 @@ export function DiceVaultModal({
                     />
                   )}
                   {!unlocked && (
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45">
-                      <span className="flex items-center gap-1 rounded border border-[#d9ac4e] bg-[#1c1209]/90 px-2 py-0.5 text-[9.5px] font-bold uppercase text-[#f2c96b]">
-                        <LockEmblem size={11} /> Bloqueado
-                      </span>
-                    </div>
+                    <span className="pointer-events-none absolute top-1 right-1 flex items-center gap-0.5 rounded border border-[#d9ac4e]/85 bg-[#1c1209]/92 px-1.5 py-0.5 text-[8.5px] font-bold uppercase text-[#f2c96b] shadow">
+                      <LockEmblem size={10} /> Bloqueado
+                    </span>
                   )}
                 </div>
 
@@ -117,7 +115,7 @@ export function DiceVaultModal({
                   <button
                     type="button"
                     onClick={() => setSpinMode((s) => !s)}
-                    className="font-heading mt-1.5 cursor-pointer rounded border border-[#9d7734]/70 bg-[#1c1209]/85 px-2 py-0.5 text-[9px] uppercase text-[#e5be67] hover:border-[#f2c96b]"
+                    className="font-heading mt-1.5 min-h-[44px] cursor-pointer rounded border border-[#9d7734]/70 bg-[#1c1209]/85 px-3 py-1 text-[9.5px] uppercase text-[#e5be67] hover:border-[#f2c96b] md:min-h-0"
                   >
                     {spinMode ? 'Ver Arte de Estúdio' : 'Girar em 3D'}
                   </button>
@@ -134,10 +132,10 @@ export function DiceVaultModal({
               </button>
             </div>
 
-            {/* Placa Entalhada em Pergaminho */}
-            <div className="surface-parchment mt-2 flex flex-col items-center gap-0.5 rounded border-2 border-[#b08735] px-6 py-1.5 text-center text-[#24150a]">
-              <strong className="font-display flex items-center gap-1.5 text-base tracking-wide uppercase">
-                {!unlocked && <LockEmblem size={14} className="text-[#5e411a]" />}
+            {/* Placa Entalhada em Nogueira & Latão (HELENA-02: coesa com veludo + word-spacing limpo) */}
+            <div className="surface-leather mt-2 flex flex-col items-center gap-0.5 rounded border-2 border-[#cfa246] px-6 py-2 text-center text-[#f4e8ce] shadow-lg">
+              <strong className="font-heading flex items-center gap-1.5 text-base tracking-normal uppercase [word-spacing:0.14em] text-[#f2c96b]">
+                {!unlocked && <LockEmblem size={14} className="text-[#d9ac4e]" />}
                 {info?.label}
               </strong>
               <span
@@ -155,7 +153,7 @@ export function DiceVaultModal({
                     ? 'DESBLOQUEADO'
                     : 'BLOQUEADO'}
               </span>
-              <span className="text-[10.5px] italic text-[#4d3318]">{info?.unlockHint}</span>
+              <span className="text-[10.5px] italic text-[#cbb48c]">{info?.unlockHint}</span>
             </div>
           </div>
 
@@ -180,7 +178,7 @@ export function DiceVaultModal({
                     setPreviewKey(key);
                     setSpinMode(false);
                   }}
-                  className={`relative flex cursor-pointer flex-col items-center gap-1.5 overflow-hidden rounded-md border-2 p-2.5 text-center transition ${
+                  className={`relative flex h-full min-h-[156px] cursor-pointer flex-col items-center justify-between gap-1.5 overflow-hidden rounded-md border-2 p-2.5 text-center transition ${
                     isSel
                       ? 'border-[#f4cb6b] bg-[#3b1518] ring-2 ring-[#f4cb6b]/55 shadow-[0_0_16px_rgba(244,203,107,0.3)]'
                       : isOpen
@@ -188,16 +186,16 @@ export function DiceVaultModal({
                         : 'border-[#5a4a3c] bg-[#170e0d] opacity-90 hover:border-[#8b7355]'
                   }`}
                 >
-                  <span className="font-heading line-clamp-2 min-h-[26px] text-[9.5px] leading-tight font-bold uppercase text-[#f2c96b]">
+                  <span className="font-heading line-clamp-2 flex min-h-[28px] items-center justify-center text-[9.5px] leading-tight font-bold uppercase [word-spacing:0.08em] text-[#f2c96b]">
                     {sk.label}
                   </span>
 
-                  <div className="relative flex h-13 w-13 items-center justify-center overflow-hidden rounded border border-[#6e5225]/60 bg-black/55">
+                  <div className="relative flex h-14 w-14 items-center justify-center overflow-visible rounded bg-transparent">
                     {thumbArt ? (
                       <img
                         src={thumbArt}
                         alt={sk.label}
-                        className={`h-full w-full object-cover ${!isOpen ? 'brightness-90 opacity-90' : ''}`}
+                        className={`h-full w-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)] ${!isOpen ? 'brightness-90 opacity-90' : ''}`}
                       />
                     ) : (
                       <div className={!isOpen ? 'opacity-85 saturate-75' : ''}>

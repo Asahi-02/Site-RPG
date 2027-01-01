@@ -622,7 +622,9 @@ export class Dice3DRenderer {
 
     visible.forEach(({ f, pts, rn, rc }) => {
       const diff = Math.max(0, rn.x * -0.42 + rn.y * -0.58 + rn.z * 0.7);
-      const shade = Math.min(1, diff * 0.85 + Math.pow(Math.max(0, rn.z * 0.75 + diff * 0.25), 5) * 0.36);
+      const spec = Math.pow(Math.max(0, rn.x * -0.25 + rn.y * -0.35 + rn.z * 0.9), 10) * 0.55;
+      const rim = Math.pow(Math.max(0, 1 - Math.abs(rn.z)), 2.5) * 0.18;
+      const shade = Math.min(1, diff * 0.8 + spec + rim);
       const r = Math.round(skin.baseRGB[0] + (skin.highlightRGB[0] - skin.baseRGB[0]) * shade);
       const g = Math.round(skin.baseRGB[1] + (skin.highlightRGB[1] - skin.baseRGB[1]) * shade);
       const b = Math.round(skin.baseRGB[2] + (skin.highlightRGB[2] - skin.baseRGB[2]) * shade);
@@ -634,10 +636,20 @@ export class Dice3DRenderer {
         ctx.lineTo(pts[i].x, pts[i].y);
       }
       ctx.closePath();
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
+
+      // Subtle beveled face gradient for metallic studio depth
+      const pMinY = Math.min(...pts.map((pt) => pt.y));
+      const pMaxY = Math.max(...pts.map((pt) => pt.y));
+      const faceGrad = ctx.createLinearGradient(0, pMinY, 0, Math.max(pMinY + 1, pMaxY));
+      faceGrad.addColorStop(0, `rgb(${Math.min(255, r + 24)},${Math.min(255, g + 22)},${Math.min(255, b + 18)})`);
+      faceGrad.addColorStop(0.55, `rgb(${r},${g},${b})`);
+      faceGrad.addColorStop(1, `rgb(${Math.max(0, r - 22)},${Math.max(0, g - 20)},${Math.max(0, b - 18)})`);
+      ctx.fillStyle = faceGrad;
       ctx.fill();
+
+      // Inner chamfer line
       ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(1.5, radius * 0.032);
+      ctx.lineWidth = Math.max(1.8, radius * 0.036);
       ctx.strokeStyle = this.glowMode === 'fumble' && this.glowAlpha > 0.3 ? '#f0645a' : skin.edge;
       ctx.stroke();
 
@@ -650,11 +662,14 @@ export class Dice3DRenderer {
         const size = radius * p * fontScale;
         ctx.save();
         ctx.setTransform(tX.x * size, tX.y * size, tY.x * size, tY.y * size, fx, fy);
-        ctx.fillStyle = skin.num;
         ctx.font = '700 1px "Cinzel", Georgia, serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const label = f.num === 6 || f.num === 9 ? `${f.num}.` : `${f.num}`;
+        // Engraved dark drop shadow for metallic numeral legibility
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillText(label, 0.04, 0.1);
+        ctx.fillStyle = skin.num;
         ctx.fillText(label, 0, 0.05);
         ctx.restore();
       }

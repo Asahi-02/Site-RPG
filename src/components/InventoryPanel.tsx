@@ -112,7 +112,11 @@ export function InventoryPanel({
     const clean = forgeInput.trim();
     if (!clean) return;
     onAddItem(clean, true, { customForged: true });
-    setHint(`${clean} forjado! Toque nele para editar, equipar ou usar.`);
+    if (hero.backpack.length < (hero.bagCapacity || 12)) {
+      setHint(`${clean} forjado! Toque nele para editar, equipar ou usar.`);
+    } else {
+      setHint(`Mochila cheia (${hero.bagCapacity || 12}/${hero.bagCapacity || 12}) — escolha um item para substituir.`);
+    }
     setForgeInput('');
   };
 
@@ -236,7 +240,9 @@ export function InventoryPanel({
           onClose={() => setSelection(null)}
           onUnequip={(slot) => {
             onUnequip(slot);
-            setHint('Item movido para a Mochila.');
+            if (hero.backpack.length < (hero.bagCapacity || 12)) {
+              setHint('Item movido para a Mochila.');
+            }
           }}
           onEquipFromBag={(id, slot) => {
             onEquipFromBag(id, slot);

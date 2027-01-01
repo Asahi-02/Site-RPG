@@ -8,6 +8,7 @@ interface ScenarioArtProps {
   height?: number;
   alt?: string;
   cover?: boolean;
+  eager?: boolean;
 }
 
 const SCENARIO_ALT: Record<ScenarioKey, string> = {
@@ -28,6 +29,7 @@ export function ScenarioArt({
   height = 90,
   alt,
   cover = false,
+  eager = false,
 }: ScenarioArtProps) {
   const src = SCENARIO_BACKGROUNDS[scenarioKey] || SCENARIO_BACKGROUNDS.general;
   return (
@@ -36,7 +38,7 @@ export function ScenarioArt({
       alt={alt || SCENARIO_ALT[scenarioKey] || 'Cenário de campanha'}
       width={cover ? undefined : width}
       height={cover ? undefined : height}
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       decoding="async"
       className={`${cover ? 'h-full w-full' : ''} rounded-sm border border-[#9d7734]/60 object-cover shadow-inner ${className}`}
     />

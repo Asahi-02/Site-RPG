@@ -177,9 +177,17 @@ export function CampView({
               <button
                 type="button"
                 onClick={onShortRest}
-                className="font-heading flex-1 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-3 py-2 text-[10.5px] font-bold uppercase text-[var(--text-ink)]"
+                className="font-heading min-h-[44px] flex-1 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-3 py-2 text-[10.5px] font-bold uppercase text-[var(--text-ink)] md:min-h-0"
               >
-                Descanso Curto (1d6+CON)
+                Descanso Curto (
+                {/b[aá]rbar/i.test(state.hero.archetype)
+                  ? '1d12'
+                  : /guerreir|paladin|patrulh|arqueir/i.test(state.hero.archetype)
+                    ? '1d10'
+                    : /mago|maga|feiticeir/i.test(state.hero.archetype)
+                      ? '1d6'
+                      : '1d8'}
+                +CON)
               </button>
               <button
                 type="button"

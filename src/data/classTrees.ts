@@ -265,7 +265,7 @@ export const CLASS_TREES: Record<string, ClassTreeDef> = {
   },
   elyndra: {
     presetId: 'elyndra',
-    className: 'Maga Rúnica',
+    className: 'Mago / Maga Rúnica',
     resourceType: 'Mana',
     maxResourceBase: 8,
     subclasses: [
@@ -398,11 +398,11 @@ export const CLASS_TREES: Record<string, ClassTreeDef> = {
   },
   veyra: {
     presetId: 'veyra',
-    className: 'Ladina',
+    className: 'Ladino / Ladina',
     resourceType: 'Energia',
     maxResourceBase: 6,
     subclasses: [
-      { id: 'sub1', name: 'Assassina das Sombras', desc: 'Teleporte furtivo, venenos e críticos fatais.' },
+      { id: 'sub1', name: 'Sombra Letal', desc: 'Teleporte furtivo, venenos e críticos fatais.' },
       { id: 'sub2', name: 'Duelista', desc: 'Fintas ágeis, bombas de fumaça e roubo.' },
     ],
     nodes: [
@@ -912,4 +912,56 @@ export const CLASS_TREES: Record<string, ClassTreeDef> = {
 
 export function getClassTreeForPreset(presetId?: string): ClassTreeDef {
   return CLASS_TREES[presetId || 'kaelen'] || CLASS_TREES.kaelen;
+}
+
+export interface TalentPassiveBonuses {
+  skillBonuses: Record<string, number>;
+  acBonus: number;
+  atkBonus: number;
+  critMin: number;
+}
+
+/**
+ * MARINA-11: Aggregates real passive mechanical bonuses from unlocked talent nodes
+ * so unlocking "Mãos Leves (+2 em Furtividade)", "Corpo Calejado (+1 CA)", etc. updates
+ * HeroPanel totals and D20 checks directly.
+ */
+export function getTalentPassiveBonuses(
+  presetId: string | undefined,
+  unlockedTalents: string[] = [],
+  talentRanks: Record<string, number> = {},
+): TalentPassiveBonuses {
+  const result: TalentPassiveBonuses = {
+    skillBonuses: {},
+    acBonus: 0,
+    atkBonus: 0,
+    critMin: 20,
+  };
+  const tree = getClassTreeForPreset(presetId);
+  const activeIds = new Set([...unlockedTalents, ...Object.keys(talentRanks)]);
+  for (const id of activeIds) {
+    const rank = Math.max(1, talentRanks[id] ?? 1);
+    const node = tree.nodes.find((n) => n.id === id);
+    if (!node) continue;
+    const desc = node.description;
+    if (/furtividade/i.test(desc)) {
+      const m = desc.match(/\+(\d+)\s*(?:em\s+)?Furtividade/i);
+      result.skillBonuses.Furtividade = (result.skillBonuses.Furtividade || 0) + (m ? Number(m[1]) : 2) * rank;
+    }
+    if (/arcanismo/i.test(desc)) {
+      const m = desc.match(/\+(\d+)\s*(?:em\s+)?(?:testes de\s+)?Arcanismo/i);
+      result.skillBonuses.Arcanismo = (result.skillBonuses.Arcanismo || 0) + (m ? Number(m[1]) : 1) * rank;
+    }
+    if (/persuas[aã]o/i.test(desc)) {
+      const m = desc.match(/\+(\d+)\s*(?:em\s+)?Persuas[aã]o/i);
+      result.skillBonuses.Persuasão = (result.skillBonuses.Persuasão || 0) + (m ? Number(m[1]) : 1) * rank;
+    }
+    if (/\+1\s*CA\s*permanente/i.test(desc)) {
+      result.acBonus += 1 * rank;
+    }
+    if (/19–20|19-20/.test(desc)) {
+      result.critMin = Math.min(result.critMin, 19);
+    }
+  }
+  return result;
 }

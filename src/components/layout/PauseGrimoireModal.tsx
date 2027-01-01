@@ -1,4 +1,3 @@
-import { SRD_52_LICENSE_ATTRIBUTION } from '../../data/srd52/types';
 import { Modal } from '../ui/Modal';
 
 interface PauseGrimoireModalProps {
@@ -61,13 +60,10 @@ export function PauseGrimoireModal({
         <button
           type="button"
           onClick={onClose}
-          className="font-heading mt-2 cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)]"
+          className="font-heading mt-2 min-h-[44px] cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)] md:min-h-0"
         >
           Continuar Crônica
         </button>
-        <p className="mt-2 border-t border-[var(--border-faint)] pt-2 text-[9px] leading-relaxed text-[var(--text-faint)]">
-          {SRD_52_LICENSE_ATTRIBUTION}
-        </p>
       </div>
     </Modal>
   );

@@ -114,7 +114,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="Fechar janela"
-                className="cursor-pointer rounded px-2 py-0.5 text-xl leading-none text-[var(--text-sub)] hover:text-[var(--text-ink)]"
+                className="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded px-2 py-0.5 text-xl leading-none text-[var(--text-sub)] hover:text-[var(--text-ink)] md:min-h-0 md:min-w-0"
               >
                 ×
               </button>

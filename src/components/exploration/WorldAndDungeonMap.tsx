@@ -109,20 +109,31 @@ export function WorldAndDungeonMap({
             { id: 'world' as const, label: 'Mapa-Múndi' },
             { id: 'dungeon' as const, label: 'Masmorra' },
             { id: 'lockpick' as const, label: 'Gazua' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`font-heading cursor-pointer rounded px-2.5 py-1 text-[10px] font-bold uppercase ${
-                tab === t.id
-                  ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
-                  : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          ].map((t) => {
+            const dungeonReady =
+              t.id === 'dungeon' &&
+              nodes.some((n) => n.status === 'discovered' || /torre|catacumb|ruína|fortalez/i.test(n.name));
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`font-heading relative min-h-[40px] cursor-pointer rounded px-2.5 py-1 text-[10px] font-bold uppercase md:min-h-0 ${
+                  tab === t.id
+                    ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                    : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
+                }`}
+              >
+                {t.label}
+                {dungeonReady && tab !== 'dungeon' && (
+                  <span
+                    title="Masmorra disponível para exploração!"
+                    className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-[#1a110a] bg-amber-400 animate-pulse"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <button
@@ -194,9 +205,30 @@ export function WorldAndDungeonMap({
             )}
           </div>
 
-          <svg viewBox="0 0 360 230" className="w-full rounded-md border border-[var(--border-brass)] bg-[#1f1912]">
-            {/* Fog grid texture */}
-            <rect width="360" height="230" fill="#231c13" />
+          <svg viewBox="0 0 360 230" className="w-full rounded-md border-2 border-[#8b6830] shadow-inner">
+            <defs>
+              <radialGradient id="parchMapGrad" cx="50%" cy="48%" r="72%">
+                <stop offset="0%" stopColor="#efe0be" />
+                <stop offset="72%" stopColor="#d9be8b" />
+                <stop offset="100%" stopColor="#9f7d4b" />
+              </radialGradient>
+            </defs>
+            {/* Pergaminho Cartográfico Envelhecido (HELENA-10) */}
+            <rect width="360" height="230" fill="url(#parchMapGrad)" />
+            {/* Curvas sutis de relevo e margem de carta náutica */}
+            <rect x="8" y="8" width="344" height="214" fill="none" stroke="#6e4f27" strokeWidth="1.2" strokeDasharray="3 2" opacity="0.65" />
+            <path d="M22,188 Q85,150 140,170 T260,145 T345,175" fill="none" stroke="#5b7e8a" strokeWidth="6" opacity="0.28" />
+            <path d="M40,42 Q90,26 130,52" fill="none" stroke="#785830" strokeWidth="1.4" opacity="0.4" />
+            <path d="M235,38 Q275,20 318,48" fill="none" stroke="#785830" strokeWidth="1.4" opacity="0.4" />
+            {/* Rosa dos Ventos */}
+            <g transform="translate(322,38)" opacity="0.72">
+              <circle r="15" fill="none" stroke="#5a3d1c" strokeWidth="1" />
+              <polygon points="0,-13 3,-2 0,0 -3,-2" fill="#8e241d" />
+              <polygon points="0,13 3,2 0,0 -3,2" fill="#4f3618" />
+              <polygon points="13,0 2,3 0,0 2,-3" fill="#4f3618" />
+              <polygon points="-13,0 -2,3 0,0 -2,-3" fill="#4f3618" />
+              <text y="-17" textAnchor="middle" fill="#4f3618" fontSize="6.5" fontWeight="bold">N</text>
+            </g>
             {nodes.map((node) =>
               node.connections.map((cid) => {
                 const target = nodes.find((n) => n.id === cid);
@@ -208,9 +240,9 @@ export function WorldAndDungeonMap({
                     y1={node.y}
                     x2={target.x}
                     y2={target.y}
-                    stroke="#6b563a"
-                    strokeWidth="2"
-                    strokeDasharray="4 4"
+                    stroke="#6b4420"
+                    strokeWidth="2.2"
+                    strokeDasharray="5 4"
                   />
                 );
               }),
@@ -228,27 +260,34 @@ export function WorldAndDungeonMap({
                         setTrailLine({ x1: cur.x, y1: cur.y, x2: node.x, y2: node.y });
                         window.setTimeout(() => setTrailLine(null), 2200);
                       }
-                      setFootprintAnim(`👣 Viajando até ${node.name}... (~${Math.max(1, Math.round(Math.abs(node.x - 60) / 80))}h)`);
+                      setFootprintAnim(`Viajando até ${node.name}... (~${Math.max(1, Math.round(Math.abs(node.x - 60) / 80))}h)`);
                       window.setTimeout(() => setFootprintAnim(null), 2000);
                       onTravel(node);
                     }
                   }}
                   className="cursor-pointer"
                 >
+                  {/* Pino em Selo de Cera */}
                   <circle
                     cx={node.x}
                     cy={node.y}
-                    r={isCurrent ? 15 : 11}
-                    fill={isCurrent ? '#cfa246' : isDisc ? '#3b2c1d' : '#120f0b'}
-                    stroke={isCurrent ? '#fff3c4' : isDisc ? '#cfa246' : '#4a3d2b'}
-                    strokeWidth="2"
+                    r={isCurrent ? 13 : 10}
+                    fill={isCurrent ? '#9d241c' : isDisc ? '#5c3c1b' : '#3a2d1f'}
+                    stroke={isCurrent ? '#f4d378' : isDisc ? '#cfa246' : '#5e4b35'}
+                    strokeWidth={isCurrent ? '2.5' : '1.8'}
+                  />
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={isCurrent ? 4.5 : 3}
+                    fill={isCurrent ? '#f8df95' : isDisc ? '#efe0be' : '#7b6c55'}
                   />
                   <text
                     x={node.x}
-                    y={node.y + 26}
+                    y={node.y + 24}
                     textAnchor="middle"
-                    fill={isDisc ? '#f3e6ca' : '#7b6c55'}
-                    fontSize="9"
+                    fill={isDisc ? '#26170b' : '#69533a'}
+                    fontSize="9.5"
                     fontWeight="bold"
                   >
                     {isDisc ? node.name : '???'}

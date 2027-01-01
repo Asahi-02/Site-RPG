@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BACKGROUNDS_55E,
   CLASSES_55E,
@@ -47,6 +47,7 @@ type StatMethod = 'pointbuy' | 'standard' | 'roll4d6';
 export interface Dnd55eStartPayload {
   preset: HeroPreset;
   name: string;
+  title?: string;
   race: string;
   archetype: string;
   background: string;
@@ -56,6 +57,7 @@ export interface Dnd55eStartPayload {
   stats: Record<StatKey, number>;
   portraitId: PortraitId;
   proficiencies: SkillName[];
+  expertises?: SkillName[];
   equipped: Record<SlotKey, string>;
   startingGold: number;
   maxHp?: number;
@@ -85,7 +87,9 @@ const RANDOM_NAMES = ['Aelar Valenor', 'Kaelen Thorne', 'Lyra Silvaverde', 'Torv
 
 function readWizardDraft(): Partial<{
   step: WizardStep;
+  portraitMode: 'painted' | 'paperdoll';
   name: string;
+  heroTitle: string;
   speciesKey: string;
   classKey: string;
   bgKey: string;
@@ -96,9 +100,12 @@ function readWizardDraft(): Partial<{
   backstory: string;
   baseStats: Record<StatKey, number>;
   selectedSkills: SkillName[];
+  expertises: SkillName[];
   pkgIdx: number;
   cantrips: string[];
   spells: string[];
+  sageCantrips: string[];
+  sageSpell: string;
   appearance: CharacterAppearance;
 }> {
   try {
@@ -122,12 +129,19 @@ export function Dnd55eCreatorWizard({
 }: Dnd55eCreatorWizardProps) {
   const draft = useMemo(() => readWizardDraft(), []);
   const initialClass = CLASSES_55E.find((c) => c.key === draft.classKey) || CLASSES_55E[1];
+  const wizardRootRef = useRef<HTMLDivElement | null>(null);
   const [step, setStep] = useState<WizardStep>(draft.step ?? 1);
+  const [visitedSteps, setVisitedSteps] = useState<number[]>(() =>
+    draft.step ? [1, 2, 3, 4].filter((n) => n <= (draft.step ?? 1)) : [1],
+  );
   const [studioTab, setStudioTab] = useState<StudioTab>('rosto');
-  const [portraitMode, setPortraitMode] = useState<'painted' | 'paperdoll'>('painted');
+  const [portraitMode, setPortraitMode] = useState<'painted' | 'paperdoll'>(
+    draft.portraitMode ?? 'painted',
+  );
   const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
 
   const [name, setName] = useState(draft.name ?? 'Aelar Valenor');
+  const [heroTitle, setHeroTitle] = useState(draft.heroTitle ?? '');
   const [speciesKey, setSpeciesKey] = useState(draft.speciesKey ?? SPECIES_55E[1].key);
   const [classKey, setClassKey] = useState(initialClass.key);
   const [bgKey, setBgKey] = useState(draft.bgKey ?? BACKGROUNDS_55E[5].key);
@@ -146,6 +160,15 @@ export function Dnd55eCreatorWizard({
     );
     return valid.length > 0 ? valid : initialClass.skillChoices.slice(0, initialClass.skillLimit);
   });
+  const [expertises, setExpertises] = useState<SkillName[]>(() =>
+    Array.isArray(draft.expertises) ? draft.expertises.slice(0, 2) : [],
+  );
+  const [sageCantrips, setSageCantrips] = useState<string[]>(() =>
+    Array.isArray(draft.sageCantrips) && draft.sageCantrips.length > 0
+      ? draft.sageCantrips.slice(0, 2)
+      : ['Raio de Fogo', 'Mãos Mágicas'],
+  );
+  const [sageSpell, setSageSpell] = useState<string>(draft.sageSpell ?? 'Escudo Arcano');
   const [pkgIdx, setPkgIdx] = useState(() => {
     const idx = typeof draft.pkgIdx === 'number' ? draft.pkgIdx : 0;
     return Math.max(0, Math.min(initialClass.equipmentPackages.length - 1, idx));
@@ -173,14 +196,24 @@ export function Dnd55eCreatorWizard({
   const [backstory, setBackstory] = useState(draft.backstory ?? '');
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Persiste rascunho completo no sessionStorage para sobreviver a F5 sem corromper perícias/pacotes
+  // CLARA-09: smooth scroll to top of wizard on every step transition (guarded for jsdom)
+  useEffect(() => {
+    if (typeof wizardRootRef.current?.scrollIntoView === 'function') {
+      wizardRootRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    setVisitedSteps((prev) => (prev.includes(step) ? prev : [...prev, step]));
+  }, [step]);
+
+  // Persiste rascunho completo no sessionStorage para sobreviver a F5 sem corromper perícias/pacotes/portraitMode
   useEffect(() => {
     try {
       sessionStorage.setItem(
         WIZARD_DRAFT_KEY,
         JSON.stringify({
           step,
+          portraitMode,
           name,
+          heroTitle,
           speciesKey,
           classKey,
           bgKey,
@@ -191,9 +224,12 @@ export function Dnd55eCreatorWizard({
           backstory,
           baseStats,
           selectedSkills,
+          expertises,
           pkgIdx,
           cantrips,
           spells,
+          sageCantrips,
+          sageSpell,
           appearance,
         }),
       );
@@ -202,7 +238,9 @@ export function Dnd55eCreatorWizard({
     }
   }, [
     step,
+    portraitMode,
     name,
+    heroTitle,
     speciesKey,
     classKey,
     bgKey,
@@ -213,9 +251,12 @@ export function Dnd55eCreatorWizard({
     backstory,
     baseStats,
     selectedSkills,
+    expertises,
     pkgIdx,
     cantrips,
     spells,
+    sageCantrips,
+    sageSpell,
     appearance,
   ]);
 
@@ -396,9 +437,16 @@ export function Dnd55eCreatorWizard({
       ...(eqPkg.equipped as Partial<Record<SlotKey, string>>),
     };
     const allProfs = Array.from(new Set<SkillName>([...selectedSkills, ...bg.skills]));
+    const finalCantrips = Array.from(
+      new Set([...cantrips, ...(bg.key === 'sabio' ? sageCantrips : [])]),
+    );
+    const finalSpells = Array.from(
+      new Set([...spells, ...(bg.key === 'sabio' && sageSpell ? [sageSpell] : [])]),
+    );
     onStartWithHero({
       preset,
       name: name.trim(),
+      title: heroTitle.trim(),
       race: species.name,
       archetype: cls.name,
       background: bg.name,
@@ -410,17 +458,21 @@ export function Dnd55eCreatorWizard({
       stats: totalStats,
       portraitId: cls.portraitId,
       proficiencies: allProfs,
+      expertises: cls.key === 'ladino' ? expertises.slice(0, 2) : undefined,
       equipped: fullEquipped,
       startingGold: bg.key === 'nobre' ? 40 : 25,
       maxHp: startHp,
       originFeat: bg.originFeat,
-      cantrips,
-      level1Spells: spells,
+      cantrips: finalCantrips,
+      level1Spells: finalSpells,
     });
   };
 
   return (
-    <div className="surface-leather ornate-frame flex flex-col overflow-hidden rounded-lg text-[#f3e6ca]">
+    <div
+      ref={wizardRootRef}
+      className="surface-leather ornate-frame flex flex-col overflow-hidden rounded-lg text-[#f3e6ca]"
+    >
       {/* Cabeçalho em Faixa de Couro & Stepper 4 Etapas (Ref: ref-02-folio-criacao-dnd55e) */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#a98137] bg-gradient-to-r from-[#1d120a] via-[#342214] to-[#1d120a] px-4 py-3 shadow-md">
         <div>
@@ -433,41 +485,55 @@ export function Dnd55eCreatorWizard({
         </div>
 
         <nav aria-label="Etapas da criação" className="flex flex-wrap items-center gap-1.5">
-          {STEP_LABELS.map((s) => (
-            <button
-              key={s.step}
-              type="button"
-              onClick={() => {
-                if (s.step > 1 && name.trim().length < 2) {
-                  setValidationError('Informe um nome válido para o herói (mínimo 2 letras).');
-                  setStep(1);
-                  return;
-                }
-                if (s.step > 2 && statMethod === 'pointbuy' && spent > POINT_BUY_BUDGET) {
-                  setValidationError('Gasto acima de 27 pontos. Reduza um atributo ou clique em Resetar.');
-                  setStep(2);
-                  return;
-                }
-                if (s.step > 3 && selectedSkills.length === 0) {
-                  setValidationError('Escolha pelo menos 1 perícia de classe.');
-                  setStep(3);
-                  return;
-                }
-                setValidationError(null);
-                setStep(s.step);
-              }}
-              className={`font-heading cursor-pointer rounded-sm border px-3 py-1.5 text-[10.5px] font-bold transition ${
-                step === s.step
-                  ? 'btn-brass'
-                  : step > s.step
-                    ? 'border-[#5e9e6f] bg-[#183823] text-[#e6f7ea]'
-                    : 'border-[#6d5029] bg-[#150d08]/85 text-[#cbb48c] hover:border-[#cfa246]'
-              }`}
-            >
-              {step > s.step ? '✓ ' : ''}
-              {s.label}
-            </button>
-          ))}
+          {STEP_LABELS.map((s) => {
+            const unlocked = s.step <= Math.max(...visitedSteps) + 1;
+            return (
+              <button
+                key={s.step}
+                type="button"
+                disabled={!unlocked && s.step > step}
+                onClick={() => {
+                  if (s.step > 1 && name.trim().length < 2) {
+                    setValidationError('Informe um nome válido para o herói (mínimo 2 letras).');
+                    setStep(1);
+                    return;
+                  }
+                  if (s.step > 2 && !visitedSteps.includes(2)) {
+                    setValidationError('Revise Espécie, Classe e Atributos (Passo 2) antes de avançar.');
+                    setStep(2);
+                    return;
+                  }
+                  if (s.step > 2 && statMethod === 'pointbuy' && spent > POINT_BUY_BUDGET) {
+                    setValidationError('Gasto acima de 27 pontos. Reduza um atributo ou clique em Resetar.');
+                    setStep(2);
+                    return;
+                  }
+                  if (s.step > 3 && !visitedSteps.includes(3)) {
+                    setValidationError('Revise Origem, Perícias e Equipamento (Passo 3) antes do Resumo.');
+                    setStep(3);
+                    return;
+                  }
+                  if (s.step > 3 && selectedSkills.length === 0) {
+                    setValidationError('Escolha pelo menos 1 perícia de classe.');
+                    setStep(3);
+                    return;
+                  }
+                  setValidationError(null);
+                  setStep(s.step);
+                }}
+                className={`font-heading min-h-[44px] cursor-pointer rounded-sm border px-3 py-1.5 text-[10.5px] font-bold transition disabled:cursor-not-allowed disabled:opacity-45 md:min-h-0 ${
+                  step === s.step
+                    ? 'btn-brass'
+                    : step > s.step
+                      ? 'border-[#5e9e6f] bg-[#183823] text-[#e6f7ea]'
+                      : 'border-[#6d5029] bg-[#150d08]/85 text-[#cbb48c] hover:border-[#cfa246]'
+                }`}
+              >
+                {step > s.step ? '✓ ' : ''}
+                {s.label}
+              </button>
+            );
+          })}
         </nav>
 
         <button
@@ -535,6 +601,18 @@ export function Dnd55eCreatorWizard({
                       Sortear
                     </button>
                   </div>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-heading text-[11px] font-bold tracking-wider uppercase text-[#4d3318]">
+                    Título / Epíteto (Opcional)
+                  </span>
+                  <input
+                    type="text"
+                    value={heroTitle}
+                    onChange={(e) => setHeroTitle(e.target.value)}
+                    placeholder="Ex.: o Errante, a Sombra (deixe em branco para nenhum)"
+                    className="rounded border border-[#8e6d36] bg-[#fdf7e6] px-3 py-2 text-sm text-[#22140a] shadow-inner focus:border-[#b88628] focus:outline-none"
+                  />
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="font-heading text-[11px] font-bold tracking-wider uppercase text-[#4d3318]">
@@ -652,8 +730,6 @@ export function Dnd55eCreatorWizard({
                   <div className="grid grid-cols-1 gap-1.5">
                     {STAT_KEYS.map((stat) => {
                       const base = baseStats[stat];
-                      const total = totalStats[stat];
-                      const bgDelta = total - base;
                       const stepCost = pointBuyNextStepCost(base);
                       const isPrimary = cls.primaryStats.includes(stat);
                       const canInc =
@@ -663,9 +739,9 @@ export function Dnd55eCreatorWizard({
                       return (
                         <div
                           key={stat}
-                          className="flex items-center justify-between gap-2 rounded border border-[#c3a56d] bg-[#fff8e6]/90 px-2.5 py-1 text-xs"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#c3a56d] bg-[#fff8e6]/90 px-2.5 py-1.5 text-xs"
                         >
-                          <div className="flex min-w-[125px] items-center gap-1">
+                          <div className="flex min-w-0 items-center gap-1 sm:min-w-[110px]">
                             {isPrimary && (
                               <SparkleEmblem size={11} className="text-[#a8761d]" />
                             )}
@@ -680,7 +756,7 @@ export function Dnd55eCreatorWizard({
                               aria-label={`Diminuir ${stat}`}
                               disabled={base <= (statMethod === 'pointbuy' ? POINT_BUY_MIN : 3)}
                               onClick={() => handleStatStep(stat, -1)}
-                              className="h-6 w-6 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35"
+                              className="h-9 w-9 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35 md:h-6 md:w-6"
                             >
                               −
                             </button>
@@ -692,21 +768,23 @@ export function Dnd55eCreatorWizard({
                               aria-label={`Aumentar ${stat}`}
                               disabled={!canInc}
                               onClick={() => handleStatStep(stat, 1)}
-                              className="h-6 w-6 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35"
+                              className="h-9 w-9 cursor-pointer rounded border border-[#7c5c2e] bg-[#2b1a0e] font-bold text-[#f2c96b] disabled:opacity-35 md:h-6 md:w-6"
                             >
                               +
                             </button>
                           </div>
-                          <div className="min-w-[125px] text-right font-bold">
-                            <span className={bgDelta > 0 ? 'text-emerald-800' : 'text-[#3b2510]'}>
-                              {fmtMod(statMod(base))}
-                              {bgDelta > 0 ? ` (+${bgDelta} Bônus)` : ''} [{fmtMod(statMod(total))}]
+                          <div className="min-w-0 text-right font-bold sm:min-w-[96px]">
+                            <span className="text-[#3b2510]">
+                              Mod {fmtMod(statMod(base))}
                             </span>
                           </div>
                         </div>
                       );
                     })}
                   </div>
+                  <p className="mt-1.5 text-[10px] italic text-[#5a3d20]">
+                    Bônus de Antecedente (+2/+1 ou +1/+1/+1) serão aplicados no Passo 3 (Origem &amp; Perícias).
+                  </p>
 
                   <div className="mt-2.5 flex flex-wrap justify-between gap-2">
                     <div className="flex gap-1.5">
@@ -813,10 +891,10 @@ export function Dnd55eCreatorWizard({
                                 setBgSecondary(bg.eligibleStats.find((k) => k !== nextP) || bg.eligibleStats[1]);
                               }
                             }}
-                            className="rounded border border-[#8e6d36] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] text-[#26170b]"
+                            className="min-h-[38px] rounded border border-[#8e6d36] bg-[#1c120a] px-2 py-0.5 text-[11px] font-bold text-[#f4e8ce] md:min-h-0"
                           >
                             {bg.eligibleStats.map((k) => (
-                              <option key={k} value={k}>{k}</option>
+                              <option key={k} value={k} className="bg-[#1c120a] text-[#f4e8ce]">{k}</option>
                             ))}
                           </select>
                         </label>
@@ -826,10 +904,10 @@ export function Dnd55eCreatorWizard({
                             aria-label="Atributo com bônus +1"
                             value={bg.eligibleStats.includes(bgSecondary) && bgSecondary !== bgPrimary ? bgSecondary : bg.eligibleStats.find((k) => k !== bgPrimary) || bg.eligibleStats[1]}
                             onChange={(e) => setBgSecondary(e.target.value as StatKey)}
-                            className="rounded border border-[#8e6d36] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] text-[#26170b]"
+                            className="min-h-[38px] rounded border border-[#8e6d36] bg-[#1c120a] px-2 py-0.5 text-[11px] font-bold text-[#f4e8ce] md:min-h-0"
                           >
                             {bg.eligibleStats.filter((k) => k !== bgPrimary).map((k) => (
-                              <option key={k} value={k}>{k}</option>
+                              <option key={k} value={k} className="bg-[#1c120a] text-[#f4e8ce]">{k}</option>
                             ))}
                           </select>
                         </label>
@@ -892,6 +970,90 @@ export function Dnd55eCreatorWizard({
                   </div>
                 </div>
 
+                {cls.key === 'ladino' && (
+                  <div className="rounded border border-[#8e6d36]/60 bg-[#efe1be]/75 p-2.5">
+                    <h4 className="font-heading mb-1.5 text-[10.5px] font-bold uppercase text-[#3b2510]">
+                      Especialização do Ladino — Dobro de Proficiência ({expertises.length}/2)
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Array.from(new Set([...selectedSkills, ...bg.skills])).map((sk) => {
+                        const active = expertises.includes(sk);
+                        return (
+                          <button
+                            key={sk}
+                            type="button"
+                            onClick={() =>
+                              setExpertises((prev) =>
+                                prev.includes(sk)
+                                  ? prev.filter((x) => x !== sk)
+                                  : prev.length < 2
+                                    ? [...prev, sk]
+                                    : prev,
+                              )
+                            }
+                            className={`min-h-[38px] cursor-pointer rounded border px-2 py-1 text-[10px] font-bold md:min-h-0 ${
+                              active
+                                ? 'border-[#cfa246] bg-[#1f442b] text-[#f2f7ea]'
+                                : 'border-[#a7874f] bg-[#fff8e6] text-[#3b2612]'
+                            }`}
+                          >
+                            {active ? '★ ' : ''}
+                            {sk}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {bg.key === 'sabio' && (
+                  <div className="flex flex-col gap-1.5 rounded border border-[#6a6394]/60 bg-[#ece5f7]/80 p-2.5 text-[11px] text-[#2d234d]">
+                    <strong className="font-heading text-[10.5px] uppercase">
+                      Iniciado em Magia (Sábio) — Escolha 2 Truques &amp; 1 Magia Nv.1
+                    </strong>
+                    <div className="flex flex-wrap gap-1.5">
+                      {['Raio de Fogo', 'Mãos Mágicas', 'Luz', 'Prestidigitação', 'Toque Gélido'].map((c) => {
+                        const active = sageCantrips.includes(c);
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() =>
+                              setSageCantrips((prev) =>
+                                prev.includes(c)
+                                  ? prev.filter((x) => x !== c)
+                                  : prev.length < 2
+                                    ? [...prev, c]
+                                    : prev,
+                              )
+                            }
+                            className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-bold ${
+                              active
+                                ? 'border-[#4c3f8a] bg-[#2d234d] text-white'
+                                : 'border-[#8f86b8] bg-white/80 text-[#2d234d]'
+                            }`}
+                          >
+                            {active ? '✓ ' : ''}{c}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <label className="flex items-center gap-2 text-[10.5px] font-bold">
+                      Magia Nv.1:
+                      <select
+                        aria-label="Magia Nível 1 do Sábio"
+                        value={sageSpell}
+                        onChange={(e) => setSageSpell(e.target.value)}
+                        className="rounded border border-[#6a6394] bg-[#1c120a] px-2 py-0.5 text-[10.5px] text-[#f4e8ce]"
+                      >
+                        {['Escudo Arcano', 'Mísseis Mágicos', 'Mãos Flamejantes', 'Detectar Magia'].map((sp) => (
+                          <option key={sp} value={sp}>{sp}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+
                 {cls.isCaster && (
                   <p className="rounded border border-[#6a6394]/50 bg-[#ece5f7]/75 px-3 py-1.5 text-[11px] text-[#2d234d]">
                     <strong>Truques:</strong> {cls.cantrips.join(', ')} • <strong>Magias Nv.1:</strong>{' '}
@@ -906,7 +1068,9 @@ export function Dnd55eCreatorWizard({
                 <span className="font-heading text-[10px] font-bold tracking-[0.16em] uppercase text-[#8f241d]">
                   ❖ Resumo da Crônica • Slot {targetSlot + 1} ❖
                 </span>
-                <h3 className="font-display text-2xl text-[#26170b]">{name}</h3>
+                <h3 className="font-display line-clamp-2 break-words text-2xl text-[#26170b]" title={name}>
+                  {name}{heroTitle.trim() ? ` ${heroTitle.trim()}` : ''}
+                </h3>
                 <p className="text-[#4a3219]">
                   <strong>
                     {species.name} {cls.name}
@@ -1002,7 +1166,7 @@ export function Dnd55eCreatorWizard({
               )}
 
               <div className="mt-2 flex w-full items-center justify-between gap-1 px-1">
-                <span className="font-heading truncate text-[10px] font-bold uppercase text-[#e5be67]">
+                <span className="font-heading line-clamp-2 text-[10px] font-bold uppercase text-[#e5be67]" title={`${species.name} • ${cls.name}`}>
                   {species.name} • {cls.name}
                 </span>
                 <button
@@ -1039,13 +1203,15 @@ export function Dnd55eCreatorWizard({
                       <option value="feroz">Feroz</option>
                     </select>
                     <div className="flex flex-wrap gap-1.5">
-                      {SKIN_TONES.slice(0, 8).map((tone) => (
+                      {SKIN_TONES.slice(0, 8).map((tone, idx) => (
                         <button
                           key={tone}
                           type="button"
+                          aria-label={`Tom de pele ${idx + 1} (${tone})`}
+                          title={`Tom de pele ${idx + 1}`}
                           onClick={() => setAppearance({ ...appearance, skinTone: tone })}
                           style={{ backgroundColor: tone }}
-                          className={`h-5 w-5 cursor-pointer rounded-full border ${
+                          className={`h-7 w-7 cursor-pointer rounded-full border md:h-5 md:w-5 ${
                             appearance.skinTone === tone
                               ? 'ring-2 ring-[#f2c96b]'
                               : 'border-black/40'

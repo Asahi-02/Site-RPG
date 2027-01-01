@@ -15,6 +15,8 @@ interface CompactHeaderProps {
   worldTime: WorldTime;
   weather: WeatherType;
   gold: number;
+  silver?: number;
+  copper?: number;
   gameMode: GameMode;
   inCombat?: boolean;
   muted: boolean;
@@ -48,6 +50,8 @@ export function CompactHeader({
   worldTime,
   weather,
   gold,
+  silver = 0,
+  copper = 0,
   gameMode,
   inCombat = false,
   muted,
@@ -114,9 +118,17 @@ export function CompactHeader({
 
       {/* Direita: Ouro, Ctrl+K, Foco, Áudio, Config, Pausa */}
       <div className="flex items-center gap-1.5">
-        <span className="font-heading flex items-center gap-1.5 rounded border border-[#b98c36]/60 bg-[#23160a]/90 px-2.5 py-1 text-[10.5px] font-bold text-[#f2c96b] shadow-inner">
+        <span
+          title={`Tesouro completo: ${gold} PO (Ouro) • ${silver} PP (Prata) • ${copper} PC (Cobre)`}
+          className="font-heading flex cursor-help items-center gap-1.5 rounded border border-[#b98c36]/60 bg-[#23160a]/90 px-2.5 py-1 text-[10.5px] font-bold text-[#f2c96b] shadow-inner"
+        >
           <CoinEmblem size={13} className="text-[#e5be67]" />
-          {gold} PO
+          <span>{gold} PO</span>
+          {(silver > 0 || copper > 0) && (
+            <span className="hidden text-[9.5px] font-normal text-[#cbb48c] sm:inline">
+              • {silver} PP
+            </span>
+          )}
         </span>
         <button
           type="button"

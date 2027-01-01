@@ -5,6 +5,7 @@ import type {
   HeroPreset,
   ScenarioDef,
   ScenarioKey,
+  SkillName,
   SlotKey,
 } from '../types/rpg';
 import { generateId } from '../utils/id';
@@ -273,14 +274,7 @@ export const SCENARIOS: Record<ScenarioKey, ScenarioDef> = {
         xpReward: 100,
       },
     ],
-    npcs: [
-      {
-        name: 'Bram, o Mercador',
-        role: 'Comerciante Itinerante',
-        relation: 'aliado',
-        location: 'Ponte Velha',
-      },
-    ],
+    npcs: [],
     mapNodes: [
       {
         id: 'ponte',
@@ -862,7 +856,7 @@ export const SCENARIOS: Record<ScenarioKey, ScenarioDef> = {
   },
   eclipse: {
     key: 'eclipse',
-    tag: 'Endgame • ★★★★★+',
+    tag: 'Endgame',
     title: 'Abismo do Eclipse',
     desc: 'Desafio supremo desbloqueado após vencer 3+ cenários. Enfrente o Arconte do Eclipse!',
     memory: 'Atravessou o portal astral até o Abismo do Eclipse para selar a fenda cósmica.',
@@ -1165,6 +1159,8 @@ export function createCampaignState(
   customText = '',
   customOverrides?: Partial<
     Pick<HeroPreset, 'name' | 'archetype' | 'stats' | 'portraitId' | 'proficiencies' | 'equipped' | 'startingGold'> & {
+      title?: string;
+      expertises?: SkillName[];
       maxHp?: number;
       portraitUrl?: string;
       race?: string;
@@ -1331,7 +1327,7 @@ export function createCampaignState(
       maxClassResource: classTree.maxResourceBase,
       stance: 'balanced',
       tempHp: 0,
-      title: veteran?.title || 'o Viajante',
+      title: veteran?.title ?? customOverrides?.title ?? '',
       companionId: null,
       petId: null,
       mountId: null,

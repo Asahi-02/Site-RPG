@@ -405,14 +405,23 @@ export function campaignReducer(
         }
       }
 
-      // Codex entry
+      // Codex entry (ARTHUR-07: deduplicate by normalized name so "Marco Conquistado" never duplicates)
       if (r.codexEntry?.name) {
-        codex.unshift({
-          id: generateId(),
-          name: r.codexEntry.name,
-          note: r.codexEntry.note,
-        });
-        effects.push({ type: 'mobileBadge', tab: 'codex' });
+        const normName = r.codexEntry.name.trim().toLowerCase();
+        const existingIdx = codex.findIndex((c) => c.name.trim().toLowerCase() === normName);
+        if (existingIdx >= 0) {
+          codex[existingIdx] = {
+            ...codex[existingIdx],
+            note: r.codexEntry.note,
+          };
+        } else {
+          codex.unshift({
+            id: generateId(),
+            name: r.codexEntry.name,
+            note: r.codexEntry.note,
+          });
+          effects.push({ type: 'mobileBadge', tab: 'codex' });
+        }
       }
 
       // Quest update
@@ -1144,7 +1153,15 @@ export function campaignReducer(
           effects: [{ type: 'toast', kind: 'warning', title: 'Em Combate!', message: 'Não é possível descansar com um inimigo ativo.' }],
         };
       }
-      const healRoll = rollDie('d6') + Math.max(0, statMod(campaign.hero.stats.CON));
+      const archLow = (campaign.hero.archetype || '').toLowerCase();
+      const shortRestDie = /b[aá]rbar/.test(archLow)
+        ? 'd12'
+        : /guerreir|paladin|patrulh|arqueir/.test(archLow)
+          ? 'd10'
+          : /mago|maga|feiticeir/.test(archLow)
+            ? 'd6'
+            : 'd8';
+      const healRoll = rollDie(shortRestDie) + Math.max(0, statMod(campaign.hero.stats.CON));
       const actual = Math.min(campaign.hero.maxHp - campaign.hero.hp, healRoll);
       const ability = campaign.hero.classAbility
         ? {
@@ -1248,9 +1265,29 @@ export function campaignReducer(
           effects: [{ type: 'toast', kind: 'warning', title: 'Habilidade Esgotada', message: 'Descanse para recarregar sua habilidade de classe.' }],
         };
       }
+      if (
+        campaign.activeTacticalBattle?.active &&
+        campaign.activeTacticalBattle.bonusActionAvailable === false
+      ) {
+        return {
+          ...store,
+          effects: [
+            {
+              type: 'toast',
+              kind: 'warning',
+              title: 'Ação Bônus Esgotada',
+              message: 'Encerre o turno na Arena Tática antes de usar outra habilidade de classe.',
+            },
+          ],
+        };
+      }
+      const nextTacticalAfterAbility = campaign.activeTacticalBattle?.active
+        ? { ...campaign.activeTacticalBattle, bonusActionAvailable: false }
+        : campaign.activeTacticalBattle;
       let hero: Hero = {
         ...campaign.hero,
         classAbility: { ...ab, charges: ab.charges - 1 },
+        classResource: Math.max(0, (campaign.hero.classResource ?? 0) - 1),
         conditions: [...campaign.hero.conditions],
       };
       let activeEnemy = campaign.activeEnemy ? { ...campaign.activeEnemy } : null;
@@ -1320,6 +1357,7 @@ export function campaignReducer(
           ...campaign,
           hero,
           activeEnemy,
+          activeTacticalBattle: nextTacticalAfterAbility,
           abilityBuffActive: buff,
           messages: [
             ...campaign.messages,

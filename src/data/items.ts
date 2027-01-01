@@ -22,7 +22,7 @@ export interface SlotDef {
 export const SLOT_DEFS: Record<SlotKey, SlotDef> = {
   head: { label: 'Cabeça / Elmo', shortLabel: 'Cabeça', ghostIcon: 'hood', tone: 'armor' },
   armor: { label: 'Armadura / Torso', shortLabel: 'Armadura', ghostIcon: 'armor', tone: 'armor' },
-  melee: { label: 'Espada / Mão', shortLabel: 'Espada', ghostIcon: 'melee', tone: 'weapon' },
+  melee: { label: 'Arma Principal / Mão', shortLabel: 'Arma', ghostIcon: 'melee', tone: 'weapon' },
   ranged: { label: 'Arco / Alcance', shortLabel: 'Arco', ghostIcon: 'ranged', tone: 'weapon' },
   offhand: {
     label: 'Adaga / Secundária',
@@ -71,9 +71,9 @@ export const RARITY_META: Record<
   },
   raro: {
     label: 'Raro',
-    border: 'border-sky-400/85',
-    badgeBg: 'bg-sky-900/85',
-    badgeText: 'text-sky-200',
+    border: 'border-[#d9ac4e]/90 shadow-[0_0_8px_rgba(217,172,78,0.22)]',
+    badgeBg: 'bg-[#3b2912]/90',
+    badgeText: 'text-[#f2d084]',
     valueMult: 3.2,
   },
   epico: {

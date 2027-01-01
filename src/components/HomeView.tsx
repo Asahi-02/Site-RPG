@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   DICE_SKINS,
   HERO_PRESETS,
@@ -58,6 +58,7 @@ type HomeTab = 'hall' | 'sheet';
 
 export interface HeroOverridesPayload {
   name: string;
+  title?: string;
   race?: string;
   archetype: string;
   background?: string;
@@ -68,6 +69,7 @@ export interface HeroOverridesPayload {
   portraitId: PortraitId;
   portraitUrl?: string;
   proficiencies: SkillName[];
+  expertises?: SkillName[];
   equipped: Record<SlotKey, string>;
   startingGold: number;
   maxHp?: number;
@@ -213,6 +215,15 @@ export function HomeView({
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
+  // DIEGO-07: preload all 10 dice vault studio sprites on Home mount so DiceVaultModal opens instantaneously
+  useEffect(() => {
+    if (typeof Image === 'undefined') return;
+    Object.values(DICE_ART).forEach((url) => {
+      const img = new Image();
+      img.src = url;
+    });
+  }, []);
+
   const latestSave = saveSlots
     .filter((s): s is SaveSlotMeta => s !== null)
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
@@ -256,7 +267,7 @@ export function HomeView({
   const diffDef = DIFFICULTY_MODIFIERS[difficulty];
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-5 overflow-x-clip px-4 py-4 pb-14">
+    <div className="mx-auto flex w-full min-w-0 max-w-[1380px] flex-col gap-5 overflow-x-clip px-4 py-4 pb-14 sm:px-6">
       {/* Barra Superior da Mesa do Mestre */}
       <header className="surface-leather flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#9d7734] px-4 py-2.5 shadow-[0_10px_28px_rgba(0,0,0,0.65)]">
         <div className="flex items-center gap-3">
@@ -672,11 +683,16 @@ export function HomeView({
                       <ScenarioArt
                         scenarioKey={key}
                         cover
+                        eager={SCENARIO_ORDER.indexOf(key) < 4}
                         className="border-0 transition duration-500 group-hover:scale-105"
                       />
                       <div
                         aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-t from-[#120b06]/90 via-transparent to-[#120b06]/40"
+                        className={`absolute inset-0 ${
+                          key === 'citadel' || key === 'catacombs'
+                            ? 'bg-gradient-to-t from-[#120b06]/65 via-transparent to-[#120b06]/20'
+                            : 'bg-gradient-to-t from-[#120b06]/82 via-transparent to-[#120b06]/30'
+                        }`}
                       />
                       <span className="font-heading absolute top-2 right-2 rounded border border-[#a98137]/60 bg-black/75 px-1.5 py-0.5 text-[9.5px] text-[#f2c96b]">
                         {renderStars(prog.stars)}
@@ -804,6 +820,7 @@ export function HomeView({
               onStartWithHero={(payload) => {
                 onBeginQuest(scenarioKey, payload.preset, customText, targetSlot, {
                   name: payload.name,
+                  title: payload.title,
                   race: payload.race,
                   archetype: payload.archetype,
                   background: payload.background,
@@ -813,6 +830,7 @@ export function HomeView({
                   stats: payload.stats,
                   portraitId: payload.portraitId,
                   proficiencies: payload.proficiencies,
+                  expertises: payload.expertises,
                   equipped: payload.equipped,
                   startingGold: payload.startingGold,
                   maxHp: payload.maxHp,

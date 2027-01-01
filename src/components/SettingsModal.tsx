@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { SRD_52_LICENSE_ATTRIBUTION } from '../data/srd52/types';
 import { testGeminiConnection } from '../engine/dm';
 import type { DMStyle, NarrativeLength, Settings, ThemeKey } from '../types/rpg';
 import { Modal } from './ui/Modal';
@@ -400,21 +399,17 @@ export function SettingsModal({
               onClearApiKey();
               onClose();
             }}
-            className="font-heading cursor-pointer rounded px-3 py-2 text-xs font-bold uppercase text-[var(--text-sub)] hover:text-[var(--text-ink)]"
+            className="font-heading min-h-[44px] cursor-pointer rounded px-3 py-2 text-xs font-bold uppercase text-[var(--text-sub)] hover:text-[var(--text-ink)] md:min-h-0"
           >
             Usar Mestre Local
           </button>
           <button
             type="submit"
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)] hover:bg-[var(--gold-hover)]"
+            className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)] hover:bg-[var(--gold-hover)] md:min-h-0"
           >
             Selar Configuração
           </button>
         </div>
-
-        <p className="border-t border-[var(--border-faint)] pt-2 text-[9px] leading-relaxed text-[var(--text-faint)]">
-          {SRD_52_LICENSE_ATTRIBUTION}
-        </p>
       </form>
     </Modal>
   );

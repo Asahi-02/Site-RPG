@@ -37,7 +37,7 @@ import { TrainingArenaModal } from './components/tactical/TrainingArenaModal';
 import { AtmosphericOverlay } from './components/vfx/AtmosphericOverlay';
 import { getClassTreeForPreset } from './data/classTrees';
 import { computeEquipmentTotals, statMod } from './data/items';
-import { SCENARIOS, createCampaignState } from './data/presets';
+import { HERO_PRESETS, SCENARIOS, createCampaignState } from './data/presets';
 import { getProficiencyBonus, inferSkillFromLabel } from './data/rules';
 import { DICE_SKIN_UNLOCKS, SCENARIO_PROGRESSION } from './data/scenariosMeta';
 import { RECRUITABLE_COMPANIONS } from './data/worldContent';
@@ -193,6 +193,7 @@ export default function App() {
   const [tacticalBattle, setTacticalBattle] = useState<TacticalState | null>(() =>
     state.activeTacticalBattle?.active ? state.activeTacticalBattle : null,
   );
+  const [pendingParleyEnemy, setPendingParleyEnemy] = useState<CampaignState['activeEnemy']>(null);
   const [bossBanner, setBossBanner] = useState<{ name: string; title: string } | null>(null);
   const [chapterBanner, setChapterBanner] = useState<string | null>(null);
   const [rareLootReveal, setRareLootReveal] = useState<{ name: string; rarity: string } | null>(null);
@@ -359,21 +360,9 @@ export default function App() {
     void idbSet(`slot_${activeSlot}`, state);
   }, [state, activeSlot, view]);
 
-  // Auto-open Tactical Arena when an active enemy spawns
-  const lastEnemyIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    const enemy = state.activeEnemy;
-    if (!enemy) {
-      lastEnemyIdRef.current = null;
-      return;
-    }
-    if (lastEnemyIdRef.current !== enemy.id) {
-      lastEnemyIdRef.current = enemy.id;
-      if (state.activeTacticalBattle?.active) {
-        setTacticalBattle(state.activeTacticalBattle);
-        setGameMode('tactical');
-        return;
-      }
+  const launchTacticalForEnemy = useCallback(
+    (enemy: NonNullable<CampaignState['activeEnemy']>) => {
+      setPendingParleyEnemy(null);
       const prog = SCENARIO_PROGRESSION[state.scenarioKey] || SCENARIO_PROGRESSION.general;
       const biome = (state.customScenarioMeta?.biome as ArenaBiome) || prog.biome;
       const companions = RECRUITABLE_COMPANIONS.map((c) => ({
@@ -393,8 +382,29 @@ export default function App() {
         setBossBanner({ name: enemy.name, title: prog.bossTitle || 'Guardião do Cenário' });
         window.setTimeout(() => setBossBanner(null), 3200);
       }
+    },
+    [state.hero, state.scenarioKey, state.customScenarioMeta],
+  );
+
+  // Auto-open optional Parley (ARTHUR-09) before Tactical Arena when a new enemy spawns
+  const lastEnemyIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const enemy = state.activeEnemy;
+    if (!enemy) {
+      lastEnemyIdRef.current = null;
+      setPendingParleyEnemy(null);
+      return;
     }
-  }, [state.activeEnemy, state.activeTacticalBattle, state.hero, state.scenarioKey, state.customScenarioMeta]);
+    if (lastEnemyIdRef.current !== enemy.id) {
+      lastEnemyIdRef.current = enemy.id;
+      if (state.activeTacticalBattle?.active) {
+        setTacticalBattle(state.activeTacticalBattle);
+        setGameMode('tactical');
+        return;
+      }
+      setPendingParleyEnemy(enemy);
+    }
+  }, [state.activeEnemy, state.activeTacticalBattle]);
 
   // Auto TTS for new DM messages if enabled
   const lastSpokenIdRef = useRef<string | null>(null);
@@ -430,7 +440,7 @@ export default function App() {
           setAiFallbackReason(null);
           dispatch({ type: 'APPLY_DM_RESPONSE', response });
         } else {
-          const response = generateLocalDMResponse(current, userText);
+          const response = generateLocalDMResponse(current, userText, selectedTone);
           dispatch({ type: 'APPLY_DM_RESPONSE', response });
         }
 
@@ -443,13 +453,13 @@ export default function App() {
         const reason = classifyDMError(err);
         setAiFallbackReason(reason);
         pushToast('warning', 'Mestre Local assumiu o turno', `${reason} Continuando localmente.`);
-        const fallback = generateLocalDMResponse(current, userText);
+        const fallback = generateLocalDMResponse(current, userText, selectedTone);
         dispatch({ type: 'APPLY_DM_RESPONSE', response: fallback });
       } finally {
         setIsNarrating(false);
       }
     },
-    [settings, dispatch, pushToast],
+    [settings, dispatch, pushToast, selectedTone],
   );
 
   const handleSubmitAction = useCallback(
@@ -458,6 +468,26 @@ export default function App() {
       if (!text || isNarrating || stateRef.current.hero.hp <= 0) return;
       setActionInput('');
       dispatch({ type: 'PUSH_PLAYER_MESSAGE', text });
+      // RAFAEL-09: dynamic reputation reaction based on player's chosen tone & action
+      const repDeltaKey: 'honra' | 'astucia' | 'compaixao' | 'temor' | null =
+        selectedTone === 'ameacador' || /intimid|amea[cç]|saquear/i.test(text)
+          ? 'temor'
+          : selectedTone === 'sarcastico' || /mentir|blef|furtiv|esgueir/i.test(text)
+            ? 'astucia'
+            : /ajudar|curar|poupar|socorr/i.test(text)
+              ? 'compaixao'
+              : selectedTone === 'diplomatico' && /persuad|negoci|saud|honr/i.test(text)
+                ? 'honra'
+                : null;
+      if (repDeltaKey) {
+        mutateCampaign((prev) => {
+          const cur = prev.reputation || { honra: 50, astucia: 50, compaixao: 50, temor: 20 };
+          return {
+            ...prev,
+            reputation: { ...cur, [repDeltaKey]: Math.min(100, (cur[repDeltaKey] || 50) + 2) },
+          };
+        });
+      }
       const predicted = {
         ...stateRef.current,
         turnCount: stateRef.current.turnCount + 1,
@@ -468,7 +498,7 @@ export default function App() {
       };
       await resolveDM(text, predicted);
     },
-    [dispatch, isNarrating, resolveDM],
+    [dispatch, isNarrating, mutateCampaign, resolveDM, selectedTone],
   );
 
   const openDiceRoll = useCallback(
@@ -725,6 +755,7 @@ export default function App() {
     setAiFallbackReason(null);
     setTacticalBattle(null);
     setGameMode('exploration');
+    setSelectedTone('diplomatico');
     setSideTab('hero');
     setMobileTab('story');
     setView('game');
@@ -1148,6 +1179,8 @@ export default function App() {
             worldTime={state.worldTime}
             weather={state.weather}
             gold={state.hero.currency.gold}
+            silver={state.hero.currency.silver}
+            copper={state.hero.currency.copper}
             gameMode={gameMode}
             inCombat={Boolean(state.activeEnemy || tacticalBattle?.active)}
             muted={settings.muted}
@@ -1524,7 +1557,29 @@ export default function App() {
                       battle={tacticalBattle}
                       heroArchetype={state.hero.archetype}
                       heroRaceVisual={state.hero.appearance?.raceVisual}
+                      heroLevel={state.hero.level}
+                      heroConditions={state.hero.conditions.map((c) => c.label)}
                       heroSpellSlots={state.hero.spellSlots}
+                      onConsumeCondition={(labelPart) =>
+                        mutateCampaign((prev) => ({
+                          ...prev,
+                          hero: {
+                            ...prev.hero,
+                            conditions: prev.hero.conditions.filter(
+                              (c) => !c.label.toLowerCase().includes(labelPart.toLowerCase()),
+                            ),
+                          },
+                        }))
+                      }
+                      onHeroHeal={(amount) =>
+                        mutateCampaign((prev) => ({
+                          ...prev,
+                          hero: {
+                            ...prev.hero,
+                            hp: Math.min(prev.hero.maxHp, prev.hero.hp + amount),
+                          },
+                        }))
+                      }
                       onConsumeSpellSlot={(lvl) =>
                         mutateCampaign((prev) => {
                           if (!prev.hero.spellSlots?.[lvl]) return prev;
@@ -1940,8 +1995,8 @@ export default function App() {
             />
           )}
 
-          {/* Bottom Tab Bar Mobile */}
-          <nav aria-label="Navegação mobile" className="grid shrink-0 grid-cols-6 gap-0.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-leather)] p-1 lg:hidden">
+          {/* Bottom Tab Bar Mobile (DIEGO-11: z-40 keeps it cleanly clickable above ambient banners) */}
+          <nav aria-label="Navegação mobile" className="relative z-40 grid shrink-0 grid-cols-6 gap-0.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-leather)] p-1 lg:hidden">
             {([
               { id: 'story', label: 'Texto', badge: false },
               { id: 'hero', label: 'Herói', badge: false },
@@ -2201,10 +2256,151 @@ export default function App() {
       />
 
       <SkinUnlockModal
-        skinKey={unlockSkinCelebration}
+        skinKey={runRecapOpen ? null : unlockSkinCelebration}
         onEquipNow={(skin) => updateSettings({ skin })}
         onClose={() => setUnlockSkinCelebration(null)}
       />
+
+      {/* ARTHUR-09: Abordagem Pré-Combate (Parley Estilo BG3) */}
+      {pendingParleyEnemy && view === 'game' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Abordagem diante de ${pendingParleyEnemy.name}`}
+        >
+          <div className="ornate-frame flex w-full max-w-md flex-col gap-3 rounded-lg bg-[var(--bg-scroll)] p-5 text-[var(--text-ink)]">
+            <span className="font-heading text-[10px] font-bold tracking-[0.18em] uppercase text-[var(--border-brass-bright)]">
+              Encontro Hostil • Escolha Sua Abordagem
+            </span>
+            <h3 className="font-display text-xl text-[var(--border-brass-bright)]">
+              {pendingParleyEnemy.name}
+            </h3>
+            <p className="text-xs text-[var(--text-sub)]">
+              {(() => {
+                const isBeast = /lobo|urso|fera|javali|pantera|cobra|aranha|grifo/i.test(pendingParleyEnemy.name);
+                return isBeast
+                  ? 'A fera rosna e mede sua distância. Você pode acalmá-la, espantá-la ou sacar sua arma.'
+                  : 'O oponente bloqueia a passagem com olhar desconfiado. Resolva pela palavra, intimidação, ouro ou aço!';
+              })()}
+            </p>
+            <div className="flex flex-col gap-2">
+              {(() => {
+                const isBeast = /lobo|urso|fera|javali|pantera|cobra|aranha|grifo/i.test(pendingParleyEnemy.name);
+                const runParleyCheck = (stat: StatKey, dc: number, label: string, repKey: 'honra' | 'temor' | 'astucia' | 'compaixao') => {
+                  const roll = Math.floor(Math.random() * 20) + 1;
+                  const total = roll + statMod(state.hero.stats[stat]);
+                  if (total >= dc) {
+                    const wasBoss = pendingParleyEnemy.maxHp >= 24;
+                    const xpGain = wasBoss ? 90 : 40;
+                    mutateCampaign((prev) => {
+                      const xpOut = applyXpGain(prev.hero, xpGain);
+                      return {
+                        ...prev,
+                        activeEnemy: null,
+                        activeTacticalBattle: null,
+                        localStage: wasBoss ? 'epilogue' : 'exploration',
+                        bossesDefeatedCount: (prev.bossesDefeatedCount || 0) + (wasBoss ? 1 : 0),
+                        reputation: {
+                          ...(prev.reputation || { honra: 50, astucia: 50, compaixao: 50, temor: 20 }),
+                          [repKey]: Math.min(100, ((prev.reputation || { honra: 50, astucia: 50, compaixao: 50, temor: 20 })[repKey] || 50) + 10),
+                        },
+                        decisionsLog: [
+                          ...(prev.decisionsLog || []),
+                          {
+                            id: generateId(),
+                            title: `Encontro Resolvido: ${pendingParleyEnemy.name}`,
+                            choice: `${label} bem-sucedida (${roll}+${statMod(state.hero.stats[stat])}=${total} vs CD ${dc}).`,
+                            timestamp: Date.now(),
+                            worldTime: prev.worldTime,
+                          },
+                        ],
+                        hero: xpOut.hero,
+                        messages: [
+                          ...prev.messages,
+                          {
+                            id: generateId(),
+                            role: 'system',
+                            text: `${label}: sucesso (${total} vs CD ${dc})! ${pendingParleyEnemy.name} cede passagem sem derramamento de sangue (+${xpGain} XP).`,
+                            timestamp: Date.now(),
+                          },
+                        ],
+                      };
+                    });
+                    setPendingParleyEnemy(null);
+                    pushToast('success', 'Encontro Evitado!', `${label} funcionou (${total} vs CD ${dc}).`);
+                  } else {
+                    pushToast('warning', `${label} falhou (${total} vs CD ${dc})`, 'Prepare-se para a Arena Tática!');
+                    launchTacticalForEnemy(pendingParleyEnemy);
+                  }
+                };
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runParleyCheck(
+                          isBeast ? 'SAB' : 'CAR',
+                          isBeast ? 11 : 12,
+                          isBeast ? 'Lidar com Animais' : 'Persuasão',
+                          isBeast ? 'compaixao' : 'honra',
+                        )
+                      }
+                      className="font-heading min-h-[44px] cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-3 py-2 text-left text-xs font-bold uppercase text-emerald-200 hover:bg-emerald-900/50 md:min-h-0"
+                    >
+                      {isBeast ? 'Lidar com Animais (SAB • CD 11)' : 'Persuadir / Negociar (CAR • CD 12)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => runParleyCheck('CAR', isBeast ? 12 : 13, 'Intimidação', 'temor')}
+                      className="font-heading min-h-[44px] cursor-pointer rounded border border-amber-500/60 bg-amber-950/40 px-3 py-2 text-left text-xs font-bold uppercase text-amber-200 hover:bg-amber-900/50 md:min-h-0"
+                    >
+                      {isBeast ? 'Intimidar a Fera (CAR • CD 12)' : 'Intimidar / Blefar (CAR • CD 13)'}
+                    </button>
+                    {!isBeast && state.hero.currency.gold >= 10 && pendingParleyEnemy.maxHp < 24 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            activeEnemy: null,
+                            hero: {
+                              ...prev.hero,
+                              currency: { ...prev.hero.currency, gold: prev.hero.currency.gold - 10 },
+                            },
+                            decisionsLog: [
+                              ...(prev.decisionsLog || []),
+                              {
+                                id: generateId(),
+                                title: `Suborno: ${pendingParleyEnemy.name}`,
+                                choice: 'Pagou 10 PO para atravessar sem lutar.',
+                                timestamp: Date.now(),
+                                worldTime: prev.worldTime,
+                              },
+                            ],
+                          }));
+                          setPendingParleyEnemy(null);
+                          pushToast('info', 'Passagem Comprada', 'Você subornou o oponente com 10 PO.');
+                        }}
+                        className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3 py-2 text-left text-xs font-bold uppercase text-[#f2c96b] md:min-h-0"
+                      >
+                        Subornar (10 PO)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => launchTacticalForEnemy(pendingParleyEnemy)}
+                      className="btn-wax font-heading min-h-[44px] cursor-pointer rounded px-3 py-2 text-xs font-bold uppercase md:min-h-0"
+                    >
+                      Iniciar Combate Tático
+                    </button>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
 
       <AchievementsModal
         open={achievementsOpen}
@@ -2265,6 +2461,8 @@ export default function App() {
       <SrdCompendiumModal
         open={srdCompendiumOpen}
         inGame={view === 'game'}
+        heroArchetype={state.hero.archetype}
+        heroSpellSlots={state.hero.spellSlots}
         onClose={() => setSrdCompendiumOpen(false)}
         onSpawnMonster={(monster) => {
           const enemy = srdMonsterToActiveEnemy(monster);
@@ -2287,6 +2485,21 @@ export default function App() {
         onCastSpell={(spell) => {
           const pt = getSpellDisplayNamePt(spell);
           const circleLabel = spell.level === 0 ? 'Truque' : `Círculo ${spell.level}`;
+          const schoolPtMap: Record<string, string> = {
+            Abjuration: 'Abjuração',
+            Conjuration: 'Conjuração',
+            Divination: 'Adivinhação',
+            Enchantment: 'Encantamento',
+            Evocation: 'Evocação',
+            Illusion: 'Ilusão',
+            Necromancy: 'Necromancia',
+            Transmutation: 'Transmutação',
+          };
+          const schoolPt = schoolPtMap[spell.school] || spell.school;
+          const rangeMetric = spell.range.replace(/(\d+)\s*(?:feet|foot|ft\.?)/gi, (_, n) => {
+            const meters = Math.round(Number(n) * 0.3 * 2) / 2;
+            return `${meters} m`;
+          });
           if (view === 'game') {
             mutateCampaign((prev) => {
               const prevSlots = prev.hero.spellSlots;
@@ -2312,7 +2525,7 @@ export default function App() {
                   {
                     id: generateId(),
                     role: 'system',
-                    text: `Conjuração SRD 5.2: ${pt} (${circleLabel} • ${spell.school}${spell.concentration ? ' • Concentração' : ''} • ${spell.range})`,
+                    text: `Conjuração SRD 5.2: ${pt} (${circleLabel} • ${schoolPt}${spell.concentration ? ' • Concentração' : ''} • ${rangeMetric})`,
                     timestamp: Date.now(),
                   },
                 ],
@@ -2337,6 +2550,30 @@ export default function App() {
         open={runRecapOpen}
         campaign={state}
         unlockedSkinLabel={lastUnlockedSkinLabel}
+        onStartNextAct={(nextKey) => {
+          setRunRecapOpen(false);
+          const preset = HERO_PRESETS.find((p) => p.id === state.hero.presetId) || HERO_PRESETS[0];
+          const nextSlot = findFirstFreeSlot(saveSlots);
+          handleBeginQuest(nextKey, preset, '', nextSlot, {
+            name: state.hero.name,
+            title: state.hero.title,
+            race: state.hero.race,
+            archetype: state.hero.archetype,
+            background: state.hero.background,
+            alignment: state.hero.alignment,
+            backstory: state.hero.backstory,
+            appearance: state.hero.appearance,
+            stats: state.hero.stats,
+            portraitId: state.hero.portraitId || 'archer',
+            proficiencies: state.hero.proficiencies,
+            equipped: Object.fromEntries(
+              Object.entries(state.hero.equipped).map(([k, v]) => [k, v?.name || '']),
+            ) as Record<SlotKey, string>,
+            startingGold: state.hero.currency.gold,
+            difficulty: state.difficulty || 'padrao',
+            veteranHero: state.hero,
+          });
+        }}
         onContinueVeteran={() => {
           setRunRecapOpen(false);
           handleBackHome();

@@ -57,8 +57,7 @@ const TIER_LABELS: Array<{ tier: number; label: string; col: number }> = [
   { tier: 1, label: 'Tier 1 • Nv.1', col: 0 },
   { tier: 2, label: 'Tier 2 • Nv.3', col: 2 },
   { tier: 3, label: 'Tier 3 • Nv.5', col: 3 },
-  { tier: 4, label: 'Tier 4 • Nv.8', col: 4 },
-  { tier: 5, label: 'Ultimate • Nv.10', col: 5 },
+  { tier: 4, label: 'Ultimate • Nv.8+', col: 4 },
 ];
 
 function nodeCenter(node: EnrichedTalentNode) {
@@ -97,16 +96,23 @@ function tierBorderClass(tier: number, unlocked: boolean, available: boolean) {
 
 function NodeGlyph({ node, locked }: { node: EnrichedTalentNode; locked: boolean }) {
   const cls = `transition ${locked ? 'text-stone-400 opacity-50' : 'text-[#f8e1a2]'}`;
-  if (node.weaponMastery) return <SwordsEmblem size={24} className={cls} />;
+  const label = `${node.name} ${node.branchLabel}`.toLowerCase();
   if (node.element === 'fogo') return <FlameEmblem size={24} className={locked ? cls : 'text-amber-300'} />;
   if (node.element === 'raio') return <BoltEmblem size={24} className={locked ? cls : 'text-sky-300'} />;
   if (node.element === 'gelo') return <SnowflakeEmblem size={24} className={locked ? cls : 'text-cyan-200'} />;
-  if (node.element === 'veneno') return <SkullEmblem size={24} className={locked ? cls : 'text-emerald-300'} />;
-  if (node.element === 'sagrado') return <SparkleEmblem size={24} className={locked ? cls : 'text-amber-200'} />;
-  if (node.element === 'sombrio') return <SkullEmblem size={24} className={locked ? cls : 'text-violet-300'} />;
-  if (node.shape === 'ultimate') return <CrownEmblem size={24} className={locked ? cls : 'text-[#f5d06e]'} />;
-  if (node.shape === 'active') return <BowEmblem size={24} className={cls} />;
-  return <ShieldEmblem size={24} className={cls} />;
+  if (node.element === 'veneno' || /venen|sombra|assass|furtiv|mão|mãos/.test(label)) {
+    return <SkullEmblem size={24} className={locked ? cls : 'text-emerald-300'} />;
+  }
+  if (node.element === 'sagrado' || /luz|cura|bênç|runa|arcan|feiti/.test(label)) {
+    return <SparkleEmblem size={24} className={locked ? cls : 'text-amber-200'} />;
+  }
+  if (node.shape === 'ultimate' || /mestre|lend|coroa|apex/.test(label)) {
+    return <CrownEmblem size={24} className={locked ? cls : 'text-[#f5d06e]'} />;
+  }
+  if (/arco|flecha|tiro|rajada|dispar/.test(label)) return <BowEmblem size={24} className={cls} />;
+  if (/escudo|muralha|postura|defes|armad|basti/.test(label)) return <ShieldEmblem size={24} className={cls} />;
+  if (node.weaponMastery || /golpe|fender|espada|lâmina|adaga/.test(label)) return <SwordsEmblem size={24} className={cls} />;
+  return node.shape === 'active' ? <BowEmblem size={24} className={cls} /> : <ShieldEmblem size={24} className={cls} />;
 }
 
 export function ClassTreePanel({
@@ -166,7 +172,7 @@ export function ClassTreePanel({
     [tree, activeRanks],
   );
 
-  const canvasW = PAD_X * 2 + 5 * COL_W + NODE_SZ;
+  const canvasW = PAD_X * 2 + 4 * COL_W + NODE_SZ;
   const canvasH = PAD_Y * 2 + 4 * ROW_H + NODE_SZ + 28;
 
   const edges = useMemo(() => {
@@ -324,7 +330,7 @@ export function ClassTreePanel({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.max(0.38, Number((z - 0.1).toFixed(2))))}
-            className="min-h-[34px] cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#f2c96b] md:min-h-0"
+            className="min-h-[44px] min-w-[44px] cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#f2c96b] md:min-h-0 md:min-w-0"
             title="Reduzir zoom"
           >
             −
@@ -334,14 +340,14 @@ export function ClassTreePanel({
             onClick={() => {
               const fit =
                 typeof window !== 'undefined' && window.innerWidth < 768
-                  ? 0.45
+                  ? 0.48
                   : expanded
                     ? 0.92
-                    : 0.82;
+                    : 0.85;
               setZoom(fit);
               setPan({ x: 0, y: 0 });
             }}
-            className="font-heading min-h-[34px] cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[10px] text-[#dfcbab] md:min-h-0"
+            className="font-heading min-h-[44px] cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[10px] text-[#dfcbab] md:min-h-0"
             title="Ajustar árvore à tela"
           >
             Ajustar
@@ -349,7 +355,7 @@ export function ClassTreePanel({
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))))}
-            className="cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#f2c96b]"
+            className="min-h-[44px] min-w-[44px] cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#f2c96b] md:min-h-0 md:min-w-0"
             title="Aumentar zoom"
           >
             +
@@ -359,6 +365,12 @@ export function ClassTreePanel({
 
       {/* Pergaminho Desdobrado sobre a Mesa (Ref: ref-02-arvore-pergaminho) */}
       <div className="p-2 sm:p-3">
+        {/* Dica de arraste no mobile fora do canvas para nunca cobrir Tier 1 */}
+        <div className="mb-1.5 flex justify-center md:hidden">
+          <span className="font-heading rounded border border-[#8b6830]/70 bg-[#1a110a]/90 px-2.5 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b]">
+            ← Arraste para explorar a árvore →
+          </span>
+        </div>
         <div
           className={`surface-parchment relative w-full cursor-grab overflow-auto rounded-md border-[3px] border-[#8b6830] active:cursor-grabbing ${
             expanded ? 'h-[470px] sm:h-[490px]' : 'h-[380px]'
@@ -431,11 +443,6 @@ export function ClassTreePanel({
                 {plate.label}
               </span>
             ))}
-
-            {/* Dica de arraste no mobile */}
-          <span className="font-heading pointer-events-none sticky top-2 left-2 z-30 inline-block rounded border border-[#8b6830]/70 bg-[#1a110a]/90 px-2 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b] md:hidden">
-            ← Arraste para explorar →
-          </span>
 
           {/* Caminhos Ortogonais Dourados / Ferro Forjado */}
             <svg width={canvasW} height={canvasH} className="pointer-events-none absolute inset-0">

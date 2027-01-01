@@ -3,6 +3,7 @@ import { fmtMod } from '../data/items';
 import { rollDie } from '../data/rules';
 import { playSoundCue, playTumbleClick } from '../engine/audio';
 import type { DiceRollConfig, DiceRollResult, DiceSkinKey } from '../types/rpg';
+import { DICE_ART } from '../utils/assets';
 import { D20Canvas, type DiceCanvasHandle } from './D20Canvas';
 
 interface DiceCinemaModalProps {
@@ -338,9 +339,19 @@ export function DiceCinemaModal({
         </div>
 
         <div className="flex flex-col items-center gap-1">
-          <span className="font-heading text-[11px] font-bold tracking-[0.15em] uppercase text-[var(--border-brass-bright)]">
-            {kicker}
-          </span>
+          <div className="flex items-center gap-2">
+            {DICE_ART[skin] && (
+              <img
+                src={DICE_ART[skin]}
+                alt=""
+                aria-hidden="true"
+                className="h-7 w-7 rounded object-contain drop-shadow-[0_0_8px_rgba(242,201,107,0.5)]"
+              />
+            )}
+            <span className="font-heading text-[11px] font-bold tracking-[0.15em] uppercase text-[var(--border-brass-bright)]">
+              {kicker}
+            </span>
+          </div>
           <h2 className="font-display text-xl text-[var(--text-ink)] sm:text-2xl">
             {rollConfig.title}
           </h2>

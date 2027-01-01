@@ -43,11 +43,24 @@ function convertImperialToMetric(text: string): string {
   });
 }
 
+const SCHOOL_PT: Record<string, string> = {
+  Abjuration: 'Abjuração',
+  Conjuration: 'Conjuração',
+  Divination: 'Adivinhação',
+  Enchantment: 'Encantamento',
+  Evocation: 'Evocação',
+  Illusion: 'Ilusão',
+  Necromancy: 'Necromancia',
+  Transmutation: 'Transmutação',
+};
+
 interface SrdCompendiumModalProps {
   open: boolean;
   onClose: () => void;
   initialTab?: CompendiumTab;
   inGame?: boolean;
+  heroArchetype?: string;
+  heroSpellSlots?: Record<number, { used: number; max: number }>;
   onSpawnMonster?: (monster: SrdMonsterEntry) => void;
   onCastSpell?: (spell: SrdSpellEntry) => void;
 }
@@ -66,9 +79,25 @@ export function SrdCompendiumModal({
   onClose,
   initialTab = 'spells',
   inGame = true,
+  heroArchetype = '',
+  heroSpellSlots,
   onSpawnMonster,
   onCastSpell,
 }: SrdCompendiumModalProps) {
+  const isHeroCaster = /mago|maga|feiticeir|brux|cl[eé]rig|druida|bardo|patrulh|arqueir|paladin/i.test(
+    heroArchetype,
+  );
+  const canHeroCastSpell = (s: SrdSpellEntry): { ok: boolean; reason?: string } => {
+    // Standalone modal preview (e.g. without active hero context) stays usable; in-game App always passes heroArchetype
+    if (!heroArchetype) return { ok: true };
+    if (!isHeroCaster) return { ok: false, reason: 'Sua classe não conjura magias.' };
+    if (s.level === 0) return { ok: true };
+    const slot = heroSpellSlots?.[s.level];
+    if (!slot || slot.used >= slot.max) {
+      return { ok: false, reason: `Sem espaço de magia Círculo ${s.level} disponível.` };
+    }
+    return { ok: true };
+  };
   const [tab, setTab] = useState<CompendiumTab>(initialTab);
   const [query, setQuery] = useState('');
   const [spellClass, setSpellClass] = useState('');
@@ -217,42 +246,51 @@ export function SrdCompendiumModal({
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           {tab === 'spells' && (
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              {filteredSpells.map((s) => (
-                <div key={s.id} className="ornate-brass-card flex flex-col gap-1 rounded p-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <strong className="font-heading text-xs text-[#f2c96b]">
-                        {getSpellDisplayNamePt(s)}
-                      </strong>
-                      <span className="ml-1.5 text-[10px] italic text-[#cbb48c]">({s.nameEn})</span>
+              {filteredSpells.map((s) => {
+                const ptName = getSpellDisplayNamePt(s);
+                const showEn = ptName.trim().toLowerCase() !== s.nameEn.trim().toLowerCase();
+                const castCheck = canHeroCastSpell(s);
+                return (
+                  <div key={s.id} className="ornate-brass-card flex flex-col gap-1 rounded p-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <strong className="font-heading text-xs text-[#f2c96b]">
+                          {ptName}
+                        </strong>
+                        {showEn && (
+                          <span className="ml-1.5 text-[10px] italic text-[#cbb48c]">({s.nameEn})</span>
+                        )}
+                      </div>
+                      <span className="rounded border border-[#8b6830] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#e5be67]">
+                        {s.level === 0 ? 'Truque' : `Nv.${s.level}`} • {SCHOOL_PT[s.school] || s.school}
+                      </span>
                     </div>
-                    <span className="rounded border border-[#8b6830] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#e5be67]">
-                      {s.level === 0 ? 'Truque' : `Nv.${s.level}`} • {s.school}
-                    </span>
+                    <p className="text-[10px] text-[#cbb48c]">
+                      {s.castingTime} • {convertImperialToMetric(s.range)} • {s.duration}
+                      {s.concentration ? ' • Concentração' : ''}
+                      {s.ritual ? ' • Ritual' : ''}
+                    </p>
+                    <p className="line-clamp-3 text-[11px] leading-snug text-[#f4e8ce]/90">
+                      <span className="mr-1 rounded border border-[#8b6830]/60 px-1 text-[8px] font-bold uppercase text-[#cbb48c]">SRD EN</span>
+                      {convertImperialToMetric(s.description)}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-[#b59f79]">
+                      <span className="truncate">{s.classes.join(', ')}</span>
+                      {onCastSpell && inGame && (
+                        <button
+                          type="button"
+                          disabled={!castCheck.ok}
+                          title={castCheck.reason || `Conjurar ${ptName}`}
+                          onClick={() => castCheck.ok && onCastSpell(s)}
+                          className="btn-brass font-heading min-h-[36px] shrink-0 cursor-pointer rounded px-2.5 py-0.5 text-[9px] font-bold uppercase disabled:cursor-not-allowed disabled:opacity-40 md:min-h-0"
+                        >
+                          {castCheck.ok ? 'Conjurar' : 'Indisponível'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-[10px] text-[#cbb48c]">
-                    {s.castingTime} • {convertImperialToMetric(s.range)} • {s.duration}
-                    {s.concentration ? ' • Concentração' : ''}
-                    {s.ritual ? ' • Ritual' : ''}
-                  </p>
-                  <p className="line-clamp-3 text-[11px] leading-snug text-[#f4e8ce]/90">
-                    <span className="mr-1 rounded border border-[#8b6830]/60 px-1 text-[8px] font-bold uppercase text-[#cbb48c]">SRD EN</span>
-                    {convertImperialToMetric(s.description)}
-                  </p>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-[#b59f79]">
-                    <span className="truncate">{s.classes.join(', ')}</span>
-                    {onCastSpell && inGame && (
-                      <button
-                        type="button"
-                        onClick={() => onCastSpell(s)}
-                        className="btn-brass font-heading shrink-0 cursor-pointer rounded px-2 py-0.5 text-[9px] font-bold uppercase"
-                      >
-                        Conjurar
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

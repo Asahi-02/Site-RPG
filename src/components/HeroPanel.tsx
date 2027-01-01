@@ -5,7 +5,18 @@ import { SRD_WEAPONS } from '../data/srd52/equipment';
 import { getExhaustionEffects } from '../engine/srd52/conditions';
 import type { DiceRollResult, DiceSkinKey, Hero, RollHistoryEntry, StatKey } from '../types/rpg';
 import { D20Canvas } from './D20Canvas';
-import { getClassTreeForPreset } from '../data/classTrees';
+import { getClassTreeForPreset, getTalentPassiveBonuses } from '../data/classTrees';
+
+const WEAPON_MASTERY_PT: Record<string, { label: string; tip: string }> = {
+  cleave: { label: 'Fender (Cleave)', tip: 'Ao acertar, pode atingir outro inimigo adjacente.' },
+  graze: { label: 'Raspar (Graze)', tip: 'Mesmo errando, causa dano igual ao mod. do atributo.' },
+  nick: { label: 'Cutucar (Nick)', tip: 'Permite ataque extra com arma leve na mesma ação.' },
+  push: { label: 'Empurrar (Push)', tip: 'Empurra o alvo até 3 m (2 casas) para trás.' },
+  sap: { label: 'Suprimir (Sap)', tip: 'Alvo tem Desvantagem no próximo ataque.' },
+  slow: { label: 'Lentidão (Slow)', tip: 'Reduz o deslocamento do alvo em 3 m por 1 turno.' },
+  topple: { label: 'Derrubar (Topple)', tip: 'Alvo pode cair (Caído) falhando save de CON.' },
+  vex: { label: 'Vexar (Vex)', tip: 'Acerto dá Vantagem no próximo golpe contra o mesmo alvo.' },
+};
 import { HeroPortrait } from './icons/HeroPortrait';
 import { FlameEmblem, SkullEmblem, SparkleEmblem } from './icons/UiEmblems';
 
@@ -89,10 +100,16 @@ export function HeroPanel({
             size={48}
           />
           <div className="min-w-0">
-            <h3 className="font-heading truncate text-base font-bold text-[var(--text-ink)]">
+            <h3
+              title={`${hero.name}${hero.title ? ` ${hero.title}` : ''}`}
+              className="font-heading line-clamp-2 break-words text-base leading-tight font-bold text-[var(--text-ink)]"
+            >
               {hero.name} {hero.title ? <span className="text-[11px] font-normal italic text-amber-300">{hero.title}</span> : null}
             </h3>
-            <p className="truncate text-xs italic text-[var(--text-sub)]">
+            <p
+              title={`${hero.race ? `${hero.race} • ` : ''}${hero.archetype} • Nível ${hero.level} • Prof. +${profBonus}`}
+              className="line-clamp-2 text-xs italic text-[var(--text-sub)]"
+            >
               {hero.race ? `${hero.race} • ` : ''}
               {hero.archetype} • Nível {hero.level} • Prof. +{profBonus}
             </p>
@@ -475,36 +492,51 @@ export function HeroPanel({
         })}
       </div>
 
-      {/* Perícias Proficientes (Modificador de Atributo + Bônus de Proficiência) */}
-      {hero.proficiencies.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[10px]">
-          <span className="font-heading text-[var(--text-faint)]">Perícias:</span>
-          {hero.proficiencies.map((skill) => {
-            const statKey = SKILL_TO_STAT[skill] || 'DES';
-            const totalMod = statMod(hero.stats[statKey]) + profBonus;
-            return (
-              <span
-                key={skill}
-                title={`${skill} (${statKey} ${fmtMod(statMod(hero.stats[statKey]))} + Prof. +${profBonus})`}
-                className="font-heading rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-px text-[var(--border-brass-bright)]"
-              >
-                {skill} {fmtMod(totalMod)}
-              </span>
-            );
-          })}
-        </div>
-      )}
+      {/* Perícias Proficientes (Modificador + Proficiência + Bônus Passivos da Árvore) */}
+      {hero.proficiencies.length > 0 && (() => {
+        const passiveBonuses = getTalentPassiveBonuses(
+          hero.presetId,
+          hero.unlockedTalents,
+          hero.talentRanks,
+        );
+        return (
+          <div className="flex flex-wrap items-center gap-1 pt-0.5 text-[10px]">
+            <span className="font-heading text-[var(--text-faint)]">Perícias:</span>
+            {hero.proficiencies.map((skill) => {
+              const statKey = SKILL_TO_STAT[skill] || 'DES';
+              const talentBonus = passiveBonuses.skillBonuses[skill] || 0;
+              const totalMod = statMod(hero.stats[statKey]) + profBonus + talentBonus;
+              return (
+                <span
+                  key={skill}
+                  title={`${skill} (${statKey} ${fmtMod(statMod(hero.stats[statKey]))} + Prof. +${profBonus}${talentBonus > 0 ? ` + Talento +${talentBonus}` : ''})`}
+                  className="font-heading rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-px text-[var(--border-brass-bright)]"
+                >
+                  {skill} {fmtMod(totalMod)}
+                </span>
+              );
+            })}
+          </div>
+        );
+      })()}
 
-      {/* Maestria SRD 5.2 da Arma Equipada */}
+      {/* Maestria SRD 5.2 da Arma Equipada (LUCAS-09: PT-BR + tooltip de efeito) */}
       {(() => {
         const wName = (hero.equipped.melee?.name || hero.equipped.ranged?.name || '').toLowerCase();
         const match = SRD_WEAPONS.find((w) => wName.includes(w.namePt.toLowerCase()) || wName.includes(w.nameEn.toLowerCase()));
         if (!match) return null;
+        const mInfo = WEAPON_MASTERY_PT[match.mastery.toLowerCase()] || {
+          label: match.mastery,
+          tip: 'Propriedade especial da arma (SRD 5.2).',
+        };
         return (
-          <div className="flex items-center justify-between gap-2 rounded border border-[#8b6830]/60 bg-[#1a1109]/80 px-2 py-1 text-[10px]">
-            <span className="font-heading uppercase text-[#cbb48c]">Maestria SRD 5.2:</span>
-            <strong className="font-heading uppercase text-[#f2c96b]">
-              {match.namePt} • {match.mastery}
+          <div
+            title={mInfo.tip}
+            className="flex cursor-help items-center justify-between gap-2 rounded border border-[#8b6830]/60 bg-[#1a1109]/80 px-2 py-1 text-[10px]"
+          >
+            <span className="font-heading uppercase text-[#cbb48c]">Maestria:</span>
+            <strong className="font-heading text-[#f2c96b]">
+              {match.namePt} • {mInfo.label}
             </strong>
           </div>
         );

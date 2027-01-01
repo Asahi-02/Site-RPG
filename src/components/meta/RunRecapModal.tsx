@@ -1,11 +1,45 @@
-import type { CampaignState } from '../../types/rpg';
+import type { CampaignState, ScenarioKey } from '../../types/rpg';
 import { Modal } from '../ui/Modal';
+
+const NEXT_ACT_BRIDGE: Partial<Record<ScenarioKey, { nextKey: ScenarioKey; title: string; clue: string }>> = {
+  general: {
+    nextKey: 'tavern',
+    title: 'Ato II — Taverna da Névoa Rubra',
+    clue: 'O despacho selado em sangue cita um informante oculto na Taverna da Névoa Rubra.',
+  },
+  tavern: {
+    nextKey: 'port',
+    title: 'Ato III — Porto dos Corsários',
+    clue: 'Um bilhete queimado revela que a carga clandestina partiu para o Porto dos Corsários.',
+  },
+  port: {
+    nextKey: 'citadel',
+    title: 'Ato IV — A Cidadela Sem Estrelas',
+    clue: 'A carta náutica aponta para os penhascos da Cidadela Sem Estrelas.',
+  },
+  citadel: {
+    nextKey: 'catacombs',
+    title: 'Ato V — Catacumbas do Rei Sem Coroa',
+    clue: 'O Astrolábio ecoa runas funerárias ligadas às Catacumbas do Rei Sem Coroa.',
+  },
+  catacombs: {
+    nextKey: 'dragon',
+    title: 'Ato VI — O Tesouro de Ignis',
+    clue: 'Nas cinzas do Rei jaz a chave do covil de Ignis no Monte Brasa.',
+  },
+  dragon: {
+    nextKey: 'eclipse',
+    title: 'Endgame — Abismo do Eclipse',
+    clue: 'O Cálice Solar abre a fenda astral para o Abismo do Eclipse.',
+  },
+};
 
 interface RunRecapModalProps {
   open: boolean;
   campaign: CampaignState;
   unlockedSkinLabel?: string | null;
   onContinueVeteran: () => void;
+  onStartNextAct?: (nextKey: ScenarioKey) => void;
   onBackHome: () => void;
   onClose: () => void;
 }
@@ -15,9 +49,11 @@ export function RunRecapModal({
   campaign,
   unlockedSkinLabel,
   onContinueVeteran,
+  onStartNextAct,
   onBackHome,
   onClose,
 }: RunRecapModalProps) {
+  const bridge = NEXT_ACT_BRIDGE[campaign.scenarioKey];
   const downloadPosterPng = () => {
     const canvas = document.createElement('canvas');
     canvas.width = 640;
@@ -59,7 +95,7 @@ export function RunRecapModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="🏆 Crônica Concluída — Pôster da Jornada" maxWidthClass="max-w-lg">
+    <Modal open={open} onClose={onClose} title="Crônica Concluída — Pôster da Jornada" maxWidthClass="max-w-lg">
       <div className="flex flex-col items-center gap-3 p-6 text-center">
         <span className="font-heading text-xs tracking-[0.2em] uppercase text-emerald-300">
           ❖ Vitória Lendária ❖
@@ -83,28 +119,44 @@ export function RunRecapModal({
         </div>
         {unlockedSkinLabel && (
           <p className="rounded border border-emerald-500/50 bg-emerald-950/35 px-3 py-1.5 text-xs text-emerald-200">
-            🎲 Nova Skin Desbloqueada: <strong>{unlockedSkinLabel}</strong>
+            Nova Skin Desbloqueada: <strong>{unlockedSkinLabel}</strong>
+          </p>
+        )}
+        {bridge && (
+          <p className="rounded border border-[#cfa246]/55 bg-[#24160b] px-3 py-2 text-xs italic text-[#f3e6ca]">
+            <strong className="font-heading not-italic text-[#f2c96b]">Gancho para o Próximo Ato:</strong>{' '}
+            {bridge.clue}
           </p>
         )}
         <div className="flex flex-wrap justify-center gap-2 pt-2">
           <button
             type="button"
             onClick={downloadPosterPng}
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3.5 py-2 text-xs uppercase text-[var(--text-ink)]"
+            className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3.5 py-2 text-xs uppercase text-[var(--text-ink)] md:min-h-0"
           >
             Exportar Pôster PNG
           </button>
-          <button
-            type="button"
-            onClick={onContinueVeteran}
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)]"
-          >
-            Levar Veterano (NG+) →
-          </button>
+          {bridge && onStartNextAct ? (
+            <button
+              type="button"
+              onClick={() => onStartNextAct(bridge.nextKey)}
+              className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)] md:min-h-0"
+            >
+              Seguir: {bridge.title} →
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onContinueVeteran}
+              className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-2 text-xs font-bold uppercase text-[var(--gold-ink)] md:min-h-0"
+            >
+              Levar Veterano (NG+) →
+            </button>
+          )}
           <button
             type="button"
             onClick={onBackHome}
-            className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-3.5 py-2 text-xs uppercase text-[var(--text-sub)]"
+            className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-3.5 py-2 text-xs uppercase text-[var(--text-sub)] md:min-h-0"
           >
             Salão Inicial
           </button>

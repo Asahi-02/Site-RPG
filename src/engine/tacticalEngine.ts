@@ -47,7 +47,15 @@ export function generateArenaTiles(biome: ArenaBiome): TacticalTile[][] {
         } else if (x === 2 && y === 6) {
           terrain = 'high_ground';
           elevation = 1;
-        } else if (x === 5 && y === 0) terrain = 'water';
+        } else if (
+          (x === 5 && (y === 0 || y === 7)) ||
+          (x === 6 && y === 0) ||
+          (x === 7 && y === 0) ||
+          (x === 8 && y === 0)
+        ) {
+          terrain = 'water';
+          objectLabel = 'Rio da Ponte';
+        }
       } else if (biome === 'citadel') {
         if ((x === 3 && y === 2) || (x === 3 && y === 5) || (x === 6 && y === 2) || (x === 6 && y === 5)) {
           terrain = 'pillar';

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BAG_EXPANSION_TIERS, CRAFTING_RECIPES, ITEM_SETS, MATERIAL_CATALOG, RUNES_CATALOG } from '../../data/crafting';
 import { INITIAL_CONTRACTS, INITIAL_FACTIONS, TAVERN_RUMORS } from '../../data/worldContent';
 import { statMod } from '../../data/items';
-import { getWorldTimePhase, rollDie } from '../../data/rules';
+import { rollDie } from '../../data/rules';
 import type { CampaignState, InventoryItem } from '../../types/rpg';
 
 interface CityHubViewProps {
@@ -49,7 +49,9 @@ export function CityHubView({
   const [tab, setTab] = useState<'tavern' | 'forge' | 'alchemy' | 'market' | 'contracts' | 'temple'>('tavern');
   const [wager, setWager] = useState(10);
   const [diceMsg, setDiceMsg] = useState<string | null>(null);
-  const [contracts, setContracts] = useState(INITIAL_CONTRACTS);
+  const [contracts, setContracts] = useState<
+    Array<(typeof INITIAL_CONTRACTS)[number] & { acceptedAtDefeated?: number }>
+  >(INITIAL_CONTRACTS);
   const [discountPct, setDiscountPct] = useState(0);
   const [cityNotice, setCityNotice] = useState<string | null>(null);
   const [loanDebt, setLoanDebt] = useState(state.loanBalance || 0);
@@ -73,8 +75,77 @@ export function CityHubView({
   const localRumors = TAVERN_RUMORS.slice(0, 3);
 
   const materials = state.materials || {};
-  const isNight = getWorldTimePhase(state.worldTime).blackMarketOpen;
-  const honorTempleDiscount = (state.reputation?.honra || 50) >= 65 ? 12 : 15;
+  const isNight = state.worldTime === 'Noite';
+  const honor = state.reputation?.honra ?? 50;
+  const fear = state.reputation?.temor ?? 20;
+  const bossesDown = state.bossesDefeatedCount ?? 0;
+  const priceWithDiscount = (base: number) =>
+    discountPct > 0 ? Math.max(1, Math.round(base * (1 - discountPct / 100))) : base;
+  const honorTempleDiscount = honor >= 65 ? 12 : 15;
+  const finalTempleCost = priceWithDiscount(honorTempleDiscount);
+
+  const MERCHANT_NPCS = {
+    tavern: {
+      name: 'Marta Cinza-Velha',
+      role: 'Estalajadeira',
+      line:
+        bossesDown > 0
+          ? '“Sua fama chegou antes da poeira da estrada! Hoje o primeiro copo vai por minha conta.”'
+          : fear >= 50
+            ? '“Fale baixo neste salão… ouvi dizer que você não poupa quem atravessa seu caminho.”'
+            : '“Chuva lá fora, moedas na mesa. Que notícias traz de Valedor?”',
+    },
+    forge: {
+      name: 'Doran Forja-Negra',
+      role: 'Ferreiro Anão',
+      line:
+        honor >= 65
+          ? '“Um herói de palavra merece aço sem trinca. Dê-me ferro bruto e farei milagres.”'
+          : '“Não desperdice meu tempo com lâminas cegas. Trouxe minério ou ouro?”',
+    },
+    alchemy: {
+      name: 'Selene Musgo-Verde',
+      role: 'Alquimista',
+      line:
+        isNight
+          ? '“À noite as raízes lunares brilham mais forte. Olhe os elixires com calma.”'
+          : '“Cuidado com o frasco âmbar — já vi um mercador perder as sobrancelhas hoje.”',
+    },
+    market: {
+      name: 'Bram, o Mercador',
+      role: 'Comerciante Itinerante',
+      line:
+        discountPct > 0
+          ? '“Maldito carisma… leve seu desconto antes que eu mude de ideia!”'
+          : bossesDown > 0
+            ? '“Ouvi sobre sua vitória na ponte! Quer trocar algum troféu raro?”'
+            : '“Tudo que um viajante precisa — por um preço justo, claro.”',
+    },
+    contracts: {
+      name: 'Vesper, o Escrivão',
+      role: 'Guarda da Guilda',
+      line:
+        bossesDown > 0
+          ? '“Os quadros foram atualizados após sua caçada. Novos contratos esperam!”'
+          : '“Escolha com cuidado. A Guilda só paga por serviço concluído após o selo.”',
+    },
+    temple: {
+      name: 'Irmão Aldous',
+      role: 'Sacerdote do Sol',
+      line:
+        honor >= 65
+          ? '“A luz reconhece sua honra. Concedo-lhe nossa bênção com tarifa reduzida.”'
+          : '“Ferimentos do corpo e dívidas da alma: o templo tem remédio para ambos.”',
+    },
+  } as const;
+  const activeNpc = MERCHANT_NPCS[tab];
+  const dynamicRumors = [
+    ...(bossesDown > 0
+      ? [`Dizem que o chefe de ${state.title} caiu e um despacho aponta novos segredos além da ponte!`]
+      : []),
+    ...(isNight ? ['Vozes na viela juram que o Mercado Negro trouxe uma relíquia rara esta noite.'] : []),
+    ...localRumors,
+  ].slice(0, 3);
 
   const notify = (msg: string) => {
     setCityNotice(msg);
@@ -162,20 +233,34 @@ export function CityHubView({
         </div>
       )}
 
-      <div className="flex flex-wrap gap-1.5">
+      {/* NPC Reativo da Aba Atual (ARTHUR-06) */}
+      <div className="flex items-start gap-3 rounded-md border border-[var(--border-brass)]/70 bg-[var(--bg-inset)] px-3 py-2 text-xs">
+        <span className="font-heading flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#cfa246] bg-[#2a1a0f] text-sm font-bold text-[#f2c96b]">
+          {activeNpc.name.charAt(0)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <strong className="font-heading text-[11px] uppercase text-[#f2c96b]">{activeNpc.name}</strong>
+            <span className="text-[10px] text-[var(--text-faint)]">• {activeNpc.role}</span>
+          </div>
+          <p className="italic text-[var(--text-sub)]">{activeNpc.line}</p>
+        </div>
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto pb-1 md:grid md:grid-cols-6 md:overflow-visible md:pb-0">
         {[
-          { id: 'tavern' as const, label: 'Taverna & Dados' },
-          { id: 'forge' as const, label: 'Ferreiro & Runas' },
-          { id: 'alchemy' as const, label: 'Alquimista' },
-          { id: 'market' as const, label: 'Mercado & Leilão' },
-          { id: 'contracts' as const, label: 'Contratos & Facções' },
-          { id: 'temple' as const, label: 'Templo & Banco' },
+          { id: 'tavern' as const, label: 'Taverna' },
+          { id: 'forge' as const, label: 'Ferreiro' },
+          { id: 'alchemy' as const, label: 'Alquimia' },
+          { id: 'market' as const, label: 'Mercado' },
+          { id: 'contracts' as const, label: 'Contratos' },
+          { id: 'temple' as const, label: 'Templo' },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`font-heading cursor-pointer rounded px-3 py-1.5 text-[10.5px] font-bold uppercase ${
+            className={`font-heading min-h-[40px] shrink-0 cursor-pointer rounded px-3 py-1.5 text-[10.5px] font-bold uppercase md:min-h-0 md:px-2 ${
               tab === t.id
                 ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
                 : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
@@ -228,15 +313,19 @@ export function CityHubView({
               }}
               className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/35 px-3 py-2 font-bold uppercase text-emerald-200"
             >
-              Alugar Quarto (10 PO) — Cura Total
+              Alugar Quarto (
+              {discountPct > 0
+                ? `${Math.max(4, Math.round(10 * (1 - discountPct / 100)))} PO (-${discountPct}%)`
+                : '10 PO'}
+              ) — Cura Total
             </button>
             <button
               type="button"
               onClick={() => {
-                const tip = TAVERN_RUMORS[Math.floor(Math.random() * TAVERN_RUMORS.length)];
+                const tip = dynamicRumors[Math.floor(Math.random() * dynamicRumors.length)];
                 notify(`Bardo: “${tip}”`);
               }}
-              className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-3 py-2 uppercase text-[var(--text-sub)]"
+              className="font-heading min-h-[44px] cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-3 py-2 uppercase text-[var(--text-sub)] md:min-h-0"
             >
               Ouvir Rumor do Bardo (Grátis)
             </button>
@@ -379,18 +468,31 @@ export function CityHubView({
             <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
               Carrinho & Escambo (Desconto: {discountPct}%)
             </h4>
-            {marketCatalog.map((m) => (
-              <div key={m.id} className="flex items-center justify-between rounded bg-[var(--bg-scroll)] px-2.5 py-1.5">
-                <span>{m.name} — <strong className="text-amber-300">{m.cost} PO</strong></span>
-                <button
-                  type="button"
-                  onClick={() => setCart((c) => [...c, m])}
-                  className="cursor-pointer rounded border border-[var(--border-brass)] px-2 py-0.5 text-[10px] text-[var(--border-brass-bright)]"
-                >
-                  + Carrinho
-                </button>
-              </div>
-            ))}
+            {marketCatalog.map((m) => {
+              const disc = priceWithDiscount(m.cost);
+              return (
+                <div key={m.id} className="flex items-center justify-between gap-2 rounded bg-[var(--bg-scroll)] px-2.5 py-1.5">
+                  <span>
+                    {m.name} —{' '}
+                    {discountPct > 0 ? (
+                      <>
+                        <s className="mr-1 text-[var(--text-faint)]">{m.cost} PO</s>
+                        <strong className="text-emerald-300">{disc} PO</strong>
+                      </>
+                    ) : (
+                      <strong className="text-amber-300">{m.cost} PO</strong>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCart((c) => [...c, m])}
+                    className="min-h-[40px] cursor-pointer rounded border border-[var(--border-brass)] px-2.5 py-0.5 text-[10px] text-[var(--border-brass-bright)] md:min-h-0"
+                  >
+                    + Carrinho
+                  </button>
+                </div>
+              );
+            })}
             <div className="mt-1 flex flex-wrap items-center gap-2 rounded border border-[var(--border-faint)] bg-black/25 p-2">
               <select
                 value={barterItemId}
@@ -552,9 +654,20 @@ export function CityHubView({
                   disabled={ct.status === 'concluido'}
                   onClick={() => {
                     if (ct.status === 'disponivel') {
-                      setContracts((cs) => cs.map((x) => (x.id === ct.id ? { ...x, status: 'ativo' } : x)));
+                      setContracts((cs) =>
+                        cs.map((x) =>
+                          x.id === ct.id
+                            ? { ...x, status: 'ativo', acceptedAtDefeated: state.enemiesDefeated || 0 }
+                            : x,
+                        ),
+                      );
                       notify(`Contrato aceito: ${ct.title}`);
                     } else {
+                      const killsSince = (state.enemiesDefeated || 0) - (ct.acceptedAtDefeated ?? 0);
+                      if (ct.id === 'bounty_bandits' && killsSince < 2) {
+                        notify(`Derrote mais ${2 - killsSince} inimigo(s) após aceitar este contrato para entregar!`);
+                        return;
+                      }
                       setContracts((cs) => cs.map((x) => (x.id === ct.id ? { ...x, status: 'concluido' } : x)));
                       onEarnGold(ct.rewardGold, ct.title);
                       notify(`Contrato entregue! +${ct.rewardGold} PO!`);
@@ -594,14 +707,23 @@ export function CityHubView({
             <button
               type="button"
               onClick={() => {
-                if (onSpendGold(honorTempleDiscount, 'Bênção do Templo')) {
+                if (onSpendGold(finalTempleCost, 'Bênção do Templo')) {
                   onTempleHeal();
-                  notify('PV total restaurado e maldições purificadas!');
+                  notify(`PV total restaurado e maldições purificadas (-${finalTempleCost} PO)!`);
                 }
               }}
-              className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-3 py-2 font-bold uppercase text-emerald-200"
+              className="font-heading min-h-[44px] cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-3 py-2 font-bold uppercase text-emerald-200 md:min-h-0"
             >
-              Curar &amp; Purificar ({honorTempleDiscount} PO{honorTempleDiscount < 15 ? ' • Honra!' : ''})
+              Curar &amp; Purificar (
+              {discountPct > 0 ? (
+                <>
+                  <s className="mr-1 opacity-60">{honorTempleDiscount} PO</s>
+                  {finalTempleCost} PO
+                </>
+              ) : (
+                `${honorTempleDiscount} PO`
+              )}
+              {honorTempleDiscount < 15 ? ' • Honra!' : ''})
             </button>
             <button
               type="button"
@@ -668,7 +790,7 @@ export function CityHubView({
             ❖ Crônicas & Rumores da Praça
           </h4>
           <ul className="flex flex-col gap-1 text-[11px] italic text-[var(--text-sub)]">
-            {localRumors.map((rumor, idx) => (
+            {dynamicRumors.map((rumor, idx) => (
               <li key={`rumor-${idx}`}>“{rumor}”</li>
             ))}
           </ul>
