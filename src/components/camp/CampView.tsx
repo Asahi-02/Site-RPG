@@ -50,8 +50,43 @@ export function CampView({
   const [aiBehavior, setAiBehavior] = useState<CompanionBehavior>('proteger');
   const [watchResult, setWatchResult] = useState<string | null>(null);
   const [visitorText, setVisitorText] = useState<string | null>(null);
+  const [activeTalkId, setActiveTalkId] = useState<string | null>(null);
+  const [approvalDelta, setApprovalDelta] = useState<Record<string, number>>({});
+  const [campReply, setCampReply] = useState<string | null>(null);
   const cookingRecipes = CRAFTING_RECIPES.filter((r) => r.kind === 'cooking');
   const stash = state.stash || [];
+
+  const getCompanionDialogue = (compId: string, compName: string) => {
+    const slainBoss = (state.bossesDefeatedCount || 0) > 0;
+    const arch = state.hero.archetype;
+    if (compId === 'comp_lira') {
+      return {
+        line: slainBoss
+          ? `“Uma balada inteira sobre ${state.hero.name} e a queda do chefe em ${state.title}! Você não tem medo de nada?”`
+          : `“Interessante viajar com um ${arch} por ${state.title}. Conte-me: buscamos ouro ou redenção esta noite?”`,
+        choices: [
+          { label: '“Lutamos para proteger os inocentes.” (+5)', delta: 5, reply: `${compName} sorri, dedilhando um acorde quente na lira.` },
+          { label: '“Só importa o ouro e a sobrevivência.” (-5)', delta: -5, reply: `${compName} franze a testa, mas guarda suas palavras para depois.` },
+        ],
+      };
+    }
+    if (compId === 'comp_soren') {
+      return {
+        line: `“Mantive meus olhos nos rastros. Se quiser sobreviver em ${state.title}, silêncio vale mais que armadura.”`,
+        choices: [
+          { label: '“Bom trabalho. Divida sua vigília comigo.” (+5)', delta: 5, reply: `${compName} assente com raro respeito silencioso.` },
+          { label: '“Prefiro entrar pela porta da frente.” (-5)', delta: -5, reply: `${compName} suspira e volta a afiar suas flechas.` },
+        ],
+      };
+    }
+    return {
+      line: `“Minha espada está afiada e meu escudo inteiro. Você lidera, ${state.hero.name} — para onde marchamos ao amanhecer?”`,
+      choices: [
+        { label: '“Cumpriremos o dever até o fim.” (+5)', delta: 5, reply: `${compName} bate a manopla no peito com orgulho.` },
+        { label: '“Cada um por si se tudo der errado.” (-5)', delta: -5, reply: `${compName} olha para a fogueira em silêncio tenso.` },
+      ],
+    };
+  };
 
   const handleNightWatch = () => {
     const r = rollDie('d20') + Math.floor((state.hero.stats.SAB - 10) / 2);
@@ -200,24 +235,37 @@ export function CampView({
             <h4 className="font-heading flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--border-brass-bright)]">
               <FlameEmblem size={13} /> Culinária de Acampamento
             </h4>
-            {cookingRecipes.map((rec) => (
-              <div
-                key={rec.id}
-                className="flex items-center justify-between gap-2 rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] p-2.5 text-xs"
-              >
-                <div>
-                  <strong className="font-heading block text-[var(--text-ink)]">{rec.name}</strong>
-                  <span className="text-[10.5px] text-[var(--text-sub)]">{rec.desc}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onCookBuff(rec.buffLabel || rec.name, rec.id === 'cook_hearty_bread' ? 4 : 2)}
-                  className="font-heading shrink-0 cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
+            {cookingRecipes.map((rec) => {
+              const provCount = state.materials?.provisoes || state.materials?.['Provisões'] || 0;
+              const canCookWithMat = provCount > 0;
+              const canCookWithGold = state.hero.currency.gold >= 5;
+              return (
+                <div
+                  key={rec.id}
+                  className="flex items-center justify-between gap-2 rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] p-2.5 text-xs"
                 >
-                  Cozinhar
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <strong className="font-heading block text-[var(--text-ink)]">{rec.name}</strong>
+                    <span className="block text-[10.5px] text-[var(--text-sub)]">{rec.desc}</span>
+                    <span className="text-[9.5px] text-amber-200/85">
+                      Custo: {canCookWithMat ? `1 Provisão (você tem ${provCount})` : '5 PO (sem provisões)'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canCookWithMat && !canCookWithGold}
+                    onClick={() => {
+                      if (canCookWithMat || canCookWithGold) {
+                        onCookBuff(rec.buffLabel || rec.name, rec.id === 'cook_hearty_bread' ? 4 : 2);
+                      }
+                    }}
+                    className="font-heading shrink-0 cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {canCookWithMat ? 'Cozinhar (1)' : 'Cozinhar (5 PO)'}
+                  </button>
+                </div>
+              );
+            })}
           </section>
         </div>
       )}
@@ -264,15 +312,61 @@ export function CampView({
                     </div>
                     <p className="text-[11px] text-[var(--text-sub)]">{c.bio}</p>
                     <span className="text-[10px] text-amber-200">
-                      Afinidade: {active ? Math.min(100, c.affinity + (state.hero.companionAffinity || 0)) : c.affinity}%
+                      Afinidade:{' '}
+                      {Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          c.affinity + (active ? state.hero.companionAffinity || 0 : 0) + (approvalDelta[c.id] || 0),
+                        ),
+                      )}
+                      %
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => onSelectCompanion(active ? null : c.id)}
-                      className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
-                    >
-                      {active ? '✓ No Grupo (Dispensar)' : 'Recrutar'}
-                    </button>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onSelectCompanion(active ? null : c.id)}
+                        className="font-heading flex-1 cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
+                      >
+                        {active ? '✓ No Grupo' : 'Recrutar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTalkId((prev) => (prev === c.id ? null : c.id));
+                          setCampReply(null);
+                        }}
+                        className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--border-brass-bright)]"
+                      >
+                        Conversar
+                      </button>
+                    </div>
+                    {activeTalkId === c.id && (() => {
+                      const dlg = getCompanionDialogue(c.id, c.name);
+                      return (
+                        <div className="mt-1 flex flex-col gap-1.5 rounded border border-amber-500/45 bg-black/45 p-2 text-[10.5px]">
+                          <p className="italic text-[#f3e6ca]">{dlg.line}</p>
+                          {dlg.choices.map((ch) => (
+                            <button
+                              key={ch.label}
+                              type="button"
+                              onClick={() => {
+                                setApprovalDelta((prev) => ({
+                                  ...prev,
+                                  [c.id]: (prev[c.id] || 0) + ch.delta,
+                                }));
+                                setCampReply(ch.reply);
+                                onLogMessage(`Conversa no Acampamento com ${c.name}: ${ch.reply}`);
+                              }}
+                              className="cursor-pointer rounded border border-[#8b6830] bg-[#1b120b] px-2 py-1 text-left text-[10px] text-[#e5be67] hover:border-[#f2c96b]"
+                            >
+                              {ch.label}
+                            </button>
+                          ))}
+                          {campReply && <p className="text-[10px] text-emerald-300">{campReply}</p>}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}

@@ -1,5 +1,6 @@
 import { SCENARIOS } from '../data/presets';
-import { WEATHER_OPTIONS, getWorldTimePhase } from '../data/rules';
+import { getWorldTimePhase } from '../data/rules';
+import { classifyEnemyKind } from '../utils/assets';
 import type { CampaignState, DMResponse, LocalStage } from '../types/rpg';
 
 const LOOT_POOL = [
@@ -31,10 +32,14 @@ function extractRequestedItem(text: string): string | null {
   return null;
 }
 
-function getNextStage(current: LocalStage, progress: number): {
-  stage: LocalStage;
-  progress: number;
-} {
+function getNextStage(
+  current: LocalStage,
+  progress: number,
+  bossesDefeatedCount: number,
+): { stage: LocalStage; progress: number } {
+  if (current === 'epilogue' || bossesDefeatedCount > 0) {
+    return { stage: 'epilogue', progress: progress + 1 };
+  }
   const nextProgress = progress + 1;
   if (current === 'exploration' && nextProgress >= 2) {
     return { stage: 'encounter', progress: nextProgress };
@@ -51,9 +56,76 @@ function getNextStage(current: LocalStage, progress: number): {
   return { stage: current, progress: nextProgress };
 }
 
-export function generateLocalDMResponse(state: CampaignState, userText: string): DMResponse {
+function getBiomeAtmospherePool(state: CampaignState): string[] {
+  const phase = getWorldTimePhase(state.worldTime).phrase;
+  const key = state.scenarioKey;
+  if (key === 'tavern') {
+    return [
+      `Dentro de **${state.title}** ${phase}, copos tilintam e vozes baixam quando alguém olha para sua mesa.`,
+      `A fumaça da lareira sobe entre as vigas escuras de **${state.title}**, revelando olhares atentos atrás dos pilares de carvalho.`,
+      `Um assobio discreto cruza o salão de **${state.title}** — alguém deixou um recado dobrado sob uma caneca.`,
+    ];
+  }
+  if (key === 'port') {
+    return [
+      `No cais de **${state.title}** ${phase}, cabos estalam contra os mastros e a névoa salgada encobre as docas.`,
+      `O cheiro de alcatrão e maresia domina **${state.title}**, enquanto caixas recém-desembarcadas aguardam sem vigilância aparente.`,
+      `Passos apressados ecoam no trapiche úmido de **${state.title}**, rumo a um bote meio escondido.`,
+    ];
+  }
+  if (key === 'catacombs' || key === 'citadel') {
+    return [
+      `Entre as paredes frias de **${state.title}** ${phase}, gotas d'água marcam o silêncio entre as lajes antigas.`,
+      `A luz trêmula revela inscrições desgastadas nos arcos de pedra de **${state.title}** e rastros de poeira recém-perturbada.`,
+      `Um sopro gélido escapa das fendas profundas de **${state.title}**, agitando as sombras adiante.`,
+    ];
+  }
+  if (key === 'dragon' || key === 'eclipse') {
+    return [
+      `Sob o horizonte carregado de **${state.title}** ${phase}, o chão vibra suavemente com calor e energia antiga.`,
+      `Cinzas finas dançam sobre a rocha escura de **${state.title}**, contornando marcas de garras e ruínas partidas.`,
+      `O vento seco atravessa **${state.title}** trazendo ecos distantes e um presságio que exige decisão.`,
+    ];
+  }
+  // Open road / forest (zero hallucinated indoor columns or creaking floorboards!)
+  return [
+    `Ao longo de **${state.title}** ${phase}, o vento agita os carvalhos e revela pegadas frescas no cascalho próximo à ponte.`,
+    `A estrada de **${state.title}** segue ladeada por mato alto e marcos de pedra cobertos de musgo sob clima **${state.weather}**.`,
+    `Um corvo levanta voo das árvores próximas em **${state.title}**, sinalizando movimento adiante na curva do riacho.`,
+    `Entre as raízes antigas de **${state.title}**, você encontra fivelas arrancadas e marcas de roda que fogem da rota principal.`,
+    `A travessia por **${state.title}** ${phase} pede cautela: o murmúrio da água encobre passos na margem oposta.`,
+    `Um marco caído à beira da trilha em **${state.title}** aponta duas rotas: o atalho pela mata ou a ponte de pedra vigiada.`,
+  ];
+}
+
+function buildEnemyIntro(enemyName: string, scenarioKey: CampaignState['scenarioKey']): string {
+  const kind = classifyEnemyKind(enemyName);
+  if (kind === 'beast') {
+    return `Um rosnado gutural ecoa entre as pedras! **${enemyName}** abaixa o focinho, arrepia o pelo e salta à frente com presas à mostra!`;
+  }
+  if (kind === 'undead') {
+    return `O ar esfria de súbito e um rangido sepulcral quebra o silêncio. **${enemyName}** ergue sua lâmina oxidada com órbitas vazias fixas em você.`;
+  }
+  if (kind === 'dragon') {
+    return `O chão treme sob o peso de asas ancestrais! **${enemyName}** inspira brasas ardentes e ruge contra sua presença.`;
+  }
+  if (scenarioKey === 'port') {
+    return `Sombras saltam dos caixotes! **${enemyName}** bloqueia o cais: *"Larga a bolsa, forasteiro — esta maré pertence à nossa tripulação!"*`;
+  }
+  if (scenarioKey === 'tavern') {
+    return `Uma cadeira se estilhaça no salão! **${enemyName}** saca o aço: *"Você encarou a mesa errada esta noite!"*`;
+  }
+  return `Uma figura hostil surge na passagem! **${enemyName}** bloqueia o caminho: *"Dê meia-volta, viajante, ou deixe seu ouro aqui!"*`;
+}
+
+export function generateLocalDMResponse(
+  state: CampaignState,
+  userText: string,
+  selectedTone?: string,
+): DMResponse {
   const lower = userText.toLowerCase();
   const scenario = SCENARIOS[state.scenarioKey] || SCENARIOS.general;
+  const bossesDefeated = state.bossesDefeatedCount || 0;
   const equippedNames = Object.values(state.hero.equipped)
     .filter(Boolean)
     .map((i) => i!.name.toLowerCase());
@@ -65,19 +137,23 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
         !equippedNames.includes(candidate.toLowerCase()),
     ) || 'Poção de Cura Simples';
 
-  const stageInfo = getNextStage(state.localStage, state.localStageProgress);
+  const stageInfo = getNextStage(state.localStage, state.localStageProgress, bossesDefeated);
 
-  // Resolution after a D20 roll
+  // Resolution after a D20 roll — with genuine BG3-style "Fail Forward" outcomes!
   if (userText.startsWith('[ROLAGEM D20]')) {
     const isSuccess = userText.includes('SUCESSO') || userText.includes('CRÍTICO 20');
     const isCrit = userText.includes('CRÍTICO 20');
-    const isCombatPrompt = userText.toLowerCase().includes('ataque') || userText.toLowerCase().includes('disparo') || Boolean(state.activeEnemy);
+    const isFumble = userText.includes('FALHA CRÍTICA');
+    const isCombatPrompt =
+      userText.toLowerCase().includes('ataque') ||
+      userText.toLowerCase().includes('disparo') ||
+      Boolean(state.activeEnemy);
 
     if (isSuccess) {
       return {
         narration: isCrit
-          ? `**Feito digno das baladas!** Sua execução é impecável e, em meio aos despojos da cena, você descobre **${loot}** — já guardado na Mochila.`
-          : `O dado favorece sua perícia! Você supera o obstáculo com precisão e recolhe **${loot}** pelo caminho.`,
+          ? `Feito digno das baladas! Sua execução é impecável e, em meio aos despojos da cena, você descobre **${loot}** — já guardado na Mochila.`
+          : `O dado favorece sua perícia! Você supera o obstáculo com precisão, encontra **${loot}** e abre um caminho mais seguro adiante.`,
         skillCheck: null,
         hpDelta: 0,
         xpDelta: isCrit ? 45 : 25,
@@ -85,41 +161,69 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
         itemAdded: loot,
         itemsAdded: [loot],
         codexEntry: {
-          name: isCrit ? 'Triunfo Lendário' : 'Marco Conquistado',
+          name: isCrit ? 'Triunfo Lendário' : 'Pista Decifrada',
           note: isCrit
             ? 'Superado com um 20 natural memorável.'
-            : 'Superado após um teste bem-sucedido no D20.',
+            : `Vantagem conquistada em ${state.title} (${state.worldTime}).`,
         },
         suggestions: isCombatPrompt
           ? ['Desferir outro golpe', 'Usar habilidade de classe', 'Recuar estrategicamente']
-          : ['Abrir Inventário para equipar item', 'Avançar pela estrada', 'Investigar os arredores'],
+          : ['Avançar pela trilha aberta', 'Investigar as pistas coletadas', 'Visitar a Cidade ou Acampar'],
         nextLocalStage: stageInfo.stage,
         nextLocalProgress: stageInfo.progress,
       };
     }
 
-    const dmg = isCombatPrompt ? -3 : -2;
+    // Fail Forward (never just flat punishment or dead-end!)
+    const failPool = isCombatPrompt
+      ? [
+          'Seu golpe passa raspando, mas o impacto quebra a postura do inimigo — porém você sofre um contra-ataque (**-3 PV**). A abertura continua viva!',
+          'Você escorrega na pedra úmida e leva um corte superficial (**-3 PV**), mas percebe uma brecha na guarda inimiga para o próximo turno.',
+        ]
+      : [
+          'Uma pedra solta rola pelo barranco e denuncia sua presença (**-2 PV** no recuo apressado) — mas o alarme faz o vigia deixar cair um **mapa rasgado** revelando o atalho!',
+          'Sua tentativa falha com ruído e custa **-2 PV** por um tropeço, porém a cena avança: vozes revelam que a guarda da ponte está prestes a trocar de turno.',
+          'O lacre cede com um estalo e um pequeno ferrão fere sua mão (**-2 PV**), mas o compartimento oculto se abre mesmo assim — revelando um novo caminho.',
+        ];
+    const failText = failPool[state.turnCount % failPool.length];
     return {
-      narration: `O destino cobra seu preço! Um golpe de raspão rompe sua guarda (**${dmg} PV**), obrigando você a recuar um passo para recompor o fôlego.`,
+      narration: failText,
       skillCheck: null,
-      hpDelta: dmg,
-      xpDelta: 10,
-      conditionAdded:
-        userText.includes('FALHA CRÍTICA')
-          ? {
-              type: 'sangrando',
-              label: 'Sangrando',
-              turnsRemaining: 2,
-              description: 'Ferimento aberto sofre 1 PV por turno.',
-            }
-          : null,
-      suggestions: ['Beber Poção de Cura na Mochila', 'Tentar contra-ataque cuidadoso', 'Buscar cobertura'],
+      hpDelta: isCombatPrompt ? -3 : -2,
+      xpDelta: 12,
+      conditionAdded: isFumble
+        ? {
+            type: 'sangrando',
+            label: 'Sangrando',
+            turnsRemaining: 2,
+            description: 'Ferimento aberto sofre 1 PV por turno.',
+          }
+        : null,
+      suggestions: isCombatPrompt
+        ? ['Aproveitar a abertura e contra-atacar', 'Beber Poção de Cura', 'Tentar fugir do combate']
+        : ['Recolher o mapa/pista revelada', 'Recuar para posição segura', 'Conversar ou intimidar os vigias'],
       nextLocalStage: stageInfo.stage,
       nextLocalProgress: stageInfo.progress,
     };
   }
 
-  // If already in combat and user tries to attack
+  // Post-Boss Epilogue — NEVER respawn defeated boss!
+  if (!state.activeEnemy && (bossesDefeated > 0 || state.localStage === 'epilogue')) {
+    return {
+      narration: `Com o chefe de **${state.title}** já derrotado, a tensão se dissipa. O despacho encontrado junto aos despojos aponta para novas intrigas em outra região — você pode explorar os arredores, visitar a **Cidade**, descansar no **Acampamento** ou partir para o próximo cenário no Salão Inicial.`,
+      skillCheck: null,
+      hpDelta: 0,
+      suggestions: [
+        'Procurar pistas sobre o próximo cenário',
+        'Visitar a Cidade para negociar tesouros',
+        'Descansar no Acampamento sob as estrelas',
+      ],
+      nextLocalStage: 'epilogue',
+      nextLocalProgress: state.localStageProgress + 1,
+    };
+  }
+
+  // Active combat attack handling
   if (state.activeEnemy && /atacar|golpear|espada|adaga|arco|flecha|disparar|lutar|machado|martelo/.test(lower)) {
     const isRanged = /arco|flecha|disparar|atirar|besta/.test(lower);
     const weapon = isRanged
@@ -142,12 +246,137 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
     };
   }
 
-  // Looting explicit items
+  // --- INTENT-FIRST ROUTER (BG3 Style: player's chosen approach ALWAYS matters first!) ---
+
+  // 1. Specific questions / lore about the opening hook (helmet, courier, tower, dispatch)
+  if (/quem|elmo|despacho|mensagem|lacre|carta|torre|rastro|selo/.test(lower) && !/pegar|recolher|atacar/.test(lower)) {
+    return {
+      narration: `Ao investigar de perto os vestígios em **${state.title}**, você nota a cera negra marcada com uma insígnia quebrada da guarda. Os rastros mostram que duas pessoas passaram com pressa rumo ao norte — uma delas ferida — e um batedor local pode saber quem pagou pela emboscada.`,
+      skillCheck: {
+        stat: 'INT',
+        label: 'Análise do Selo & Rastros',
+        dc: 11,
+        reason: 'Identificar a origem da insígnia e o tempo desde a emboscada.',
+        skill: 'Investigação',
+      },
+      hpDelta: 0,
+      xpDelta: 12,
+      suggestions: [
+        'Seguir os rastros discretamente',
+        'Interrogar quem vigia a ponte',
+        'Guardar o despacho e procurar atalho',
+      ],
+      nextLocalStage: stageInfo.stage,
+      nextLocalProgress: stageInfo.progress,
+    };
+  }
+
+  // 2. Intimidation / Threats (or Ameaçador tone!)
+  if (/intimid|amea[cç]|grit|exigir|desafiar as sombras/.test(lower) || selectedTone === 'ameacador') {
+    return {
+      narration: `Sua voz severa ecoa por **${state.title}**. Entre as pedras e árvores, o silêncio aperta por um instante antes de um sussurro tenso responder à sua provocação.`,
+      skillCheck: {
+        stat: 'CAR',
+        label: 'Intimidação na Passagem',
+        dc: 12,
+        reason: 'Fazer espiões recuarem ou revelar sua posição sem luta imediata.',
+        skill: 'Intimidação',
+      },
+      hpDelta: 0,
+      xpDelta: 10,
+      suggestions: [
+        'Exigir passagem livre imediatamente',
+        'Preparar arma caso avancem',
+        'Oferecer trégua em troca de informação',
+      ],
+      nextLocalStage: stageInfo.stage,
+      nextLocalProgress: stageInfo.progress,
+    };
+  }
+
+  // 3. Stealth / Lockpicking / Trickery
+  if (/furtiv|esgueir|escond|arromb|fechadur|trinco|sombra|por baixo da ponte/.test(lower)) {
+    return {
+      narration: `Você se abaixa fora da linha de visão e busca ângulos cegos em **${state.title}**, evitando galhos secos e vigias desatentos.`,
+      skillCheck: {
+        stat: 'DES',
+        label: 'Furtividade & Arrombamento',
+        dc: 12,
+        reason: 'Flanquear a ameaça ou abrir um compartimento oculto sem ser visto.',
+        skill: 'Furtividade',
+      },
+      hpDelta: 0,
+      xpDelta: 12,
+      suggestions: [
+        'Observar a ronda inimiga antes de agir',
+        'Distrair os guardas com um ruído',
+        'Avançar pelas sombras até o marco',
+      ],
+      nextLocalStage: stageInfo.stage,
+      nextLocalProgress: stageInfo.progress,
+    };
+  }
+
+  // 4. Arcane / Magic detection
+  if (/detectar magia|runa|arcana|magia|feiti[cç]|símbolo|selo rúnico/.test(lower)) {
+    return {
+      narration: `Você canaliza percepção arcana sobre **${state.title}**. Um tenue brilho azulado contorna marcas antigas de proteção e aponta um foco de energia oculto adiante.`,
+      skillCheck: {
+        stat: 'INT',
+        label: 'Leitura Arcana',
+        dc: 11,
+        reason: 'Decifrar runas e prever armadilhas mágicas.',
+        skill: 'Arcanismo',
+      },
+      hpDelta: 0,
+      xpDelta: 12,
+      suggestions: [
+        'Desarmar a runa com cuidado',
+        'Seguir o rastro arcano',
+        'Anotar os símbolos no Códice',
+      ],
+      nextLocalStage: stageInfo.stage,
+      nextLocalProgress: stageInfo.progress,
+    };
+  }
+
+  // 5. Peaceful Social / Negotiation / Questions (prevents forced ambush when talking!)
+  const isPeacefulSocial =
+    /pergunt|quanto custa|pre[cç]o|b[uú]ssola|compr|convers|diplom|barganh|negoci|saudar|compriment|falar|estalajadeiro|mercador/i.test(
+      lower,
+    ) || selectedTone === 'diplomatico' && /falar|pedir|ajuda|trato|ouro/.test(lower);
+  if (!state.activeEnemy && isPeacefulSocial) {
+    const npc = scenario.npcs[0];
+    const phase = getWorldTimePhase(state.worldTime);
+    const socialReplies = [
+      `Sob a luz ${phase.phrase}, **${npc.name}** (*${npc.role}*) mede suas palavras em **${state.title}**: *"Tudo aqui tem seu preço — mas quem mostra boas maneiras consegue ouvir o que a estrada esconde."*`,
+      `Sua abordagem calma em **${state.title}** desarma a tensão inicial. Um viajante inclina a cabeça com respeito e oferece um acordo discreto.`,
+      `Ao ouvir sua pergunta com atenção, um guarda próximo aponta para um banco afastado: *"Se busca negócios justos ou rumores frescos, fale baixo — há ouvidos demais por perto."*`,
+    ];
+    const idx = (state.turnCount + lower.length) % socialReplies.length;
+    return {
+      narration: socialReplies[idx],
+      skillCheck: {
+        stat: 'CAR',
+        label: 'Negociação & Persuasão',
+        dc: 12,
+        reason: 'Ganhar a confiança, pista extra ou desconto do interlocutor.',
+        skill: 'Persuasão',
+      },
+      hpDelta: 0,
+      npcMet: npc,
+      suggestions: ['Pedir informações sobre o perigo local', 'Tentar reduzir o preço (CAR)', 'Agradecer e seguir caminho'],
+      nextLocalStage: stageInfo.stage,
+      nextLocalProgress: stageInfo.progress,
+    };
+  }
+
+  // 6. Explicit looting
   const requested = extractRequestedItem(userText);
   if (requested || /ba[uú]|saquear|vasculhar|recolher|pegar/.test(lower)) {
     const foundItem = requested || loot;
     return {
-      narration: `Você se aproxima com cautela e guarda **${foundItem}** no alforje. Clique nele no Inventário para equipar. No mesmo instante, um farfalhar inquietante ecoa adiante!`,
+      narration: `Você se aproxima com cautela e guarda **${foundItem}** no alforje. No mesmo instante, um movimento inquietante ecoa adiante!`,
       skillCheck: {
         stat: 'SAB',
         label: 'Percepção de Emboscada',
@@ -166,85 +395,28 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
     };
   }
 
-  // Conversation / NPC interaction
-  if (/conversar|falar|perguntar|negociar|estalajadeiro|mercador/.test(lower)) {
-    const npc = scenario.npcs[0];
-    return {
-      narration: `Você se aproxima de **${npc.name}** (*${npc.role}*). *"Os caminhos estão perigosos esta noite,"* sussurra a figura, *"mantenha o aço afiado se pretende alcançar o coração desta região."*`,
-      skillCheck: {
-        stat: 'CAR',
-        label: `Persuasão com ${npc.name}`,
-        dc: 11,
-        reason: 'Obter informações úteis ou apoio na jornada.',
-        skill: 'Persuasão',
-      },
-      hpDelta: 0,
-      xpDelta: 10,
-      npcMet: npc,
-      suggestions: ['Abrir Mercador da Estrada', 'Seguir em direção ao perigo', 'Investigar os rumores'],
-      nextLocalStage: stageInfo.stage,
-      nextLocalProgress: stageInfo.progress,
-    };
-  }
-
-  // Stage-driven boss encounter (checked before generic combat regex)
-  if (!state.activeEnemy && stageInfo.stage === 'boss') {
+  // 7. Stage-driven boss encounter (guarded strictly by bossesDefeated === 0!)
+  if (!state.activeEnemy && stageInfo.stage === 'boss' && bossesDefeated === 0) {
     const boss = scenario.boss;
     return {
-      narration: `O ar fica pesado e silencioso. Diante do marco final, surge o terror desta região: **${boss.name}**! É hora de provar seu valor.`,
+      narration: `O ar fica pesado e silencioso. Diante do marco final, surge o guardião sombrio desta região: **${boss.name}**! *"Nenhum portador do selo atravessa esta ponte vivo!"*`,
       skillCheck: null,
       hpDelta: 0,
       enemyEncounter: { ...boss },
-      weatherChange: WEATHER_OPTIONS[(state.turnCount + 2) % WEATHER_OPTIONS.length],
       suggestions: ['Atacar o chefe!', 'Usar habilidade de classe', 'Beber poção antes de investir'],
       nextLocalStage: 'boss',
       nextLocalProgress: stageInfo.progress,
     };
   }
 
-  // Social / peaceful negotiation check (prevents random highway ambush when talking or asking prices!)
-  const isPeacefulSocial = /pergunt|quanto custa|pre[cç]o|b[uú]ssola|compr|convers|diplom|barganh|negoci|saudar|compriment/i.test(
-    lower,
-  );
-  if (!state.activeEnemy && isPeacefulSocial) {
-    const phase = getWorldTimePhase(state.worldTime);
-    const socialReplies = [
-      `Sob a luz ${phase.phrase}, um morador local mede suas palavras antes de responder em **${state.title}**: *"Tudo aqui tem seu preço — mas quem mostra boas maneiras pode conseguir uma informação valiosa."*`,
-      `Sua abordagem calma em **${state.title}** desarma a tensão inicial. Um mercador inclina a cabeça com um meio-sorriso e oferece um trato discreto.`,
-      `Ao ouvir sua pergunta com atenção, um guarda próximo aponta para uma mesa afastada: *"Se busca negócios justos ou rumores frescos, fale com cuidado — há ouvidos demais por perto."*`,
-    ];
-    const idx = (state.turnCount + lower.length) % socialReplies.length;
-    return {
-      narration: socialReplies[idx],
-      skillCheck: {
-        stat: 'CAR',
-        label: 'Negociação & Persuasão',
-        dc: 12,
-        reason: 'Ganhar a confiança ou desconto do interlocutor.',
-        skill: 'Persuasão',
-      },
-      hpDelta: 0,
-      suggestions: ['Tentar reduzir o preço (CAR)', 'Pedir informações sobre o perigo local', 'Agradecer e seguir caminho'],
-      nextLocalStage: stageInfo.stage,
-      nextLocalProgress: stageInfo.progress,
-    };
-  }
-
-  // Stage-driven narrative progression
-  if (!state.activeEnemy && (stageInfo.stage === 'combat' || /emboscada|enfrentar|atacar|desafiar|inimigo|monstro/.test(lower))) {
+  // 8. Stage-driven combat encounter (with proper beast/undead/humanoid intros!)
+  if (
+    !state.activeEnemy &&
+    (stageInfo.stage === 'combat' || /emboscada|enfrentar|atacar|desafiar|inimigo|monstro/.test(lower))
+  ) {
     const enemyDef = scenario.enemies[state.turnCount % scenario.enemies.length] || scenario.enemies[0];
-    const isPort = state.scenarioKey === 'port';
-    const isCatacombs = state.scenarioKey === 'catacombs';
-    const isTavern = state.scenarioKey === 'tavern';
-    const taunt = isPort
-      ? `*"Larga a bolsa no cais, forasteiro — esta maré pertence à nossa tripulação!"*`
-      : isCatacombs
-        ? `Um silêncio gélido precede o ataque. A criatura ergue sua arma antiga sem dizer uma palavra.`
-        : isTavern
-          ? `*"Você olhou para a mesa errada esta noite!"* — uma cadeira voa pelos ares.`
-          : `*"Dê meia-volta, viajante, ou deixe seu ouro aqui!"*`;
     return {
-      narration: `Sombras se erguem diante de você! **${enemyDef.name}** bloqueia a passagem com olhar hostil: ${taunt}`,
+      narration: buildEnemyIntro(enemyDef.name, state.scenarioKey),
       skillCheck: null,
       hpDelta: 0,
       enemyEncounter: { ...enemyDef },
@@ -254,101 +426,32 @@ export function generateLocalDMResponse(state: CampaignState, userText: string):
     };
   }
 
-  if (/arco|flecha|disparar|mirar|atirar/.test(lower)) {
-    const ranged = state.hero.equipped.ranged;
-    return {
-      narration: ranged
-        ? `Você puxa a corda de **${ranged.name}**, sentindo a tensão firme enquanto alinha a flecha contra o alvo.`
-        : `Sem um arco equipado, você improvisa com uma pedra afiada!`,
-      skillCheck: {
-        stat: 'DES',
-        label: ranged ? `Disparo com ${ranged.name}` : 'Arremesso Improvisado',
-        dc: ranged ? 12 : 15,
-        reason: 'Atingir o alvo à distância.',
-        isCombat: true,
-      },
-      hpDelta: 0,
-      suggestions: ['Buscar posição elevada', 'Recuar mantendo mira', 'Trocar para Espada'],
-      nextLocalStage: stageInfo.stage,
-      nextLocalProgress: stageInfo.progress,
-    };
-  }
-
-  if (/atacar|golpear|espada|adaga|lutar/.test(lower)) {
-    const melee = state.hero.equipped.melee || state.hero.equipped.offhand;
-    return {
-      narration: melee
-        ? `Você empunha **${melee.name}** e desfere um arco veloz contra a ameaça à frente!`
-        : `De mãos limpas, você tenta subjugar o oponente na força bruta!`,
-      skillCheck: {
-        stat: 'FOR',
-        label: melee ? `Ataque com ${melee.name}` : 'Combate Desarmado',
-        dc: melee ? 12 : 15,
-        reason: 'Vencer a defesa do oponente.',
-        isCombat: true,
-      },
-      hpDelta: 0,
-      suggestions: ['Fintar e recuar', 'Usar o terreno a favor', 'Intimidar o inimigo'],
-      nextLocalStage: stageInfo.stage,
-      nextLocalProgress: stageInfo.progress,
-    };
-  }
-
-  if (/investigar|observar|olhar|procurar|examinar/.test(lower)) {
-    const possibleWeather = state.turnCount % 4 === 0 ? WEATHER_OPTIONS[(state.turnCount / 4) % WEATHER_OPTIONS.length] : null;
-    const timePhrase =
-      state.worldTime === 'Amanhecer'
-        ? 'ao Amanhecer'
-        : state.worldTime === 'Tarde'
-          ? 'pela Tarde'
-          : state.worldTime === 'Crepúsculo'
-            ? 'ao Crepúsculo'
-            : 'à Noite';
-    return {
-      narration: `Você examina os detalhes do local com olhar atento. Sob a luz ${timePhrase} e clima **${state.weather}**, marcas recentes revelam a passagem de aliados ou inimigos.`,
-      skillCheck: {
-        stat: 'INT',
-        label: 'Investigação Minuciosa',
-        dc: 12,
-        reason: 'Descobrir pistas ocultas e passagens secretas.',
-        skill: 'Arcanismo',
-      },
-      hpDelta: 0,
-      xpDelta: 10,
-      weatherChange: possibleWeather,
-      suggestions: ['Vasculhar o local por itens', 'Seguir as pistas encontradas', 'Conversar com um local'],
-      nextLocalStage: stageInfo.stage,
-      nextLocalProgress: stageInfo.progress,
-    };
-  }
-
-  const phase = getWorldTimePhase(state.worldTime);
-  const timePhrase = phase.phrase;
-  const fallbackPool = [
-    `Você avança por **${state.title}** ${timePhrase}. Sob clima **${state.weather}**, ecos distantes e passos cautelosos quebram a calmaria — algo mudou no caminho.`,
-    `Seus olhos percorrem **${state.title}** ${timePhrase}. O ar úmido traz cheiro de fumaça e ferro, enquanto uma sombra cruza rapidamente entre as colunas.`,
-    `Cada passo em **${state.title}** revela detalhes novos: tábuas rangendo, um brasão gasto pelo tempo e pistas frescas sob o clima **${state.weather}**.`,
-    `Em **${state.title}**, o silêncio ${timePhrase} parece carregado de expectativa. Um detalhe discreto no chão chama sua atenção e pede cautela.`,
-    `Você ajusta seu equipamento enquanto explora **${state.title}** ${timePhrase}. Ao longe, vozes abafadas e o farfalhar do vento indicam movimento à frente.`,
-    `A travessia por **${state.title}** ${timePhrase} exige atenção redobrada. Um vestígio recém-deixado aponta duas rotas distintas adiante.`,
-  ];
+  // 9. Biome-accurate atmospheric fallback (never repeats last text, never hallucinates indoor columns!)
+  const fallbackPool = getBiomeAtmospherePool(state);
   const lastDmText = [...state.messages].reverse().find((m) => m.role === 'dm')?.text || '';
   let pickIdx = (state.turnCount * 3 + lower.length + state.messages.length) % fallbackPool.length;
   if (fallbackPool[pickIdx] === lastDmText) {
     pickIdx = (pickIdx + 1) % fallbackPool.length;
   }
 
+  const toneCheck =
+    selectedTone === 'cauteloso'
+      ? { stat: 'SAB' as const, label: 'Percepção Cautelosa', skill: 'Percepção' as const }
+      : selectedTone === 'sarcastico'
+        ? { stat: 'CAR' as const, label: 'Blefe & Ironia', skill: 'Enganação' as const }
+        : { stat: 'DES' as const, label: 'Furtividade & Prontidão', skill: 'Furtividade' as const };
+
   return {
     narration: fallbackPool[pickIdx],
     skillCheck: {
-      stat: 'DES',
-      label: 'Furtividade & Prontidão',
+      stat: toneCheck.stat,
+      label: toneCheck.label,
       dc: 12,
-      reason: 'Mover-se em segurança pelo caminho.',
-      skill: 'Furtividade',
+      reason: 'Mover-se com segurança e perceber perigos no caminho.',
+      skill: toneCheck.skill,
     },
     hpDelta: 0,
-    suggestions: ['Vasculhar o caminho por itens', 'Investigar os arredores', 'Avançar rumo ao próximo local'],
+    suggestions: ['Investigar pistas ao redor', 'Recolher suprimentos úteis', 'Avançar rumo ao próximo marco'],
     nextLocalStage: stageInfo.stage,
     nextLocalProgress: stageInfo.progress,
   };

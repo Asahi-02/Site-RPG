@@ -9,6 +9,7 @@ interface WorldAndDungeonMapProps {
   discoveredNodeIds?: string[];
   mapPins?: Array<{ id: string; label: string; x: number; y: number }>;
   inCombat?: boolean;
+  inCity?: boolean;
   onTravel: (node: MapNode) => void;
   onAddPin?: (pin: { id: string; label: string; x: number; y: number }) => void;
   onGatherReward?: (materialName: string, qty: number, msg: string) => void;
@@ -28,6 +29,7 @@ export function WorldAndDungeonMap({
   discoveredNodeIds,
   mapPins = [],
   inCombat = false,
+  inCity = false,
   onTravel,
   onAddPin,
   onGatherReward,
@@ -76,6 +78,10 @@ export function WorldAndDungeonMap({
       setStatusMsg('Não há tempo para coletar recursos durante combate ativo!');
       return;
     }
+    if (inCity) {
+      setStatusMsg('Coleta selvagem indisponível dentro da cidade — visite o Mercado ou explore a estrada.');
+      return;
+    }
     const pool = ['Erva Vermelha', 'Ferro Bruto', 'Couro Curtido', 'Madeira Antiga', 'Óleo Mineral', 'Ração Seca'];
     const mat = pool[Math.floor(Math.random() * pool.length)];
     const qty = rollDie('d4') > 2 ? 2 : 1;
@@ -121,8 +127,14 @@ export function WorldAndDungeonMap({
 
         <button
           type="button"
-          disabled={inCombat}
-          title={inCombat ? 'Indisponível durante combate ativo' : 'Coletar materiais da região'}
+          disabled={inCombat || inCity}
+          title={
+            inCombat
+              ? 'Indisponível durante combate ativo'
+              : inCity
+                ? 'Indisponível dentro da cidade'
+                : 'Coletar materiais da região'
+          }
           onClick={handleGather}
           className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-200 disabled:cursor-not-allowed disabled:opacity-40"
         >

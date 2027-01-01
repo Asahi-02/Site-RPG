@@ -13,6 +13,7 @@ import { getClassTreeForPreset } from './classTrees';
 import { SCENARIO_PROGRESSION } from './scenariosMeta';
 import { createItem } from './items';
 import { getNextLevelXp } from './rules';
+import { buildReactiveOpening } from './bg3Narrative';
 
 export const CURRENT_SCHEMA_VERSION = 2;
 
@@ -1231,11 +1232,18 @@ export function createCampaignState(
   const backpack = veteran
     ? veteran.backpack.map((item) => ({ ...item }))
     : heroPreset.backpack.map((name) => createItem(name));
-  const opening = isCustom
+  const baseOpening = isCustom
     ? customText.trim()
       ? `${customText.trim()}\n\nCom seu equipamento pronto, o que **${heroName}** decide fazer primeiro?`
       : scenario.opening
     : scenario.opening;
+  const opening = isCustom
+    ? baseOpening
+    : buildReactiveOpening(scenarioKey, baseOpening, {
+        race: heroRace,
+        archetype: heroArchetype,
+        background: heroBackground,
+      });
 
   const baseMemory = isCustom ? customText.trim() || scenario.memory : scenario.memory;
   const memory = heroBackstory ? `${baseMemory} Origem: ${heroBackstory.slice(0, 220)}` : baseMemory;
@@ -1373,7 +1381,7 @@ export function createCampaignState(
     reputation: { honra: 50, astucia: 50, compaixao: 50, temor: 20, factions: { guarda: 10, guilda: 0, arcano: 0, sombras: 0 } },
     worldDay: 1,
     decisionsLog: [],
-    materials: { ferro_bruto: 2, couro_curtido: 2, erva_vida: 2, madeira_nobre: 1 },
+    materials: { ferro_bruto: 2, couro_curtido: 2, erva_vida: 2, madeira_nobre: 1, provisoes: 2 },
     stash: [],
     buyback: [],
     villageInvested: 0,

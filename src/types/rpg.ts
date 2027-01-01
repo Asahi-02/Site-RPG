@@ -311,7 +311,7 @@ export type WorldTime = 'Amanhecer' | 'Tarde' | 'Crepúsculo' | 'Noite';
 
 export type WeatherType = 'Ensolarado' | 'Nevoeiro' | 'Tempestade' | 'Neve';
 
-export type LocalStage = 'exploration' | 'encounter' | 'merchant' | 'combat' | 'boss';
+export type LocalStage = 'exploration' | 'encounter' | 'merchant' | 'combat' | 'boss' | 'epilogue';
 
 export type ScenarioKey =
   | 'general'
@@ -380,6 +380,8 @@ export interface CampaignState {
   mapPins?: Array<{ id: string; label: string; x: number; y: number }>;
   activeContracts?: string[];
   trophies?: string[];
+  companionApproval?: Record<string, number>;
+  campDialogueSeen?: string[];
   bossesDefeatedCount?: number;
   activeSkillChallenge?: {
     id: string;

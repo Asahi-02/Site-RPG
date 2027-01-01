@@ -43,6 +43,8 @@ interface TacticalArenaProps {
   battle: TacticalState;
   heroArchetype?: string;
   heroRaceVisual?: string;
+  heroSpellSlots?: Record<number, { used: number; max: number }>;
+  onConsumeSpellSlot?: (level: number) => void;
   combatViewMode?: CombatViewMode;
   animationIntensity?: AnimationIntensity;
   onChangeViewMode?: (mode: CombatViewMode) => void;
@@ -95,17 +97,28 @@ export function buildClassArenaSkills(archetype = ''): ActionSkillDef[] {
       { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '👁', kind: 'ready', element: 'fisico', range: 2, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
     ];
   }
+  const isRogue = /ladin|assass/.test(a);
+  if (isRogue) {
+    return [
+      { id: 'strike', key: '1', name: 'Golpe Furtivo', shortLabel: 'Furtivo', icon: '⚔', kind: 'attack', element: 'perfurante', range: 1, diceMax: 6, areaLabel: 'Alvo Único (+1d6)', costType: 'action' },
+      { id: 'dagger_throw', key: '2', name: 'Adaga Arremessada', shortLabel: 'Adaga', icon: '⚔', kind: 'attack', element: 'perfurante', range: 4, diceMax: 4, areaLabel: 'Alcance 4 casas', costType: 'action' },
+      { id: 'dash', key: '3', name: 'Ação Ardilosa: Disparar', shortLabel: 'Disparar', icon: '💨', kind: 'dash', element: 'fisico', range: 0, diceMax: 0, areaLabel: 'Bônus: +Mov', costType: 'bonus' },
+      { id: 'disengage', key: '4', name: 'Desengajar', shortLabel: 'Recuar', icon: '💨', kind: 'ready', element: 'fisico', range: 0, diceMax: 0, areaLabel: 'Bônus: Sem AoO', costType: 'bonus' },
+      { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '💨', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
+      { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '👁', kind: 'ready', element: 'perfurante', range: 4, diceMax: 6, areaLabel: 'Gatilho Reação', costType: 'action' },
+    ];
+  }
   return [
     { id: 'strike', key: '1', name: 'Golpe Ágil', shortLabel: 'Golpe', icon: '⚔', kind: 'attack', element: 'cortante', range: 1, diceMax: 8, areaLabel: 'Alvo Único', costType: 'action' },
-    { id: 'burning_hands', key: '2', name: 'Mãos Flamejantes', shortLabel: 'Chamas', icon: '🔥', levelLabel: 'Nível 1', kind: 'cone', element: 'fogo', range: 4, aoeLength: 4, diceMax: 12, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Cone de 4,5m', costType: 'action' },
-    { id: 'arrow_rain', key: '3', name: 'Chuva de Flechas', shortLabel: 'Flechas', icon: '🏹', levelLabel: 'Nível 1', kind: 'circle', element: 'perfurante', range: 6, aoeLength: 1, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área Circular', costType: 'action' },
-    { id: 'thunderwave', key: '4', name: 'Onda de Choque', shortLabel: 'Onda', icon: '⚡', levelLabel: 'Nível 1', kind: 'line', element: 'raio', range: 5, aoeLength: 5, diceMax: 10, isSaveSpell: true, saveStat: 'CON', saveDc: 13, areaLabel: 'Linha de 6m', costType: 'action' },
+    { id: 'arrow_rain', key: '2', name: 'Rajada de Flechas', shortLabel: 'Flechas', icon: '🏹', kind: 'circle', element: 'perfurante', range: 6, aoeLength: 1, diceMax: 8, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área 3x3', costType: 'action' },
+    { id: 'dash', key: '3', name: 'Passo Ágil', shortLabel: 'Disparar', icon: '💨', kind: 'dash', element: 'fisico', range: 0, diceMax: 0, areaLabel: 'Bônus: +Mov', costType: 'bonus' },
+    { id: 'volley', key: '4', name: 'Disparo Perfurante', shortLabel: 'Perfurante', icon: '🏹', kind: 'line', element: 'perfurante', range: 5, aoeLength: 4, diceMax: 8, isSaveSpell: true, saveStat: 'DES', saveDc: 12, areaLabel: 'Linha 4 casas', costType: 'action' },
     { id: 'push', key: '5', name: 'Empurrar', shortLabel: 'Empurrar', icon: '💨', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
     { id: 'ready', key: '6', name: 'Vigília', shortLabel: 'Vigília', icon: '👁', kind: 'ready', element: 'perfurante', range: 5, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
   ];
 }
 
-const TILE_PX = 58;
+const DEFAULT_TILE_PX = 56;
 
 const BIOME_PALETTE: Record<
   TacticalState['biome'],
@@ -217,12 +230,39 @@ export function TacticalArena({
   battle,
   heroArchetype = '',
   heroRaceVisual,
+  heroSpellSlots,
+  onConsumeSpellSlot,
   animationIntensity = 'balanced',
   onUpdateBattle,
   onLootCollected,
   onBattleEnd,
   onOpenDiceRoll,
 }: TacticalArenaProps) {
+  const [TILE_PX, setTilePx] = useState<number>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 640 ? 34 : DEFAULT_TILE_PX,
+  );
+  useEffect(() => {
+    const onResize = () => setTilePx(window.innerWidth < 640 ? 34 : DEFAULT_TILE_PX);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const [localFloatingTexts, setLocalFloatingTexts] = useState<TacticalState['floatingTexts']>([]);
+  const pushFloating = (items: TacticalState['floatingTexts']) => {
+    if (items.length === 0) return;
+    setLocalFloatingTexts((prev) => [...prev, ...items].slice(-8));
+    const ids = new Set(items.map((i) => i.id));
+    window.setTimeout(() => {
+      setLocalFloatingTexts((prev) => prev.filter((f) => !ids.has(f.id)));
+    }, 1250);
+  };
+  const isCasterClass = /mago|maga|feiticeir|brux|cl[eé]rig|druida|bardo/.test(
+    heroArchetype.toLowerCase(),
+  );
+  const hasFreeSpellSlot = (lvl: number): boolean => {
+    if (!heroSpellSlots) return false;
+    const slot = heroSpellSlots[lvl];
+    return Boolean(slot && slot.used < slot.max);
+  };
   const arenaSkills = useMemo(() => buildClassArenaSkills(heroArchetype), [heroArchetype]);
   const [phase, setPhase] = useState<CastPhase>('idle');
   const [activeSkillId, setActiveSkillId] = useState<string>('strike');
@@ -355,7 +395,7 @@ export function TacticalArena({
     return () => {
       cancelled = true;
     };
-  }, [battle.tiles, battle.width, battle.height, battle.biome, biomePal]);
+  }, [battle.tiles, battle.width, battle.height, battle.biome, biomePal, TILE_PX]);
 
   // Reachable cells & A* hover path [47][48]
   const reachableSet = useMemo(() => {
@@ -568,15 +608,20 @@ export function TacticalArena({
       tiles: workingTiles,
       tokens: workingTokens,
       groundLoot: loot,
-      floatingTexts: floating.slice(-8),
+      floatingTexts: [],
       damageDealt: battle.damageDealt + dmgSum,
       enemiesDefeated: battle.enemiesDefeated + defeatedCount,
-      actionAvailable: false,
+      actionAvailable: activeSkill.costType === 'bonus' ? battle.actionAvailable : false,
+      bonusActionAvailable: activeSkill.costType === 'bonus' ? false : battle.bonusActionAvailable,
       undoMoveSnapshot: null, // Cannot undo movement after attacking [83]
       persistentSurfaces,
       combatLogEntries: logAction(battle, summaryLine, activeSkill.isSaveSpell ? 'spell' : 'hit', lastFormula),
     };
 
+    if (activeSkill.isSaveSpell && isCasterClass && onConsumeSpellSlot) {
+      onConsumeSpellSlot(upcastLevel);
+    }
+    pushFloating(floating);
     onUpdateBattle(nextState, summaryLine);
     setPhase('idle');
     setAimTarget(null);
@@ -640,12 +685,13 @@ export function TacticalArena({
       if (res.log) logs.push(res.log);
     }
 
-    // [54] Interactive reaction pop-up if enemy hit hero & reaction still available
+    // [54] Authentic Escudo Arcano reaction ONLY for casters with a free L1 slot & reaction available!
     const oldHp = battle.tokens.find((t) => t.id === 'hero')?.hp ?? 0;
     const newHp = working.tokens.find((t) => t.id === 'hero')?.hp ?? 0;
-    if (newHp < oldHp && reactionAvail) {
+    if (newHp < oldHp && reactionAvail && isCasterClass && hasFreeSpellSlot(1)) {
       setEnemyReactionPrompt({ enemyName: aliveEnemies[0]?.name || 'Inimigo', dmg: oldHp - newHp });
     }
+    working.floatingTexts = [];
 
     working.round += 1;
     working.actionAvailable = true;
@@ -1016,8 +1062,8 @@ export function TacticalArena({
             )}
           </svg>
 
-          {/* Números Flutuantes */}
-          {battle.floatingTexts.map((ft) => (
+          {/* Números Flutuantes Efêmeros */}
+          {localFloatingTexts.map((ft) => (
             <span
               key={ft.id}
               style={{ left: `${ft.x * TILE_PX + 10}px`, top: `${ft.y * TILE_PX}px` }}
@@ -1046,16 +1092,21 @@ export function TacticalArena({
                 ⚠ Fogo Amigo!
               </span>
             )}
-            {activeSkill.isSaveSpell && (
+            {activeSkill.isSaveSpell && isCasterClass && heroSpellSlots && (
               <select
                 value={upcastLevel}
                 aria-label="Nível da magia"
                 onChange={(e) => setUpcastLevel(Number(e.target.value) as 1 | 2 | 3)}
                 className="rounded border border-[#cfa246] bg-[#140d08] px-1.5 py-0.5 text-[10px] text-[#f2c96b]"
               >
-                <option value={1}>Nível 1</option>
-                <option value={2}>Nível 2 (+4)</option>
-                <option value={3}>Nível 3 (+8)</option>
+                {([1, 2, 3] as const).map((lvl) => {
+                  const available = hasFreeSpellSlot(lvl);
+                  return (
+                    <option key={lvl} value={lvl} disabled={!available}>
+                      Nível {lvl}{lvl > 1 ? ` (+${(lvl - 1) * 4})` : ''}{!available ? ' (sem espaço)' : ''}
+                    </option>
+                  );
+                })}
               </select>
             )}
           </div>
@@ -1088,13 +1139,15 @@ export function TacticalArena({
             <button
               type="button"
               onClick={() => {
+                onConsumeSpellSlot?.(1);
                 onUpdateBattle({
                   ...battle,
+                  floatingTexts: [],
                   reactionAvailable: false,
                   tokens: battle.tokens.map((t) =>
                     t.id === 'hero' ? { ...t, hp: Math.min(t.maxHp, t.hp + enemyReactionPrompt.dmg) } : t,
                   ),
-                }, '🛡 Reação: Escudo Arcano negou o golpe!');
+                }, 'Reação: Escudo Arcano negou o golpe (-1 espaço Nv.1)!');
                 setEnemyReactionPrompt(null);
               }}
               className="cursor-pointer rounded bg-indigo-400 px-2.5 py-0.5 text-[10px] font-bold text-black"

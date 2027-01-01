@@ -248,6 +248,7 @@ export function Dnd55eCreatorWizard({
         ...a,
         raceVisual: sp.visualRace,
         beardStyle: sp.key === 'anao' ? 'trancada' : a.beardStyle,
+        skinTone: sp.key === 'orc' ? '#7c9473' : sp.key === 'tiefling' ? '#8c3c3c' : a.skinTone,
       }));
     }
   };
@@ -358,6 +359,19 @@ export function Dnd55eCreatorWizard({
     else handleLaunch();
   };
 
+  const resolvePresetForClass = (treePresetId: string, classKeyValue: string): HeroPreset => {
+    const alias: Record<string, string> = {
+      paladin: 'aldric',
+      barbarian: 'brunna',
+      feiticeiro: 'elyndra',
+      bruxo: 'elyndra',
+      druida: 'miriam',
+      monge: 'veyra',
+    };
+    const targetId = alias[treePresetId] || alias[classKeyValue] || treePresetId;
+    return HERO_PRESETS.find((p) => p.id === targetId) || HERO_PRESETS[0];
+  };
+
   const handleLaunch = () => {
     if (name.trim().length < 2) {
       setValidationError('Informe um nome válido para o herói (mínimo 2 letras).');
@@ -369,7 +383,7 @@ export function Dnd55eCreatorWizard({
     } catch {
       // ignore
     }
-    const preset = HERO_PRESETS.find((p) => p.id === cls.treePresetId) || HERO_PRESETS[0];
+    const preset = resolvePresetForClass(cls.treePresetId, cls.key);
     const fullEquipped: Record<SlotKey, string> = {
       head: '',
       armor: '',
@@ -534,6 +548,26 @@ export function Dnd55eCreatorWizard({
                     className="rounded border border-[#8e6d36] bg-[#fdf7e6] px-3 py-2 text-sm text-[#22140a] shadow-inner focus:border-[#b88628] focus:outline-none"
                   />
                 </label>
+                <div className="grid grid-cols-1 gap-2 rounded border border-[#a7874f]/70 bg-[#efe1be]/70 p-3 text-[11px] sm:grid-cols-3">
+                  <div>
+                    <strong className="font-heading block text-[9.5px] uppercase text-[#5c3c1b]">
+                      1. Identidade
+                    </strong>
+                    <span className="text-[#3b2510]">Nome, história e retrato pintado a óleo.</span>
+                  </div>
+                  <div>
+                    <strong className="font-heading block text-[9.5px] uppercase text-[#5c3c1b]">
+                      2. Ficha D&amp;D 5.5e
+                    </strong>
+                    <span className="text-[#3b2510]">Espécie, Classe e Point Buy oficial (27 pts).</span>
+                  </div>
+                  <div>
+                    <strong className="font-heading block text-[9.5px] uppercase text-[#5c3c1b]">
+                      3. Origem &amp; Partida
+                    </strong>
+                    <span className="text-[#3b2510]">Antecedente, perícias, equipamento e resumo.</span>
+                  </div>
+                </div>
                 <p className="text-xs italic text-[#5c3e1f]">
                   Use a moldura à direita para alternar entre o <strong>Retrato Pintado</strong> e o{' '}
                   <strong>Estúdio Paper-Doll</strong> (Rosto, Cabelo, Vestimenta e Fundo).
@@ -978,7 +1012,7 @@ export function Dnd55eCreatorWizard({
                   }
                   className="font-heading cursor-pointer rounded border border-[#8b6830] bg-[#2a1c11] px-2 py-0.5 text-[9px] font-bold uppercase text-[#f2c96b] hover:border-[#f2c96b]"
                 >
-                  {portraitMode === 'painted' ? 'Personalizar' : 'Ver Pintura'}
+                  {portraitMode === 'painted' ? 'Miniatura Esquemática' : 'Ver Pintura'}
                 </button>
               </div>
             </div>

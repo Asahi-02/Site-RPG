@@ -141,7 +141,7 @@ function tickConditions(campaign: CampaignState): {
   };
 }
 
-function applyXpGain(hero: CampaignState['hero'], xpGain: number): {
+export function applyXpGain(hero: CampaignState['hero'], xpGain: number): {
   hero: CampaignState['hero'];
   leveledUp: boolean;
 } {
@@ -707,7 +707,13 @@ export function campaignReducer(
           campaign: {
             ...campaign,
             activeEnemy: null,
+            activeTacticalBattle: null,
             pendingCheck: null,
+            suggestions: [
+              'Investigar uma rota alternativa',
+              'Esconder-se e observar os arredores',
+              'Seguir até o próximo marco',
+            ],
             messages: [
               ...campaign.messages,
               {
@@ -1436,6 +1442,7 @@ export function campaignReducer(
           ...campaign,
           heroFallen: false,
           activeEnemy: null,
+          activeTacticalBattle: null,
           pendingCheck: null,
           worldTime: nextTime,
           hero: {

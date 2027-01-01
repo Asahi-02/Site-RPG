@@ -70,7 +70,7 @@ import {
   setActiveSlotIndex,
 } from './engine/storage';
 import { createTacticalBattle } from './engine/tacticalEngine';
-import { useCampaignReducer } from './hooks/useCampaignReducer';
+import { applyXpGain, useCampaignReducer } from './hooks/useCampaignReducer';
 import { useSettings } from './hooks/useSettings';
 import type {
   ArenaBiome,
@@ -810,33 +810,73 @@ export default function App() {
       const xpGain = enemiesSlain * 45 + (wasBoss ? 80 : 0);
       const goldGain = enemiesSlain * 18 + (wasBoss ? 60 : 0);
 
-      mutateCampaign((prev) => ({
-        ...prev,
-        activeEnemy: null,
-        enemiesDefeated: (prev.enemiesDefeated || 0) + enemiesSlain,
-        bossesDefeatedCount: (prev.bossesDefeatedCount || 0) + (wasBoss ? 1 : 0),
-        hero: {
-          ...prev.hero,
-          xp: prev.hero.xp + xpGain,
-          classResource: prev.hero.maxClassResource ?? classTree.maxResourceBase,
-          currency: { ...prev.hero.currency, gold: prev.hero.currency.gold + goldGain },
-        },
-        activeTacticalBattle: null,
-        decisionsLog: [
-          ...(prev.decisionsLog || []),
-          {
-            id: generateId(),
-            title: wasBoss ? `Vitória de Chefe em ${prev.title}` : `Batalha Vencida em ${prev.title}`,
-            choice: `${summaryText} (+${xpGain} XP, +${goldGain} PO).`,
-            timestamp: Date.now(),
-            worldTime: prev.worldTime,
+      const defeatedNames = (tacticalBattle?.tokens || [])
+        .filter((t) => t.team === 'enemy' && t.hp <= 0)
+        .map((t) => t.name);
+
+      mutateCampaign((prev) => {
+        const xpOut = applyXpGain(prev.hero, xpGain);
+        const nextBestiary = [...prev.bestiary];
+        defeatedNames.forEach((ename) => {
+          const existing = nextBestiary.find((b) => b.name.toLowerCase() === ename.toLowerCase());
+          if (existing) {
+            existing.victories = (existing.victories || 0) + 1;
+          } else {
+            nextBestiary.push({
+              id: generateId(),
+              name: ename,
+              ac: 12,
+              damageObserved: '1d6',
+              victories: 1,
+            });
+          }
+        });
+        const nextQuests = wasBoss
+          ? prev.quests.map((q) => (q.status === 'ativa' ? { ...q, status: 'concluida' as const } : q))
+          : prev.quests;
+        const cleanedConditions = xpOut.hero.conditions.filter((c) => c.type !== 'furtivo');
+        return {
+          ...prev,
+          activeEnemy: null,
+          activeTacticalBattle: null,
+          localStage: wasBoss ? 'epilogue' : 'exploration',
+          enemiesDefeated: (prev.enemiesDefeated || 0) + enemiesSlain,
+          bossesDefeatedCount: (prev.bossesDefeatedCount || 0) + (wasBoss ? 1 : 0),
+          bestiary: nextBestiary,
+          quests: nextQuests,
+          suggestions: wasBoss
+            ? ['Procurar pistas sobre o próximo cenário', 'Visitar a Cidade', 'Descansar no Acampamento']
+            : ['Investigar os despojos da área', 'Seguir em frente pela estrada', 'Descansar no Acampamento'],
+          hero: {
+            ...xpOut.hero,
+            conditions: cleanedConditions,
+            classResource: xpOut.hero.maxClassResource ?? classTree.maxResourceBase,
+            classAbility: xpOut.hero.classAbility
+              ? { ...xpOut.hero.classAbility, charges: xpOut.hero.classAbility.maxCharges }
+              : null,
+            currency: { ...xpOut.hero.currency, gold: xpOut.hero.currency.gold + goldGain },
           },
-        ],
-        messages: [
-          ...prev.messages,
-          { id: generateId(), role: 'system', text: `${summaryText} (+${xpGain} XP, +${goldGain} PO • Recurso recuperado!)`, timestamp: Date.now() },
-        ],
-      }));
+          decisionsLog: [
+            ...(prev.decisionsLog || []),
+            {
+              id: generateId(),
+              title: wasBoss ? `Vitória de Chefe em ${prev.title}` : `Batalha Vencida em ${prev.title}`,
+              choice: `${summaryText} (+${xpGain} XP, +${goldGain} PO).`,
+              timestamp: Date.now(),
+              worldTime: prev.worldTime,
+            },
+          ],
+          messages: [
+            ...prev.messages,
+            {
+              id: generateId(),
+              role: 'system',
+              text: `${summaryText} (+${xpGain} XP, +${goldGain} PO • Recurso recuperado!)${xpOut.leveledUp ? ' Subida de nível disponível!' : ''}`,
+              timestamp: Date.now(),
+            },
+          ],
+        };
+      });
 
       let metaOut = incrementAchievementProgress(
         {
@@ -882,18 +922,37 @@ export default function App() {
       mutateCampaign((prev) => ({
         ...prev,
         activeEnemy: null,
+        activeTacticalBattle: null,
+        suggestions: ['Investigar rota alternativa', 'Esconder-se nos arredores', 'Seguir viagem'],
         messages: [
           ...prev.messages,
-          { id: generateId(), role: 'system', text: `🏃 ${summaryText}`, timestamp: Date.now() },
+          { id: generateId(), role: 'system', text: `${summaryText}`, timestamp: Date.now() },
         ],
       }));
       setTacticalBattle(null);
       setGameMode('exploration');
     } else {
+      setTacticalBattle(null);
       setGameMode('exploration');
       mutateCampaign((prev) => ({
         ...prev,
-        hero: { ...prev.hero, hp: 0 },
+        activeEnemy: null,
+        activeTacticalBattle: null,
+        heroFallen: true,
+        hero: {
+          ...prev.hero,
+          hp: 0,
+          deathSaves: { successes: 0, failures: 0, stabilized: false },
+        },
+        messages: [
+          ...prev.messages,
+          {
+            id: generateId(),
+            role: 'system',
+            text: `${prev.hero.name} tombou em combate! Você pode despertar no Acampamento ou iniciar uma nova jornada.`,
+            timestamp: Date.now(),
+          },
+        ],
       }));
     }
   };
@@ -1182,14 +1241,25 @@ export default function App() {
                       dispatch({ type: 'REST_LONG' });
                     }}
                   onCookBuff={(buffLabel, heal) => {
-                    mutateCampaign((prev) => ({
-                      ...prev,
-                      hero: {
-                        ...prev.hero,
-                        hp: Math.min(prev.hero.maxHp, prev.hero.hp + heal),
-                        campBuff: buffLabel,
-                      },
-                    }));
+                    mutateCampaign((prev) => {
+                      const prov = prev.materials?.provisoes || 0;
+                      const nextMats =
+                        prov > 0
+                          ? { ...(prev.materials || {}), provisoes: prov - 1 }
+                          : prev.materials;
+                      const nextGold =
+                        prov > 0 ? prev.hero.currency.gold : Math.max(0, prev.hero.currency.gold - 5);
+                      return {
+                        ...prev,
+                        materials: nextMats,
+                        hero: {
+                          ...prev.hero,
+                          hp: Math.min(prev.hero.maxHp, prev.hero.hp + heal),
+                          campBuff: buffLabel,
+                          currency: { ...prev.hero.currency, gold: nextGold },
+                        },
+                      };
+                    });
                     persistMeta(incrementAchievementProgress(meta, 'camp_cook', 1));
                     pushToast('success', 'Refeição Pronta', `${buffLabel} aplicado (+${heal} PV).`);
                   }}
@@ -1454,23 +1524,52 @@ export default function App() {
                       battle={tacticalBattle}
                       heroArchetype={state.hero.archetype}
                       heroRaceVisual={state.hero.appearance?.raceVisual}
+                      heroSpellSlots={state.hero.spellSlots}
+                      onConsumeSpellSlot={(lvl) =>
+                        mutateCampaign((prev) => {
+                          if (!prev.hero.spellSlots?.[lvl]) return prev;
+                          const cur = prev.hero.spellSlots[lvl];
+                          return {
+                            ...prev,
+                            hero: {
+                              ...prev.hero,
+                              spellSlots: {
+                                ...prev.hero.spellSlots,
+                                [lvl]: { ...cur, used: Math.min(cur.max, cur.used + 1) },
+                              },
+                            },
+                          };
+                        })
+                      }
                       combatViewMode={combatViewMode}
                       animationIntensity={settings.animationIntensity}
                       onChangeViewMode={setCombatViewMode}
                       onUpdateBattle={(next, log) => {
                         setTacticalBattle(next);
-                        mutateCampaign((prev) => ({
-                          ...prev,
-                          activeTacticalBattle: next.active ? next : null,
-                          ...(log
-                            ? {
-                                messages: [
-                                  ...prev.messages,
-                                  { id: generateId(), role: 'system' as const, text: log, timestamp: Date.now() },
-                                ],
-                              }
-                            : {}),
-                        }));
+                        const heroTok = next.tokens.find((t) => t.id === 'hero');
+                        const leadEnemy = next.tokens.find((t) => t.team === 'enemy' && t.hp > 0);
+                        mutateCampaign((prev) => {
+                          const synced = {
+                            ...prev,
+                            activeTacticalBattle: next.active ? { ...next, floatingTexts: [] } : null,
+                            hero: heroTok ? { ...prev.hero, hp: Math.max(0, Math.min(prev.hero.maxHp, heroTok.hp)) } : prev.hero,
+                            activeEnemy:
+                              prev.activeEnemy && leadEnemy
+                                ? { ...prev.activeEnemy, hp: leadEnemy.hp }
+                                : prev.activeEnemy,
+                            ...(log
+                              ? {
+                                  messages: [
+                                    ...prev.messages,
+                                    { id: generateId(), role: 'system' as const, text: log, timestamp: Date.now() },
+                                  ],
+                                }
+                              : {}),
+                          };
+                          setActiveSlotIndex(activeSlot);
+                          saveCampaignToSlot(activeSlot, synced);
+                          return synced;
+                        });
                       }}
                       onOpenDiceRoll={() =>
                         openDiceRoll({ mode: 'game', stat: state.pendingCheck?.stat || 'DES', pending: state.pendingCheck })
@@ -1799,6 +1898,7 @@ export default function App() {
                         discoveredNodeIds={state.discoveredNodeIds}
                         mapPins={state.mapPins}
                         inCombat={Boolean(state.activeEnemy)}
+                        inCity={gameMode === 'city'}
                         onTravel={handleTravel}
                         onAddPin={(pin) =>
                           mutateCampaign((prev) => ({

@@ -138,7 +138,7 @@ export function ClassTreePanel({
   const [dagError, setDagError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(() =>
     typeof window !== 'undefined' && window.innerWidth < 768
-      ? 0.62
+      ? 0.45
       : expanded
         ? 0.88
         : 0.82,
@@ -323,8 +323,8 @@ export function ClassTreePanel({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))))}
-            className="cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#f2c96b]"
+            onClick={() => setZoom((z) => Math.max(0.38, Number((z - 0.1).toFixed(2))))}
+            className="min-h-[34px] cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#f2c96b] md:min-h-0"
             title="Reduzir zoom"
           >
             −
@@ -332,13 +332,19 @@ export function ClassTreePanel({
           <button
             type="button"
             onClick={() => {
-              setZoom(expanded ? 1.0 : 0.88);
+              const fit =
+                typeof window !== 'undefined' && window.innerWidth < 768
+                  ? 0.45
+                  : expanded
+                    ? 0.92
+                    : 0.82;
+              setZoom(fit);
               setPan({ x: 0, y: 0 });
             }}
-            className="cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[#dfcbab]"
-            title="Centralizar árvore"
+            className="font-heading min-h-[34px] cursor-pointer rounded border border-[#8b6830] bg-[#24180f] px-2 py-0.5 text-[10px] text-[#dfcbab] md:min-h-0"
+            title="Ajustar árvore à tela"
           >
-            ⌖
+            Ajustar
           </button>
           <button
             type="button"

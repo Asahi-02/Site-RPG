@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { statMod } from '../data/items';
+import { buildExclusiveApproach } from '../data/bg3Narrative';
 import { WEATHER_META, WORLD_TIME_META } from '../data/rules';
 import type { CampaignState, FontScale, RollMode, StatKey } from '../types/rpg';
 import { CombatBanner } from './CombatBanner';
@@ -694,17 +695,19 @@ export function StoryPane({
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() =>
-              setActionInput(
-                `Usar minha experiência de ${state.hero.race ? `${state.hero.race} ` : ''}${state.hero.archetype} para resolver a situação`,
-              )
-            }
-            className="shrink-0 cursor-pointer rounded border border-indigo-400/70 bg-indigo-950/40 px-2.5 py-1 text-xs font-bold text-indigo-200 transition hover:border-indigo-300"
-          >
-            ✦ [{state.hero.race || state.hero.archetype.split(' ')[0]}] Abordagem Exclusiva
-          </button>
+          {(() => {
+            const excl = buildExclusiveApproach(state.scenarioKey, state.hero);
+            return (
+              <button
+                type="button"
+                onClick={() => onSubmitAction(excl.actionText)}
+                title="Executar abordagem exclusiva da sua Espécie / Classe / Antecedente"
+                className="shrink-0 cursor-pointer rounded border border-indigo-400/70 bg-indigo-950/40 px-2.5 py-1 text-xs font-bold text-indigo-200 transition hover:border-indigo-300"
+              >
+                ✦ {excl.label}
+              </button>
+            );
+          })()}
         </div>
       )}
 

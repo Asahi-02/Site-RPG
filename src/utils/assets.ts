@@ -49,6 +49,7 @@ export const PORTRAIT_ART = {
   enemyCorsair: assetUrl('portraits/enemy-corsair.jpg'),
   enemyArcher: assetUrl('portraits/enemy-archer.jpg'),
   enemyUndead: assetUrl('portraits/enemy-undead.jpg'),
+  enemyBeast: assetUrl('portraits/enemy-beast.jpg'),
 } as const;
 
 export const DICE_ART: Record<DiceSkinKey, string> = {
@@ -77,14 +78,14 @@ export function resolveHeroPortraitUrl(
   const arch = (opts.archetype || '').toLowerCase();
   const pid = opts.portraitId;
 
-  // Species-first dark-fantasy oil-painting matching (eliminates Dwarf Mage showing blond human!)
+  // Species-first dark-fantasy oil-painting matching (handles meio-orc, orc, anao before portraitId!)
+  if (race.includes('orc') || /meio-orc|\borc\b/.test(arch)) {
+    return PORTRAIT_ART.orcBarbarian;
+  }
   if (race === 'anao' || /an[aã]o/.test(arch)) {
     return pid === 'mage' || /mago|maga|feiticeir|brux|cl[eé]rig|druida/.test(arch)
       ? PORTRAIT_ART.dwarfMage
       : PORTRAIT_ART.dwarfWarrior;
-  }
-  if (race === 'orc' || /meio-orc|\borc\b/.test(arch)) {
-    return PORTRAIT_ART.orcBarbarian;
   }
   if (race === 'draconato' || /draconat/.test(arch)) {
     return PORTRAIT_ART.dragonborn;
@@ -125,19 +126,31 @@ export function resolveHeroPortraitUrl(
   return PORTRAIT_ART.elfRanger;
 }
 
+export function classifyEnemyKind(name: string): 'beast' | 'undead' | 'dragon' | 'humanoid' {
+  const n = name.toLowerCase();
+  if (/drag[aã]o|dracon|wyvern|serpe/.test(n)) return 'dragon';
+  if (/lobo|urso|fera|aranha|javali|cobra|c[aã]o|felino|pantera|tigre|corvo|morcego/.test(n)) {
+    return 'beast';
+  }
+  if (/esquelet|morto|zumbi|lich|espectro|fantasma|wight|vampir|m[uú]mia/.test(n)) {
+    return 'undead';
+  }
+  return 'humanoid';
+}
+
 export function resolveEnemyPortraitUrl(name: string, isBoss = false): string {
   const n = name.toLowerCase();
+  const kind = classifyEnemyKind(name);
+  if (kind === 'beast') return PORTRAIT_ART.enemyBeast;
   if (isBoss || /chefe|senhor|drag|rei|lorde|capit|ignis|golem/.test(n)) {
     return PORTRAIT_ART.enemyBoss;
   }
+  if (kind === 'undead') return PORTRAIT_ART.enemyUndead;
   if (/bucaneir|cors[aá]ri|pirata|marujo/.test(n)) {
     return PORTRAIT_ART.enemyCorsair;
   }
   if (/atirad|arqueir|besteir|batedor|franco/.test(n)) {
     return PORTRAIT_ART.enemyArcher;
-  }
-  if (/esquelet|morto|zumbi|lich|espectro|fantasma|wight/.test(n)) {
-    return PORTRAIT_ART.enemyUndead;
   }
   if (/goblin|orc|kobold|criatura/.test(n)) {
     return PORTRAIT_ART.enemyGoblin;

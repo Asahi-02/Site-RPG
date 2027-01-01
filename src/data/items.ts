@@ -548,19 +548,57 @@ export function formatItemBonus(item: InventoryItem): string {
   return item.bonusText;
 }
 
-export function computeEquipmentTotals(hero: Pick<Hero, 'stats' | 'equipped' | 'conditions'>): {
+export function computeEquipmentTotals(
+  hero: Pick<Hero, 'stats' | 'equipped' | 'conditions'> & { archetype?: string },
+): {
   ac: number;
   atkBonus: number;
   weaponDamageDice: DieType;
 } {
-  let ac = 10 + statMod(hero.stats?.DES || 10);
+  const dex = statMod(hero.stats?.DES || 10);
+  const con = statMod(hero.stats?.CON || 10);
+  const wis = statMod(hero.stats?.SAB || 10);
+  const arch = (hero.archetype || '').toLowerCase();
+
+  // Official D&D 5.5e (SRD 5.2) AC formula — unified with Wizard computeStartingAc55e
+  const armorItem = hero.equipped?.armor || null;
+  const armorName = (armorItem?.name || '').toLowerCase();
+  let ac = 10 + dex;
+  if (armorItem && armorName) {
+    if (/placas|armadura completa/.test(armorName)) {
+      ac = 18;
+    } else if (/cota de malha|tala|laminada/.test(armorName)) {
+      ac = 16;
+    } else if (/meia armadura|peitoral|brunea|escamas/.test(armorName)) {
+      ac = 14 + Math.min(2, dex);
+    } else if (/couro batido/.test(armorName)) {
+      ac = 12 + dex;
+    } else if (/couro|gib[aã]o|acolchoada/.test(armorName)) {
+      ac = 11 + dex;
+    }
+    if (armorItem.enchantment?.acBonus) {
+      ac += armorItem.enchantment.acBonus;
+    }
+  } else {
+    if (/b[aá]rbar/.test(arch)) ac = 10 + dex + con;
+    else if (/mong/.test(arch)) ac = 10 + dex + wis;
+  }
+
   let atkBonus = 0;
   let weaponDamageDice: DieType = 'd4';
 
-  const equippedValues = Object.values(hero.equipped || {});
-  equippedValues.forEach((item) => {
+  const equippedEntries = Object.entries(hero.equipped || {}) as Array<[SlotKey, InventoryItem | null]>;
+  equippedEntries.forEach(([slot, item]) => {
     if (!item) return;
-    ac += getItemEffectiveAc(item);
+    if (slot === 'offhand' && /escudo/i.test(item.name)) {
+      ac += 2 + (item.enchantment?.acBonus || 0);
+    } else if (slot !== 'armor') {
+      // Non-armor slots only grant AC via explicit enchantment or magical relic bonus (D&D 5.5e)
+      if (item.enchantment?.acBonus) ac += item.enchantment.acBonus;
+      else if (item.rarity !== 'comum' && (slot === 'relic' || item.icon === 'ring')) {
+        ac += Math.min(2, item.ac || 0);
+      }
+    }
     const effAtk = getItemEffectiveAtk(item);
     if (effAtk >= atkBonus && item.damageDice) {
       weaponDamageDice = item.damageDice;

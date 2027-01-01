@@ -109,7 +109,8 @@ export function CharacterAvatarRenderer({
   const hasHelmet = Boolean(equipped.head) && !appearance.hideHelmet;
   const isHood = Boolean(equipped.head && /capuz|chap[eé]u/i.test(equipped.head));
   const hasShield = Boolean(equipped.offhand && /escudo|broquel/i.test(equipped.offhand));
-  const hasSword = Boolean(equipped.melee);
+  const hasStaff = Boolean(equipped.melee && /cajado|bast[aã]o|varinha|foco/i.test(equipped.melee));
+  const hasSword = Boolean(equipped.melee && !hasStaff);
   const hasBow = Boolean(equipped.ranged);
   const isWounded = hpRatio < 0.4;
 
@@ -229,6 +230,14 @@ export function CharacterAvatarRenderer({
           <rect x="44" y="124" width="52" height="8" rx="2" fill="#26170e" stroke={appearance.secondaryColor} strokeWidth="1.2" />
           <rect x="65" y="122" width="10" height="12" rx="1" fill="#e3b34c" />
         </g>
+
+        {/* Cajado Arcano na mão direita (para Magos/Feiticeiros/Druidas) */}
+        {hasStaff && (
+          <g transform="translate(106, 95) rotate(10)">
+            <rect x="0" y="-48" width="5" height="58" rx="2" fill="#5c3a1f" stroke="#2d1a0c" />
+            <circle cx="2.5" cy="-50" r="5" fill="#7ee6ff" stroke="#e3b34c" strokeWidth="1.5" />
+          </g>
+        )}
 
         {/* Espada na mão direita */}
         {hasSword && (
