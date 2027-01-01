@@ -1,3 +1,4 @@
+import { getClassTreeForPreset } from '../data/classTrees';
 import { SLOT_DEFS, computeEquipmentTotals } from '../data/items';
 import { extractGeminiCandidateText, parseAndValidateDMResponse } from './dmSchema';
 import { buildLocalMemorySummary, generateLocalDMResponse } from './localDm';
@@ -29,13 +30,49 @@ function describeEquipmentForPrompt(hero: CampaignState['hero']): string {
   return `Equipado [${eq || 'nada'}] | Mochila [${bag || 'vazia'}]`;
 }
 
-export function buildSystemPrompt(state: CampaignState, settings: Pick<Settings, 'dmStyle' | 'narrativeLength'>): string {
+const LITERARY_REGISTER_INSTRUCTIONS: Record<NonNullable<Settings['literaryRegister']>, string> = {
+  classico: 'Registro literário: Clássico (prosa medieval tradicional, objetiva e atmosférica).',
+  cinematografico: 'Registro literário: Cinematográfico (ritmo ágil, imagens vívidas e enquadramento de cena).',
+  poetico: 'Registro literário: Poético (metáforas elegantes, cadência lírica e lirismo épico).',
+};
+
+export function buildSystemPrompt(
+  state: CampaignState,
+  settings: Pick<Settings, 'dmStyle' | 'narrativeLength' | 'instructorMode' | 'literaryRegister'>,
+): string {
   const { ac, atkBonus } = computeEquipmentTotals(state.hero);
   const enemyLine = state.activeEnemy
     ? `Inimigo ativo em combate: ${state.activeEnemy.name} (PV ${state.activeEnemy.hp}/${state.activeEnemy.maxHp}, CA ${state.activeEnemy.ac}, intenção: ${state.activeEnemy.intent}).`
     : 'Nenhum inimigo ativo no momento.';
   const conditions = state.hero.conditions.map((c) => c.label).join(', ') || 'nenhuma';
   const quests = state.quests.filter((q) => q.status === 'ativa').map((q) => q.title).join(', ') || 'nenhuma';
+
+  // [099] Unlocked Class Tree talents
+  const tree = getClassTreeForPreset(state.hero.presetId);
+  const unlockedTalentNames = (state.hero.unlockedTalents || [])
+    .map((tid) => tree.nodes.find((n) => n.id === tid)?.name)
+    .filter((n): n is string => Boolean(n));
+  const talentsLine =
+    unlockedTalentNames.length > 0
+      ? `Talentos / Habilidades da Árvore de Classe desbloqueados: ${unlockedTalentNames.join(', ')}.`
+      : 'Talentos da Árvore de Classe: nenhum ainda.';
+
+  // [168] Reputation & key decisions memory
+  const rep = state.reputation;
+  const repLine = rep
+    ? `Reputação Moral: Honra ${rep.honra}/100, Astúcia ${rep.astucia}/100, Compaixão ${rep.compaixao}/100, Temor ${rep.temor}/100.`
+    : '';
+  const decisions = (state.decisionsLog || []).slice(-3);
+  const decisionsLine =
+    decisions.length > 0
+      ? `Decisões-chave recentes: ${decisions.map((d) => `${d.title}: "${d.choice}"`).join(' | ')}.`
+      : '';
+
+  // [176] Literary register + [140] Instructor mode
+  const registerLine = LITERARY_REGISTER_INSTRUCTIONS[settings.literaryRegister || 'cinematografico'];
+  const instructorLine = settings.instructorMode
+    ? '\nModo Mestre Instrutor ATIVO: ao final da narração, inclua uma dica curta entre parênteses explicando a regra D20 aplicada.'
+    : '';
 
   const heroIdentityParts = [
     state.hero.race,
@@ -50,19 +87,21 @@ export function buildSystemPrompt(state: CampaignState, settings: Pick<Settings,
   return `Você é o Mestre de RPG de uma aventura solo medieval estilo Fablia e D&D 5e em Português Brasileiro.
 ${DM_STYLE_INSTRUCTIONS[settings.dmStyle]}
 ${LENGTH_INSTRUCTIONS[settings.narrativeLength]}
+${registerLine}${instructorLine}
 Cenário: ${state.title} | Tempo do Dia: ${state.worldTime} | Clima: ${state.weather}.
 Herói: ${state.hero.name} (${heroIdentityParts.join(', ')}, Nível ${state.hero.level}, PV ${state.hero.hp}/${state.hero.maxHp}, CA ${ac}, ATQ +${atkBonus}, Ouro: ${state.hero.currency.gold} PO).${backstoryLine}
 Condições ativas: ${conditions}. Missões ativas: ${quests}.
-${describeEquipmentForPrompt(state.hero)}
+${talentsLine}
+${repLine ? `${repLine}\n` : ''}${decisionsLine ? `${decisionsLine}\n` : ''}${describeEquipmentForPrompt(state.hero)}
 ${enemyLine}
 Memória da Campanha: ${state.memory}.
 
 Regras:
-1. Considere armas/armaduras equipadas, clima, hora do dia e estilo narrativo.
+1. Considere armas/armaduras equipadas, talentos desbloqueados, reputação, clima, hora do dia e estilo narrativo.
 2. Quando o herói encontrar ou receber itens, preencha "itemsAdded" (array de nomes). Quando perder, entregar ou gastar itens narrativamente, preencha "itemsRemoved".
 3. Se houver desafio (e NÃO for mensagem [ROLAGEM D20]), defina "skillCheck": {"stat":"FOR|DES|CON|INT|SAB|CAR","label":"...","dc":5-25,"reason":"...","isCombat":true|false,"skill":"Furtividade|Percepção|Persuasão|Atletismo|Arcanismo|Sobrevivência"}.
 4. Se surgir um inimigo, preencha "enemyEncounter". Use "xpDelta" (0-500), "goldDelta" (-500 a 500) e "hpDelta" (-10 a 10).
-5. Pode usar **negrito** e *itálico* leve em português.
+5. Pode usar **negrito** e *itálico* leve em português. Use "Nome do NPC: \\"fala...\\"" para falas diretas.
 Responda APENAS JSON válido no esquema:
 {"narration":"...","skillCheck":null,"hpDelta":0,"xpDelta":0,"goldDelta":0,"itemsAdded":[],"itemsRemoved":[],"codexEntry":null,"questUpdate":null,"npcMet":null,"enemyEncounter":null,"conditionAdded":null,"weatherChange":null,"memoryUpdate":"...","suggestions":["...","...","..."]}`;
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCampaignState, HERO_PRESETS } from '../data/presets';
 import {
+  buildSystemPrompt,
   callGeminiDM,
   classifyDMError,
   generateLocalDMResponse,
@@ -108,5 +109,25 @@ describe('Mestre Local, Schema Zod e Cliente Gemini (dm.ts)', () => {
     );
     expect(rBoss.nextLocalStage).toBe('boss');
     expect(rBoss.enemyEncounter?.name).toContain('Malakor');
+  });
+
+  it('injeta talentos, registro literário, modo instrutor e decisões no systemPrompt', () => {
+    const base = createCampaignState('general', HERO_PRESETS[0]);
+    base.hero.unlockedTalents = ['arc_base_1'];
+    base.reputation = { honra: 80, astucia: 40, compaixao: 65, temor: 10 };
+    base.decisionsLog = [
+      { id: 'd1', title: 'Ponte', choice: 'Poupou o guarda', timestamp: Date.now(), worldTime: 'Tarde' },
+    ];
+    const prompt = buildSystemPrompt(base, {
+      dmStyle: 'epico',
+      narrativeLength: 'media',
+      instructorMode: true,
+      literaryRegister: 'poetico',
+    });
+    expect(prompt).toContain('Modo Mestre Instrutor ATIVO');
+    expect(prompt).toContain('Poético');
+    expect(prompt).toContain('Honra 80/100');
+    expect(prompt).toContain('Poupou o guarda');
+    expect(prompt).toContain('Talentos');
   });
 });

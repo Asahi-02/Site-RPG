@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import type { KeyDecision } from '../types/expansion';
 import type {
   BestiaryEntry,
   CodexEntry,
@@ -9,7 +10,7 @@ import type {
   QuestStatus,
 } from '../types/rpg';
 
-type CodexTab = 'lore' | 'quests' | 'npcs' | 'bestiary' | 'notes';
+type CodexTab = 'lore' | 'quests' | 'npcs' | 'bestiary' | 'decisions' | 'notes';
 
 interface CodexPanelProps {
   memory: string;
@@ -18,6 +19,7 @@ interface CodexPanelProps {
   npcs: NPC[];
   bestiary: BestiaryEntry[];
   notes: PersonalNote[];
+  decisionsLog?: KeyDecision[];
   onExportSave: () => void;
   onImportSaveFile: (file: File) => void;
   onAddQuest: (title: string, description: string) => void;
@@ -26,6 +28,7 @@ interface CodexPanelProps {
   onAddNote: (title: string, body: string) => void;
   onUpdateNote: (noteId: string, title: string, body: string) => void;
   onDeleteNote: (noteId: string) => void;
+  onAddDecision?: (title: string, choice: string) => void;
 }
 
 const TABS: Array<{ id: CodexTab; label: string }> = [
@@ -33,6 +36,7 @@ const TABS: Array<{ id: CodexTab; label: string }> = [
   { id: 'quests', label: 'Missões' },
   { id: 'npcs', label: 'NPCs' },
   { id: 'bestiary', label: 'Bestiário' },
+  { id: 'decisions', label: 'Decisões' },
   { id: 'notes', label: 'Notas' },
 ];
 
@@ -43,6 +47,7 @@ export function CodexPanel({
   npcs,
   bestiary,
   notes,
+  decisionsLog = [],
   onExportSave,
   onImportSaveFile,
   onAddQuest,
@@ -51,8 +56,11 @@ export function CodexPanel({
   onAddNote,
   onUpdateNote,
   onDeleteNote,
+  onAddDecision,
 }: CodexPanelProps) {
   const [tab, setTab] = useState<CodexTab>('lore');
+  const [decTitle, setDecTitle] = useState('');
+  const [decChoice, setDecChoice] = useState('');
   const [questTitle, setQuestTitle] = useState('');
   const [questDesc, setQuestDesc] = useState('');
   const [npcName, setNpcName] = useState('');
@@ -97,9 +105,14 @@ export function CodexPanel({
   return (
     <section className="ornate-frame flex shrink-0 flex-col gap-3 rounded-md bg-[var(--bg-scroll)] p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-heading text-sm font-bold text-[var(--border-brass-bright)]">
-          Códice do Reino
-        </h3>
+        <div>
+          <span className="font-heading block text-[9.5px] tracking-wider uppercase text-[var(--text-faint)]">
+            Códice / {TABS.find((t) => t.id === tab)?.label}
+          </span>
+          <h3 className="font-heading text-sm font-bold text-[var(--border-brass-bright)]">
+            Códice do Reino
+          </h3>
+        </div>
         <div className="flex flex-wrap gap-1">
           <button
             type="button"
@@ -333,6 +346,64 @@ export function CodexPanel({
             ))
           )}
         </ul>
+      )}
+
+      {tab === 'decisions' && (
+        <div className="flex flex-col gap-2 text-xs">
+          {onAddDecision && (
+            <form
+              className="flex flex-col gap-1.5 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] p-2.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!decTitle.trim() || !decChoice.trim()) return;
+                onAddDecision(decTitle.trim(), decChoice.trim());
+                setDecTitle('');
+                setDecChoice('');
+              }}
+            >
+              <input
+                type="text"
+                value={decTitle}
+                onChange={(e) => setDecTitle(e.target.value)}
+                placeholder="Título da decisão (ex.: Destino do Prisioneiro)"
+                className="rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-2 py-1 text-[11px] text-[var(--text-ink)]"
+              />
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={decChoice}
+                  onChange={(e) => setDecChoice(e.target.value)}
+                  placeholder="O que você decidiu?"
+                  className="min-w-0 flex-1 rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-2 py-1 text-[11px] text-[var(--text-ink)]"
+                />
+                <button
+                  type="submit"
+                  className="font-heading cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)]"
+                >
+                  Registrar
+                </button>
+              </div>
+            </form>
+          )}
+          <ul className="flex flex-col gap-1.5 border-l-2 border-[var(--border-brass)] pl-3">
+            {decisionsLog.length === 0 && (
+              <li className="italic text-[var(--text-faint)]">
+                Nenhuma decisão-chave registrada ainda. Suas escolhas futuras aparecerão aqui e no contexto da IA.
+              </li>
+            )}
+            {decisionsLog.map((d) => (
+              <li key={d.id} className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-2">
+                <strong className="font-heading block text-[11px] text-[var(--border-brass-bright)]">
+                  ⚖ {d.title}
+                </strong>
+                <span className="block text-[11px] text-[var(--text-ink)]">{d.choice}</span>
+                <span className="text-[9.5px] text-[var(--text-faint)]">
+                  {d.worldTime} • {new Date(d.timestamp).toLocaleDateString('pt-BR')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {tab === 'notes' && (

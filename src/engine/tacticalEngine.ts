@@ -481,6 +481,34 @@ export function stepEnemyAI(
     log = `⚠ **${enemy.name} entra na FASE 2** e marca uma área vermelha perigosa no tabuleiro!`;
   }
 
+  // [149] Enemy morale panic when non-boss is low HP and another ally enemy has fallen
+  const fallenEnemyExists =
+    state.enemiesDefeated > 0 || state.tokens.some((t) => t.team === 'enemy' && t.hp <= 0);
+  if (!enemy.isBoss && enemy.hp <= enemy.maxHp * 0.3 && fallenEnemyExists) {
+    enemy.moraleBroken = true;
+    enemy.intent = 'Em Pânico — Recuando!';
+    const reachablePanic = getReachableCells(state, enemy);
+    if (reachablePanic.length > 0) {
+      const farthest = reachablePanic.reduce((a, b) =>
+        chebyshev(b.x, b.y, target.x, target.y) > chebyshev(a.x, a.y, target.x, target.y) ? b : a,
+      );
+      enemy.x = farthest.x;
+      enemy.y = farthest.y;
+    }
+    tokens[enemyIdx] = { ...enemy, hasActed: true };
+    return {
+      state: {
+        ...state,
+        tokens,
+        floatingTexts: [
+          ...floatingTexts,
+          { id: generateId(), x: enemy.x, y: enemy.y, text: 'Pânico!', color: 'info' as const, createdAt: Date.now() },
+        ].slice(-8),
+      },
+      log: `😱 ${enemy.name} entrou em pânico e recuou da luta!`,
+    };
+  }
+
   // Movement by role
   const dist = chebyshev(enemy.x, enemy.y, target.x, target.y);
   const reachable = getReachableCells(state, enemy);
@@ -503,6 +531,39 @@ export function stepEnemyAI(
     }
     enemy.x = best.x;
     enemy.y = best.y;
+  }
+
+  // [150] Hero Overwatch automatic reaction shot when enemy enters hero range
+  const heroIdx = tokens.findIndex((t) => t.id === 'hero' && t.hp > 0);
+  if (heroIdx >= 0 && tokens[heroIdx].overwatch) {
+    const heroTok = tokens[heroIdx];
+    if (chebyshev(heroTok.x, heroTok.y, enemy.x, enemy.y) <= Math.max(1, heroTok.attackRange)) {
+      const owDmg = Math.max(2, rollDie('d6') + 2);
+      enemy.hp = Math.max(0, enemy.hp - owDmg);
+      tokens[heroIdx] = { ...heroTok, overwatch: false };
+      floatingTexts.push({
+        id: generateId(),
+        x: enemy.x,
+        y: enemy.y,
+        text: `Vigília -${owDmg}`,
+        color: 'crit',
+        createdAt: Date.now(),
+      });
+      log += `${log ? ' ' : ''}👁 Vigília disparou! ${heroTok.name} atingiu ${enemy.name} (-${owDmg} PV)!`;
+      if (enemy.hp <= 0) {
+        tokens[enemyIdx] = { ...enemy, hasActed: true };
+        return {
+          state: {
+            ...state,
+            tokens,
+            enemiesDefeated: state.enemiesDefeated + 1,
+            damageDealt: state.damageDealt + owDmg,
+            floatingTexts: floatingTexts.slice(-8),
+          },
+          log: `${log} ☠ ${enemy.name} tombou!`,
+        };
+      }
+    }
   }
 
   // Attack if within range

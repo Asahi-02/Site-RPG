@@ -18,6 +18,7 @@ import { CampView } from './components/camp/CampView';
 import { CityHubView } from './components/city/CityHubView';
 import { WorldAndDungeonMap } from './components/exploration/WorldAndDungeonMap';
 import { AdventurerManualModal } from './components/help/AdventurerManualModal';
+import { ContextualHintBanner, FirstStepsChecklist } from './components/help/ContextualHelpWidget';
 import { PlayablePrologueModal } from './components/help/PlayablePrologueModal';
 import { SpotlightTour } from './components/help/SpotlightTour';
 import { ActionDock } from './components/layout/ActionDock';
@@ -151,6 +152,8 @@ export default function App() {
   const [chapterBanner, setChapterBanner] = useState<string | null>(null);
   const [rareLootReveal, setRareLootReveal] = useState<{ name: string; rarity: string } | null>(null);
   const [levelUpPillar, setLevelUpPillar] = useState(false);
+  const [restTransition, setRestTransition] = useState(false);
+  const [waxSealTitle, setWaxSealTitle] = useState<string | null>(null);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [lastAddedItemId, setLastAddedItemId] = useState<string | null>(null);
@@ -636,6 +639,8 @@ export default function App() {
     setMobileTab('story');
     setView('game');
     const prog = SCENARIO_PROGRESSION[scenarioKey] || SCENARIO_PROGRESSION.general;
+    setWaxSealTitle(prog.chapterTitle);
+    window.setTimeout(() => setWaxSealTitle(null), 1600);
     setChapterBanner(prog.chapterTitle);
     window.setTimeout(() => setChapterBanner(null), 3200);
   };
@@ -1026,11 +1031,25 @@ export default function App() {
               )}
 
               {gameMode === 'camp' ? (
-                <CampView
-                  state={state}
-                  unlockedFrames={meta.unlockedFrames}
-                  onShortRest={() => dispatch({ type: 'REST_SHORT' })}
-                  onLongRest={() => dispatch({ type: 'REST_LONG' })}
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                  <ContextualHintBanner
+                    hintKey="camp"
+                    dismissedHints={meta.dismissedHints}
+                    onDismiss={(k) => {
+                      const next = { ...meta, dismissedHints: Array.from(new Set([...meta.dismissedHints, k])) };
+                      setMeta(next);
+                      saveMetaProfile(next);
+                    }}
+                  />
+                  <CampView
+                    state={state}
+                    unlockedFrames={meta.unlockedFrames}
+                    onShortRest={() => dispatch({ type: 'REST_SHORT' })}
+                    onLongRest={() => {
+                      setRestTransition(true);
+                      window.setTimeout(() => setRestTransition(false), 1200);
+                      dispatch({ type: 'REST_LONG' });
+                    }}
                   onCookBuff={(buffLabel, heal) => {
                     mutateCampaign((prev) => ({
                       ...prev,
@@ -1111,8 +1130,19 @@ export default function App() {
                   }}
                   onReturnExploration={() => setGameMode('exploration')}
                 />
+                </div>
               ) : gameMode === 'city' ? (
-                <CityHubView
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                  <ContextualHintBanner
+                    hintKey="city"
+                    dismissedHints={meta.dismissedHints}
+                    onDismiss={(k) => {
+                      const next = { ...meta, dismissedHints: Array.from(new Set([...meta.dismissedHints, k])) };
+                      setMeta(next);
+                      saveMetaProfile(next);
+                    }}
+                  />
+                  <CityHubView
                   state={state}
                   villageLevel={meta.villageLevel}
                   onSpendGold={(amount) => {
@@ -1195,6 +1225,58 @@ export default function App() {
                     saveMetaProfile(nextMeta);
                   }}
                   onTavernWin={() => persistMeta(incrementAchievementProgress(meta, 'tavern_win', 1))}
+                  onUpgradeItem={(itemId) => {
+                    mutateCampaign((prev) => {
+                      const nextEq = { ...prev.hero.equipped };
+                      (Object.keys(nextEq) as SlotKey[]).forEach((slot) => {
+                        const it = nextEq[slot];
+                        if (it?.id === itemId) {
+                          const isArmor = it.ac > 0 && it.atk === 0;
+                          nextEq[slot] = {
+                            ...it,
+                            atk: isArmor ? it.atk : it.atk + 1,
+                            ac: isArmor ? it.ac + 1 : it.ac,
+                            name: /\+\d/.test(it.name) ? it.name.replace(/\+(\d)/, (_, n) => `+${Math.min(3, Number(n) + 1)}`) : `${it.name} +1`,
+                          };
+                        }
+                      });
+                      return { ...prev, hero: { ...prev.hero, equipped: nextEq } };
+                    });
+                  }}
+                  onExpandBag={(capacity) => {
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      hero: { ...prev.hero, bagCapacity: capacity },
+                    }));
+                  }}
+                  onBuybackItem={(item, price) => {
+                    if (stateRef.current.hero.currency.gold < price) {
+                      pushToast('warning', 'Ouro Insuficiente', `Recompra custa ${price} PO.`);
+                      return;
+                    }
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      buyback: (prev.buyback || []).filter((b) => b.id !== item.id),
+                      hero: {
+                        ...prev.hero,
+                        currency: { ...prev.hero.currency, gold: prev.hero.currency.gold - price },
+                        backpack: [...prev.hero.backpack, item],
+                      },
+                    }));
+                    pushToast('success', 'Item Recomprado', `${item.name} voltou para a mochila.`);
+                  }}
+                  onTurnInTrophy={(trophyName) => {
+                    mutateCampaign((prev) => ({
+                      ...prev,
+                      trophies: (prev.trophies || []).filter((t) => t !== trophyName),
+                      hero: {
+                        ...prev.hero,
+                        xp: prev.hero.xp + 60,
+                        currency: { ...prev.hero.currency, gold: prev.hero.currency.gold + 45 },
+                      },
+                    }));
+                    pushToast('success', 'Troféu Entregue!', `${trophyName} trocado por +45 PO e +60 XP.`);
+                  }}
                   onReturnExploration={() => setGameMode('exploration')}
                   onLogMessage={(text) =>
                     mutateCampaign((prev) => ({
@@ -1203,8 +1285,18 @@ export default function App() {
                     }))
                   }
                 />
+                </div>
               ) : gameMode === 'tactical' && tacticalBattle ? (
                 <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                  <ContextualHintBanner
+                    hintKey="tactical"
+                    dismissedHints={meta.dismissedHints}
+                    onDismiss={(k) => {
+                      const next = { ...meta, dismissedHints: Array.from(new Set([...meta.dismissedHints, k])) };
+                      setMeta(next);
+                      saveMetaProfile(next);
+                    }}
+                  />
                   {combatViewMode !== 'narrative' && (
                     <TacticalArena
                       battle={tacticalBattle}
@@ -1312,6 +1404,48 @@ export default function App() {
                         };
                       })
                     }
+                    onStartSkillChallenge={() =>
+                      mutateCampaign((prev) => ({
+                        ...prev,
+                        activeSkillChallenge: {
+                          id: generateId(),
+                          title: 'Cena de Tensão',
+                          successes: 0,
+                          failures: 0,
+                          requiredSuccesses: 3,
+                          maxFailures: 2,
+                          active: true,
+                        },
+                      }))
+                    }
+                    onResolveSkillChallengeStep={(success) =>
+                      mutateCampaign((prev) => {
+                        const sc = prev.activeSkillChallenge;
+                        if (!sc) return prev;
+                        const s = sc.successes + (success ? 1 : 0);
+                        const f = sc.failures + (success ? 0 : 1);
+                        const done = s >= sc.requiredSuccesses || f >= sc.maxFailures;
+                        const won = s >= sc.requiredSuccesses;
+                        return {
+                          ...prev,
+                          activeSkillChallenge: done ? null : { ...sc, successes: s, failures: f },
+                          hero: won ? { ...prev.hero, xp: prev.hero.xp + 40 } : prev.hero,
+                          messages: done
+                            ? [
+                                ...prev.messages,
+                                {
+                                  id: generateId(),
+                                  role: 'system',
+                                  text: won
+                                    ? '🏆 Cena de Tensão vencida! (+40 XP)'
+                                    : '⚠ Cena de Tensão perdida! As consequências recaem sobre você.',
+                                  timestamp: Date.now(),
+                                },
+                              ]
+                            : prev.messages,
+                        };
+                      })
+                    }
                   />
                   <NarrativePanelExtras
                     reputation={{
@@ -1401,13 +1535,25 @@ export default function App() {
                           dispatch({ type: 'EDIT_FORGED_ITEM', itemId, isEquipped, name, desc, slot })
                         }
                         onOpenMerchant={() => setGameMode('city')}
+                        onChangeAmmo={(activeAmmo) =>
+                          mutateCampaign((prev) => ({ ...prev, hero: { ...prev.hero, activeAmmo } }))
+                        }
                         inCombat={Boolean(state.activeEnemy)}
                       />
                     </div>
                   )}
 
                   {(sideTab === 'tree' || mobileTab === 'tree') && (
-                    <div className={`${sideTab === 'tree' ? 'block' : 'hidden lg:hidden'} ${mobileTab === 'tree' ? '!block' : ''}`}>
+                    <div className={`space-y-2 ${sideTab === 'tree' ? 'block' : 'hidden lg:hidden'} ${mobileTab === 'tree' ? '!block' : ''}`}>
+                      <ContextualHintBanner
+                        hintKey="tree"
+                        dismissedHints={meta.dismissedHints}
+                        onDismiss={(k) => {
+                          const next = { ...meta, dismissedHints: Array.from(new Set([...meta.dismissedHints, k])) };
+                          setMeta(next);
+                          saveMetaProfile(next);
+                        }}
+                      />
                       <ClassTreePanel
                         presetId={state.hero.presetId}
                         heroLevel={state.hero.level}
@@ -1454,6 +1600,7 @@ export default function App() {
                         npcs={state.npcs}
                         bestiary={state.bestiary}
                         notes={state.notes}
+                        decisionsLog={state.decisionsLog}
                         onExportSave={() => exportCampaignAsJson(state)}
                         onImportSaveFile={handleImportSaveFile}
                         onAddQuest={(title, description) => dispatch({ type: 'ADD_QUEST', title, description })}
@@ -1462,6 +1609,15 @@ export default function App() {
                         onAddNote={(title, body) => dispatch({ type: 'ADD_NOTE', title, body })}
                         onUpdateNote={(noteId, title, body) => dispatch({ type: 'UPDATE_NOTE', noteId, title, body })}
                         onDeleteNote={(noteId) => dispatch({ type: 'DELETE_NOTE', noteId })}
+                        onAddDecision={(title, choice) =>
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            decisionsLog: [
+                              { id: generateId(), title, choice, timestamp: Date.now(), worldTime: prev.worldTime },
+                              ...(prev.decisionsLog || []),
+                            ],
+                          }))
+                        }
                       />
                     </div>
                   )}
@@ -1490,6 +1646,7 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                <FirstStepsChecklist checklist={meta.tutorialChecklist} />
               </aside>
             )}
           </main>
@@ -1548,6 +1705,8 @@ export default function App() {
         chapterBanner={chapterBanner}
         rareLootReveal={rareLootReveal}
         levelUpPillar={levelUpPillar}
+        restTransition={restTransition}
+        waxSealTitle={waxSealTitle}
         onDismissBanner={() => {
           setBossBanner(null);
           setRareLootReveal(null);

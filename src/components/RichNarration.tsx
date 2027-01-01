@@ -1,10 +1,32 @@
 import { Fragment, useEffect, useState } from 'react';
+import { GLOSSARY_TERMS } from '../data/achievements';
 
 interface RichNarrationProps {
   text: string;
   typewriter?: boolean;
   onFinishTyping?: () => void;
   highlightQuery?: string;
+}
+
+const GLOSSARY_KEYS = Object.keys(GLOSSARY_TERMS);
+const GLOSSARY_REGEX = new RegExp(`\\b(${GLOSSARY_KEYS.join('|')})\\b`, 'g');
+
+function highlightGlossary(text: string, highlightQuery?: string) {
+  const parts = text.split(GLOSSARY_REGEX);
+  return parts.map((chunk, idx) => {
+    if (GLOSSARY_TERMS[chunk]) {
+      return (
+        <abbr
+          key={`g-${idx}`}
+          title={`${chunk}: ${GLOSSARY_TERMS[chunk]}`}
+          className="cursor-help border-b border-dotted border-[var(--border-brass-bright)] no-underline"
+        >
+          {highlightQuery ? highlightText(chunk, highlightQuery) : chunk}
+        </abbr>
+      );
+    }
+    return <Fragment key={`t-${idx}`}>{highlightText(chunk, highlightQuery)}</Fragment>;
+  });
 }
 
 function renderInlineMarkdown(line: string, highlightQuery?: string) {
@@ -17,14 +39,14 @@ function renderInlineMarkdown(line: string, highlightQuery?: string) {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong key={idx} className="font-bold text-[var(--border-brass-bright)]">
-          {highlightText(part.slice(2, -2), highlightQuery)}
+          {highlightGlossary(part.slice(2, -2), highlightQuery)}
         </strong>
       );
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
       return (
         <em key={idx} className="italic text-[var(--text-sub)]">
-          {highlightText(part.slice(1, -1), highlightQuery)}
+          {highlightGlossary(part.slice(1, -1), highlightQuery)}
         </em>
       );
     }
@@ -37,11 +59,11 @@ function renderInlineMarkdown(line: string, highlightQuery?: string) {
           key={idx}
           className="rounded-xs bg-[var(--bg-inset)]/70 px-1 italic text-[var(--text-ink)]"
         >
-          {highlightText(part, highlightQuery)}
+          {highlightGlossary(part, highlightQuery)}
         </span>
       );
     }
-    return <Fragment key={idx}>{highlightText(part, highlightQuery)}</Fragment>;
+    return <Fragment key={idx}>{highlightGlossary(part, highlightQuery)}</Fragment>;
   });
 }
 

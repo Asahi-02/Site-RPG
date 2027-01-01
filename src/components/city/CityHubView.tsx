@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CRAFTING_RECIPES, ITEM_SETS, MATERIAL_CATALOG, RUNES_CATALOG } from '../../data/crafting';
+import { BAG_EXPANSION_TIERS, CRAFTING_RECIPES, ITEM_SETS, MATERIAL_CATALOG, RUNES_CATALOG } from '../../data/crafting';
 import { INITIAL_CONTRACTS, INITIAL_FACTIONS, TAVERN_RUMORS } from '../../data/worldContent';
 import { statMod } from '../../data/items';
 import { rollDie } from '../../data/rules';
@@ -18,6 +18,10 @@ interface CityHubViewProps {
   onRespecTalents: () => void;
   onInvestVillage: () => void;
   onTavernWin: () => void;
+  onUpgradeItem?: (itemId: string) => void;
+  onExpandBag?: (capacity: number, costGold: number) => void;
+  onBuybackItem?: (item: InventoryItem, price: number) => void;
+  onTurnInTrophy?: (trophyName: string) => void;
   onReturnExploration: () => void;
   onLogMessage: (text: string) => void;
 }
@@ -35,16 +39,36 @@ export function CityHubView({
   onRespecTalents,
   onInvestVillage,
   onTavernWin,
+  onUpgradeItem,
+  onExpandBag,
+  onBuybackItem,
+  onTurnInTrophy,
   onReturnExploration,
   onLogMessage,
 }: CityHubViewProps) {
-  const [tab, setTab] = useState<'tavern' | 'forge' | 'alchemy' | 'contracts' | 'temple'>('tavern');
+  const [tab, setTab] = useState<'tavern' | 'forge' | 'alchemy' | 'market' | 'contracts' | 'temple'>('tavern');
   const [wager, setWager] = useState(10);
   const [diceMsg, setDiceMsg] = useState<string | null>(null);
   const [contracts, setContracts] = useState(INITIAL_CONTRACTS);
   const [discountPct, setDiscountPct] = useState(0);
   const [cityNotice, setCityNotice] = useState<string | null>(null);
   const [loanDebt, setLoanDebt] = useState(state.loanBalance || 0);
+  const [cart, setCart] = useState<Array<{ id: string; name: string; cost: number }>>([]);
+  const [barterItemId, setBarterItemId] = useState<string>('');
+  const [auctionBid, setAuctionBid] = useState(45);
+  const [auctionWon, setAuctionWon] = useState(false);
+
+  const marketCatalog = [
+    { id: 'mkt_pot', name: 'Poção de Cura Simples', cost: 15 },
+    { id: 'mkt_elixir', name: 'Elixir Maior de Vitalidade', cost: 32 },
+    { id: 'mkt_antidote', name: 'Antídoto Herbal', cost: 12 },
+    { id: 'mkt_stone', name: 'Pedra de Amolar', cost: 14 },
+    { id: 'mkt_ring', name: 'Anel do Guardião', cost: 75 },
+  ];
+  const buybackItems = state.buyback || [];
+  const trophies = state.trophies || [];
+  const curBagCap = state.hero.bagCapacity || 12;
+  const nextBagTier = BAG_EXPANSION_TIERS.find((t) => t.capacity > curBagCap) || null;
 
   const materials = state.materials || {};
   const isNight = state.worldTime === 'Noite' || state.worldTime === 'Crepúsculo';
@@ -140,6 +164,7 @@ export function CityHubView({
           { id: 'tavern' as const, label: '🍺 Taverna & Dados' },
           { id: 'forge' as const, label: '⚒ Ferreiro & Runas' },
           { id: 'alchemy' as const, label: '⚗ Alquimista' },
+          { id: 'market' as const, label: '🛒 Mercado & Leilão' },
           { id: 'contracts' as const, label: '📜 Contratos & Facções' },
           { id: 'temple' as const, label: '⛪ Templo & Banco' },
         ].map((t) => (
@@ -287,8 +312,41 @@ export function CityHubView({
 
           <section className="rounded-md border border-[var(--border-faint)] bg-[var(--bg-inset)] p-3 text-xs">
             <h4 className="font-heading mb-1.5 font-bold uppercase text-[var(--border-brass-bright)]">
-              Desmontar Itens & Conjuntos Ativos
+              Aprimorar (+1/+2/+3) • Expandir Mochila • Desmontar
             </h4>
+            <div className="mb-2.5 flex flex-wrap gap-1.5">
+              {equippedItems.slice(0, 4).map((item) => (
+                <button
+                  key={`upg-${item.id}`}
+                  type="button"
+                  disabled={!onUpgradeItem || (materials['Ferro Bruto'] || 0) < 1}
+                  onClick={() => {
+                    if (onSpendGold(25, `Aprimorar ${item.name}`)) {
+                      onConsumeMaterial('Ferro Bruto', 1);
+                      onUpgradeItem?.(item.id);
+                      notify(`⚒ ${item.name} aprimorado (+1 ATQ/CA)!`);
+                    }
+                  }}
+                  className="cursor-pointer rounded border border-amber-500/50 bg-amber-950/30 px-2 py-1 text-[10px] font-bold text-amber-200 disabled:opacity-40"
+                >
+                  ⬆ {item.name} (25 PO + 1 Ferro)
+                </button>
+              ))}
+              {nextBagTier && onExpandBag && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onSpendGold(nextBagTier.costGold, `Expandir para ${nextBagTier.label}`)) {
+                      onExpandBag(nextBagTier.capacity, nextBagTier.costGold);
+                      notify(`🎒 ${nextBagTier.label} adquirida (${nextBagTier.capacity} espaços)!`);
+                    }
+                  }}
+                  className="cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/35 px-2.5 py-1 text-[10px] font-bold text-emerald-200"
+                >
+                  🎒 {nextBagTier.label} ({nextBagTier.capacity} esp. • {nextBagTier.costGold} PO)
+                </button>
+              )}
+            </div>
             <div className="mb-2 flex flex-wrap gap-1.5">
               {state.hero.backpack.slice(0, 6).map((item) => (
                 <button
@@ -307,6 +365,142 @@ export function CityHubView({
                   Conjunto {s.name}: 2p ({s.bonus2})
                 </span>
               ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {tab === 'market' && (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-xs">
+          <section className="flex flex-col gap-2 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3">
+            <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+              🛒 Carrinho & Escambo (Desconto: {discountPct}%)
+            </h4>
+            {marketCatalog.map((m) => (
+              <div key={m.id} className="flex items-center justify-between rounded bg-[var(--bg-scroll)] px-2.5 py-1.5">
+                <span>{m.name} — <strong className="text-amber-300">{m.cost} PO</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setCart((c) => [...c, m])}
+                  className="cursor-pointer rounded border border-[var(--border-brass)] px-2 py-0.5 text-[10px] text-[var(--border-brass-bright)]"
+                >
+                  + Carrinho
+                </button>
+              </div>
+            ))}
+            <div className="mt-1 flex flex-wrap items-center gap-2 rounded border border-[var(--border-faint)] bg-black/25 p-2">
+              <select
+                value={barterItemId}
+                aria-label="Item para escambo"
+                onChange={(e) => setBarterItemId(e.target.value)}
+                className="min-w-0 flex-1 rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-2 py-1 text-[10px] text-[var(--text-ink)]"
+              >
+                <option value="">Sem escambo</option>
+                {state.hero.backpack.map((it) => (
+                  <option key={it.id} value={it.id}>
+                    Trocar {it.name} (-{Math.max(4, Math.floor(it.value * 0.5))} PO)
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={cart.length === 0}
+                onClick={() => {
+                  const gross = cart.reduce((acc, x) => acc + x.cost, 0);
+                  const discounted = Math.round(gross * (1 - discountPct / 100));
+                  const barterItem = state.hero.backpack.find((b) => b.id === barterItemId);
+                  const barterCredit = barterItem ? Math.max(4, Math.floor(barterItem.value * 0.5)) : 0;
+                  const total = Math.max(0, discounted - barterCredit);
+                  if (total === 0 || onSpendGold(total, 'Compra no Carrinho')) {
+                    if (barterItem) onDismantleItem(barterItem);
+                    cart.forEach((item) => onAddCraftedItem(item.name, 1));
+                    setCart([]);
+                    setBarterItemId('');
+                    notify(`🛒 Compra concluída (${total} PO após desconto/escambo)!`);
+                  }
+                }}
+                className="font-heading cursor-pointer rounded bg-[var(--gold-primary)] px-3 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)] disabled:opacity-40"
+              >
+                Finalizar ({cart.length})
+              </button>
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-2.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3">
+            <div>
+              <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+                🔨 Leilão de Relíquias
+              </h4>
+              <p className="text-[11px] text-[var(--text-sub)]">
+                Lote atual: <strong>Lâmina Rúnica de Valedor (Rara)</strong>
+              </p>
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  type="number"
+                  min={45}
+                  value={auctionBid}
+                  onChange={(e) => setAuctionBid(Math.max(45, Number(e.target.value) || 45))}
+                  className="w-20 rounded border border-[var(--border-brass)] bg-[var(--bg-scroll)] px-2 py-1 text-center font-bold text-amber-300"
+                />
+                <button
+                  type="button"
+                  disabled={auctionWon}
+                  onClick={() => {
+                    if (onSpendGold(auctionBid, 'Lance do Leilão')) {
+                      onAddCraftedItem('Lâmina Rúnica de Valedor', 1);
+                      setAuctionWon(true);
+                      notify(`🔨 Martelo batido! Você arrematou a Lâmina Rúnica por ${auctionBid} PO!`);
+                    }
+                  }}
+                  className="font-heading cursor-pointer rounded bg-amber-500 px-3 py-1 text-[10px] font-bold uppercase text-black disabled:opacity-40"
+                >
+                  {auctionWon ? 'Arrematada!' : 'Dar Lance'}
+                </button>
+              </div>
+            </div>
+
+            <div className="border-t border-[var(--border-faint)] pt-2">
+              <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+                ↶ Recompra (Buyback) ({buybackItems.length})
+              </h4>
+              {buybackItems.length === 0 ? (
+                <p className="text-[10.5px] italic text-[var(--text-faint)]">Nenhum item vendido nesta visita.</p>
+              ) : (
+                buybackItems.slice(0, 3).map((it) => (
+                  <div key={it.id} className="mt-1 flex items-center justify-between rounded bg-[var(--bg-scroll)] px-2 py-1">
+                    <span>{it.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => onBuybackItem?.(it, Math.max(5, Math.floor(it.value * 0.5)))}
+                      className="cursor-pointer rounded border border-emerald-500/60 px-2 py-0.5 text-[10px] text-emerald-300"
+                    >
+                      Recomprar ({Math.max(5, Math.floor(it.value * 0.5))} PO)
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="border-t border-[var(--border-faint)] pt-2">
+              <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
+                ☠ Troféus de Chefe ({trophies.length})
+              </h4>
+              {trophies.length === 0 ? (
+                <p className="text-[10.5px] italic text-[var(--text-faint)]">Derrote chefes para trocar troféus por 45 PO.</p>
+              ) : (
+                trophies.map((tr) => (
+                  <div key={tr} className="mt-1 flex items-center justify-between rounded bg-[var(--bg-scroll)] px-2 py-1">
+                    <span>{tr}</span>
+                    <button
+                      type="button"
+                      onClick={() => onTurnInTrophy?.(tr)}
+                      className="cursor-pointer rounded bg-[var(--gold-primary)] px-2 py-0.5 text-[10px] font-bold text-[var(--gold-ink)]"
+                    >
+                      Entregar (+45 PO)
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </section>
         </div>

@@ -7,6 +7,7 @@ interface BackpackGridProps {
   backpack: InventoryItem[];
   selectedItemId: string | null;
   lastAddedItemId: string | null;
+  bagCapacity?: number;
   onSelectItem: (itemId: string) => void;
 }
 
@@ -70,11 +71,12 @@ export function BackpackGrid({
   backpack,
   selectedItemId,
   lastAddedItemId,
+  bagCapacity = MAX_BAG_SLOTS,
   onSelectItem,
 }: BackpackGridProps) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {Array.from({ length: MAX_BAG_SLOTS }).map((_, idx) => {
+      {Array.from({ length: bagCapacity }).map((_, idx) => {
         const item = backpack[idx];
         if (!item) {
           return (

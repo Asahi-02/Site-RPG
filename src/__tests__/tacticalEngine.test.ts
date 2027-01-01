@@ -99,4 +99,36 @@ describe('Motor Tático Top-Down (10×8)', () => {
     expect(updatedBoss.bossPhase).toBe(2);
     expect(res.state.telegraphedZones.length).toBeGreaterThan(0);
   });
+
+  it('ativa pânico por moral baixa e disparo automático de Vigília (Overwatch)', () => {
+    const hero = createCampaignState('general', HERO_PRESETS[0]).hero;
+    const enemy = {
+      id: 'en_morale',
+      name: 'Bandido Medroso',
+      hp: 3,
+      maxHp: 20,
+      ac: 12,
+      intent: 'Ataque',
+      damageDice: 'd6' as const,
+      atkBonus: 2,
+      xpReward: 20,
+      goldReward: 10,
+    };
+    const battle = createTacticalBattle(hero, enemy, 'road');
+    battle.enemiesDefeated = 1;
+    const panicRes = stepEnemyAI(battle, 'en_morale');
+    const afterEnemy = panicRes.state.tokens.find((t) => t.id === 'en_morale')!;
+    expect(afterEnemy.moraleBroken).toBe(true);
+
+    // Overwatch test
+    const battle2 = createTacticalBattle(hero, { ...enemy, id: 'en_ow', hp: 18, maxHp: 18 }, 'road');
+    const heroTok = battle2.tokens.find((t) => t.id === 'hero')!;
+    heroTok.overwatch = true;
+    heroTok.attackRange = 5;
+    const enTok = battle2.tokens.find((t) => t.id === 'en_ow')!;
+    enTok.x = 4;
+    enTok.y = 4;
+    const owRes = stepEnemyAI(battle2, 'en_ow');
+    expect(owRes.log).toMatch(/Vigília/);
+  });
 });

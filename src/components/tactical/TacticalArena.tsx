@@ -132,6 +132,7 @@ export function TacticalArena({
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [photoMode, setPhotoMode] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [showEnemyTurnBanner, setShowEnemyTurnBanner] = useState(false);
   const [hitStop, setHitStop] = useState(false);
   const [critZoom, setCritZoom] = useState(false);
@@ -501,6 +502,7 @@ export function TacticalArena({
     const logs: string[] = [];
 
     // Trigger telegraphed zones countdown
+    const heroBefore = working.tokens.find((t) => t.id === 'hero')?.hp ?? 0;
     const remainingZones = [];
     for (const z of working.telegraphedZones) {
       if (z.turnsUntilImpact <= 1) {
@@ -518,12 +520,70 @@ export function TacticalArena({
     }
     working.telegraphedZones = remainingZones;
 
+    // [156] Spawn reinforcement wave when countdown reaches 0
+    if (working.reinforcementTurns && working.reinforcementTurns - working.round + 1 <= 0) {
+      const occupied = new Set(working.tokens.filter((t) => t.hp > 0).map((t) => `${t.x},${t.y}`));
+      const spawnCoords = [
+        { x: working.width - 1, y: 1 },
+        { x: working.width - 1, y: 6 },
+        { x: working.width - 2, y: 0 },
+      ].find((c) => !occupied.has(`${c.x},${c.y}`));
+      if (spawnCoords) {
+        const newId = generateId();
+        working.tokens = [
+          ...working.tokens,
+          {
+            id: newId,
+            name: 'Reforço Inimigo',
+            team: 'enemy',
+            role: 'scout',
+            x: spawnCoords.x,
+            y: spawnCoords.y,
+            hp: 10,
+            maxHp: 10,
+            tempHp: 0,
+            ac: 12,
+            atkBonus: 2,
+            damageDice: 'd6',
+            element: 'perfurante',
+            moveRange: 3,
+            moveLeft: 3,
+            attackRange: 1,
+            hasActed: false,
+            initiative: 10,
+            intent: 'Investida de flanco',
+            resistances: [],
+            weaknesses: [],
+            prone: false,
+            overwatch: false,
+            moraleBroken: false,
+            statuses: [],
+          },
+        ];
+        working.turnOrder = [...working.turnOrder, newId];
+        logs.push('📯 Um Reforço Inimigo surgiu na borda da arena!');
+      }
+      working.reinforcementTurns = undefined;
+    }
+
     // Step each alive enemy AI
     const enemies = working.tokens.filter((t) => t.team === 'enemy' && t.hp > 0);
     for (const en of enemies) {
       const res = stepEnemyAI(working, en.id);
       working = res.state;
       if (res.log) logs.push(res.log);
+    }
+
+    // [152] Concentration check if hero took damage while buff/overwatch active
+    const heroAfter = working.tokens.find((t) => t.id === 'hero');
+    if (heroAfter && heroAfter.hp < heroBefore && (heroAfter.overwatch || heroAfter.statuses.length > 0)) {
+      const concRoll = rollDie('d20') + 1;
+      if (concRoll >= 10) {
+        logs.push(`🧠 Concentração mantida (CON ${concRoll} vs CD 10)!`);
+      } else {
+        working.tokens = working.tokens.map((t) => (t.id === 'hero' ? { ...t, overwatch: false } : t));
+        logs.push(`💥 Concentração quebrada (${concRoll} vs CD 10)!`);
+      }
     }
 
     // Reset hero turn
@@ -617,7 +677,21 @@ export function TacticalArena({
             >
               📷
             </button>
+            <button
+              type="button"
+              onClick={() => setShowHelp((h) => !h)}
+              className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-0.5 text-[10px] font-bold text-[var(--border-brass-bright)]"
+              title="Ajuda rápida da Arena Tática"
+            >
+              ?
+            </button>
           </div>
+        </div>
+      )}
+
+      {!photoMode && showHelp && (
+        <div className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3 py-2 text-[11px] text-[var(--text-sub)]">
+          <strong className="text-[var(--border-brass-bright)]">Como jogar na Arena:</strong> Casas <strong>azuis</strong> = movimento. Clique em inimigo no alcance para atacar. Pilares dão <strong>+2 CA</strong> (Cobertura). Cercar o inimigo dá <strong>Flanqueio (+2 ATQ)</strong>. Setas tracejadas vermelhas indicam a intenção inimiga.
         </div>
       )}
 
@@ -768,26 +842,40 @@ export function TacticalArena({
             })}
           </div>
 
-          {/* Projéteis SVG */}
-          {projectiles.length > 0 && (
-            <svg
-              viewBox={`0 0 ${battle.width * 56} ${battle.height * 56}`}
-              className="pointer-events-none absolute inset-0 h-full w-full"
-            >
-              {projectiles.map((p) => (
-                <line
-                  key={p.id}
-                  x1={p.x1 * 56 + 27}
-                  y1={p.y1 * 56 + 27}
-                  x2={p.x2 * 56 + 27}
-                  y2={p.y2 * 56 + 27}
-                  stroke={p.color}
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                />
-              ))}
-            </svg>
-          )}
+          {/* [030] Setas tracejadas de intenção inimiga + Projéteis SVG */}
+          <svg
+            viewBox={`0 0 ${battle.width * 56} ${battle.height * 56}`}
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          >
+            {heroToken &&
+              heroToken.hp > 0 &&
+              battle.tokens
+                .filter((t) => t.team === 'enemy' && t.hp > 0 && !t.moraleBroken)
+                .map((en) => (
+                  <line
+                    key={`intent-${en.id}`}
+                    x1={en.x * 56 + 27}
+                    y1={en.y * 56 + 27}
+                    x2={heroToken.x * 56 + 27}
+                    y2={heroToken.y * 56 + 27}
+                    stroke="rgba(244,63,94,0.38)"
+                    strokeWidth="2"
+                    strokeDasharray="5 5"
+                  />
+                ))}
+            {projectiles.map((p) => (
+              <line
+                key={p.id}
+                x1={p.x1 * 56 + 27}
+                y1={p.y1 * 56 + 27}
+                x2={p.x2 * 56 + 27}
+                y2={p.y2 * 56 + 27}
+                stroke={p.color}
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+            ))}
+          </svg>
 
           {/* Números Flutuantes */}
           {battle.floatingTexts.map((ft) => (
@@ -853,6 +941,72 @@ export function TacticalArena({
             >
               Disparada
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!heroToken) return;
+                const tokens = battle.tokens.map((t) =>
+                  t.id === 'hero' ? { ...t, moveLeft: t.moveLeft + 2 } : t,
+                );
+                onUpdateBattle({ ...battle, tokens }, `👣 ${heroToken.name} usou Recuar/Desengajar com segurança (+2 casas).`);
+              }}
+              className="font-heading cursor-pointer rounded border border-emerald-500/50 bg-[var(--bg-inset)] px-2 py-1 text-[10px] text-emerald-200"
+            >
+              Recuar
+            </button>
+
+            <button
+              type="button"
+              disabled={!heroToken || heroToken.hasActed}
+              onClick={() => {
+                if (!heroToken) return;
+                const tokens = battle.tokens.map((t) =>
+                  t.id === 'hero' ? { ...t, overwatch: true, hasActed: true } : t,
+                );
+                onUpdateBattle({ ...battle, tokens }, `👁 ${heroToken.name} entrou em Vigília (Overwatch)!`);
+              }}
+              className="font-heading cursor-pointer rounded border border-amber-500/50 bg-[var(--bg-inset)] px-2 py-1 text-[10px] text-amber-200 disabled:opacity-40"
+            >
+              {heroToken?.overwatch ? '👁 Vigília Ativa' : '👁 Vigília'}
+            </button>
+
+            {!battle.reactionUsed && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!heroToken) return;
+                    const tokens = battle.tokens.map((t) =>
+                      t.id === 'hero' ? { ...t, tempHp: t.tempHp + 4 } : t,
+                    );
+                    onUpdateBattle(
+                      { ...battle, tokens, reactionUsed: true },
+                      `🛡 Reação: ${heroToken.name} usou Aparar (+4 PV Temporários / +3 CA)!`,
+                    );
+                  }}
+                  className="font-heading cursor-pointer rounded border border-indigo-400/60 bg-indigo-950/40 px-2 py-1 text-[10px] text-indigo-200"
+                >
+                  🛡 Aparar (Reação)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!heroToken) return;
+                    const tokens = battle.tokens.map((t) =>
+                      t.id === 'hero' ? { ...t, tempHp: t.tempHp + 2, moveLeft: t.moveLeft + 1 } : t,
+                    );
+                    onUpdateBattle(
+                      { ...battle, tokens, reactionUsed: true },
+                      `💨 Reação: ${heroToken.name} usou Esquiva Ágil!`,
+                    );
+                  }}
+                  className="font-heading cursor-pointer rounded border border-teal-400/60 bg-teal-950/40 px-2 py-1 text-[10px] text-teal-200"
+                >
+                  Esquiva
+                </button>
+              </>
+            )}
 
             <select
               value={battle.stance}

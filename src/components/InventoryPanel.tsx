@@ -7,6 +7,8 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
+import { AMMO_TYPES } from '../data/crafting';
+import type { AmmoType } from '../types/expansion';
 import {
   MAX_BAG_SLOTS,
   computeEquipmentTotals,
@@ -43,6 +45,7 @@ interface InventoryPanelProps {
     slot?: SlotKey,
   ) => void;
   onOpenMerchant: () => void;
+  onChangeAmmo?: (ammo: AmmoType) => void;
   inCombat: boolean;
 }
 
@@ -59,10 +62,12 @@ export function InventoryPanel({
   onSharpenItem,
   onEditForgedItem,
   onOpenMerchant,
+  onChangeAmmo,
   inCombat,
 }: InventoryPanelProps) {
   const [selection, setSelection] = useState<InspectorSelection>(null);
   const [armoryOpen, setArmoryOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [forgeInput, setForgeInput] = useState('');
   const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'value' | 'name'>('default');
   const [filterKind, setFilterKind] = useState<'all' | 'equip' | 'consumable'>('all');
@@ -138,10 +143,26 @@ export function InventoryPanel({
         <h3 className="font-heading text-sm font-bold text-[var(--border-brass-bright)]">
           ❖ Equipamento & Inventário
         </h3>
-        <span className="font-heading rounded-full border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--border-brass-bright)]">
-          CA {ac} • ATQ {fmtMod(atkBonus)}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setHelpOpen((h) => !h)}
+            title="Ajuda rápida do Inventário"
+            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-0.5 text-[10px] font-bold text-[var(--border-brass-bright)]"
+          >
+            ?
+          </button>
+          <span className="font-heading rounded-full border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--border-brass-bright)]">
+            CA {ac} • ATQ {fmtMod(atkBonus)}
+          </span>
+        </div>
       </div>
+
+      {helpOpen && (
+        <div className="rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[11px] text-[var(--text-sub)]">
+          Clique ou arraste itens da mochila para um slot compatível. Use o botão direito para menu rápido. Expanda a mochila no Ferreiro da Cidade!
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2.5 py-1.5">
         <span className="font-heading text-[11px] font-bold text-amber-300" title="Moedas (Ouro, Prata, Cobre)">
@@ -230,7 +251,7 @@ export function InventoryPanel({
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="font-heading text-xs font-bold tracking-wider uppercase text-[var(--text-sub)]">
-              Alforje / Mochila ({hero.backpack.length}/{MAX_BAG_SLOTS})
+              Alforje / Mochila ({hero.backpack.length}/{hero.bagCapacity || MAX_BAG_SLOTS})
             </span>
             <button
               type="button"
@@ -279,6 +300,25 @@ export function InventoryPanel({
             </select>
           </div>
 
+          {/* [236] Seletor de Munição Especial */}
+          {onChangeAmmo && (
+            <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-[10px]">
+              <span className="font-heading uppercase text-[var(--text-sub)]">🏹 Munição:</span>
+              <select
+                value={hero.activeAmmo || 'normal'}
+                aria-label="Tipo de munição"
+                onChange={(e) => onChangeAmmo(e.target.value as AmmoType)}
+                className="rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-1.5 py-0.5 text-[10px] text-[var(--text-ink)]"
+              >
+                {(Object.keys(AMMO_TYPES) as AmmoType[]).map((ak) => (
+                  <option key={ak} value={ak}>
+                    {AMMO_TYPES[ak].label} (+{AMMO_TYPES[ak].bonusDmg} {AMMO_TYPES[ak].element})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div
             onContextMenu={(e) => {
               const target = e.target as HTMLElement;
@@ -295,6 +335,7 @@ export function InventoryPanel({
               backpack={visibleBackpack}
               selectedItemId={selection?.type === 'bag' ? selection.itemId : null}
               lastAddedItemId={lastAddedItemId}
+              bagCapacity={hero.bagCapacity || MAX_BAG_SLOTS}
               onSelectItem={(itemId) =>
                 setSelection((prev) =>
                   prev?.type === 'bag' && prev.itemId === itemId ? null : { type: 'bag', itemId },

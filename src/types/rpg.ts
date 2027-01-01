@@ -172,6 +172,8 @@ export interface Hero {
   mountId?: string | null;
   companionAffinity?: number;
   campBuff?: string | null;
+  bagCapacity?: number;
+  activeAmmo?: 'normal' | 'incendiaria' | 'perfurante' | 'gelo';
 }
 
 export interface Enemy {
@@ -353,6 +355,15 @@ export interface CampaignState {
   activeContracts?: string[];
   trophies?: string[];
   bossesDefeatedCount?: number;
+  activeSkillChallenge?: {
+    id: string;
+    title: string;
+    successes: number;
+    failures: number;
+    requiredSuccesses: number;
+    maxFailures: number;
+    active: boolean;
+  } | null;
   runStats?: {
     damageDealt: number;
     damageMitigated: number;

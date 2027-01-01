@@ -29,6 +29,17 @@ interface StoryPaneProps {
   onMessagesSeen: () => void;
   onExportMarkdown: () => void;
   onToggleFavorite?: (messageId: string) => void;
+  onStartSkillChallenge?: () => void;
+  onResolveSkillChallengeStep?: (success: boolean) => void;
+}
+
+function inferChoiceCheckBadge(text: string): string | null {
+  if (/persuad|convers|barganh|negoci|convenc|intimid/i.test(text)) return '[CAR • CD 13]';
+  if (/esgui|furtiv|silênci|escond|desvi|fug/i.test(text)) return '[DES • CD 12]';
+  if (/investig|examin|l[eê]r|runa|decifr/i.test(text)) return '[INT • CD 12]';
+  if (/olhar|percep|observ|ouv|rastre/i.test(text)) return '[SAB • CD 12]';
+  if (/forç|empurr|arromb|ergu|escal/i.test(text)) return '[FOR • CD 13]';
+  return null;
 }
 
 interface SpeechRecInstance {
@@ -65,9 +76,14 @@ export function StoryPane({
   onMessagesSeen,
   onExportMarkdown,
   onToggleFavorite,
+  onStartSkillChallenge,
+  onResolveSkillChallengeStep,
 }: StoryPaneProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [expandedRollId, setExpandedRollId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -207,51 +223,154 @@ export function StoryPane({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
-          <div className="flex overflow-hidden rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] text-[10px]">
-            {(['sm', 'md', 'lg'] as FontScale[]).map((s, idx) => (
+        <div className="relative flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setHelpOpen((h) => !h)}
+            title="Ajuda rápida do Pergaminho"
+            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10.5px] font-bold text-[var(--border-brass-bright)]"
+          >
+            ?
+          </button>
+          <button
+            type="button"
+            onClick={() => setOptionsOpen((o) => !o)}
+            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--text-ink)] hover:border-[var(--border-brass-bright)]"
+          >
+            Opções ▾
+          </button>
+          {optionsOpen && (
+            <div className="absolute top-8 right-0 z-30 flex w-48 flex-col gap-1.5 rounded-md border border-[var(--border-brass-bright)] bg-[var(--bg-leather)] p-2.5 text-xs shadow-2xl">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-heading text-[10px] uppercase text-[var(--text-sub)]">Fonte</span>
+                <div className="flex overflow-hidden rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] text-[10px]">
+                  {(['sm', 'md', 'lg'] as FontScale[]).map((s, idx) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => onChangeFontScale(s)}
+                      className={`font-heading cursor-pointer px-1.5 py-0.5 font-bold ${
+                        fontScale === s
+                          ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
+                          : 'text-[var(--text-sub)]'
+                      }`}
+                    >
+                      {idx === 0 ? 'A-' : idx === 1 ? 'A' : 'A+'}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <button
-                key={s}
                 type="button"
-                onClick={() => onChangeFontScale(s)}
-                title={`Tamanho da fonte: ${idx === 0 ? 'Pequena' : idx === 1 ? 'Média' : 'Grande'}`}
-                className={`font-heading cursor-pointer px-1.5 py-0.5 font-bold ${
-                  fontScale === s
-                    ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
-                    : 'text-[var(--text-sub)] hover:text-[var(--text-ink)]'
-                }`}
+                onClick={() => {
+                  setSearchOpen((o) => !o);
+                  setOptionsOpen(false);
+                }}
+                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--text-ink)]"
               >
-                {idx === 0 ? 'A-' : idx === 1 ? 'A' : 'A+'}
+                🔎 Buscar no Log
               </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => setSearchOpen((o) => !o)}
-            title="Buscar no histórico"
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--text-sub)] hover:text-[var(--border-brass-bright)]"
-          >
-            🔎
-          </button>
-          <button
-            type="button"
-            onClick={onUndoTurn}
-            disabled={!canUndo || isNarrating}
-            title="Desfazer último turno (até 5 turnos)"
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] disabled:opacity-40"
-          >
-            ↶ Desfazer
-          </button>
-          <button
-            type="button"
-            onClick={onExportMarkdown}
-            title="Exportar crônica como conto em Markdown (.md)"
-            className="font-heading hidden cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] font-bold uppercase text-[var(--border-brass-bright)] sm:inline-block"
-          >
-            .md
-          </button>
+              <button
+                type="button"
+                disabled={!canUndo || isNarrating}
+                onClick={() => {
+                  onUndoTurn();
+                  setOptionsOpen(false);
+                }}
+                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--text-ink)] disabled:opacity-40"
+              >
+                ↶ Desfazer Turno
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onExportMarkdown();
+                  setOptionsOpen(false);
+                }}
+                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--border-brass-bright)]"
+              >
+                📖 Exportar Conto (.md)
+              </button>
+              {onStartSkillChallenge && !state.activeSkillChallenge?.active && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartSkillChallenge();
+                    setOptionsOpen(false);
+                  }}
+                  className="font-heading cursor-pointer rounded border border-amber-500/50 bg-amber-950/35 px-2 py-1 text-left text-[10px] uppercase text-amber-200"
+                >
+                  ⚡ Cena de Tensão
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      {helpOpen && (
+        <div className="border-b border-[var(--border-faint)] bg-[var(--bg-inset)] px-3.5 py-2 text-[11px] text-[var(--text-sub)]">
+          Escreva qualquer ação livre ou clique nas sugestões com preview de teste (<code>[CAR • CD 13]</code>). Passe o mouse em termos sublinhados como <strong>CA</strong>, <strong>CD</strong> ou <strong>PV</strong> para ver o glossário.
+        </div>
+      )}
+
+      {/* [135] Alerta Preventivo Inteligente */}
+      {((state.hero.hp > 0 && state.hero.hp / Math.max(1, state.hero.maxHp) < 0.2) ||
+        (Boolean(state.activeEnemy) && !state.hero.equipped.melee && !state.hero.equipped.ranged)) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/50 bg-amber-950/40 px-3.5 py-1.5 text-[11px] text-amber-200">
+          {state.hero.hp / Math.max(1, state.hero.maxHp) < 0.2 && (
+            <span>⚠ Atenção: PV crítico ({state.hero.hp}/{state.hero.maxHp}). Use uma poção ou recue antes de arriscar!</span>
+          )}
+          {Boolean(state.activeEnemy) && !state.hero.equipped.melee && !state.hero.equipped.ranged && (
+            <span>⚠ Você está desarmado em combate! Equipe uma arma na Mochila.</span>
+          )}
+        </div>
+      )}
+
+      {/* [139] Dica educativa após 2 falhas seguidas */}
+      {state.rollHistory.length >= 2 &&
+        state.rollHistory.slice(0, 2).every((r) => !r.isGood) && (
+          <div className="shrink-0 border-b border-sky-500/40 bg-sky-950/35 px-3.5 py-1 text-[10.5px] text-sky-200">
+            💡 Dica: Após falhas seguidas, tente mudar de abordagem usando sua perícia proficiente, equipamento aprimorado ou Vantagem (Furtivo/Flanqueio).
+          </div>
+        )}
+
+      {/* [166] Skill Challenge / Cena de Tensão */}
+      {state.activeSkillChallenge?.active && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-brass-bright)] bg-indigo-950/40 px-3.5 py-2 text-xs">
+          <div>
+            <strong className="font-heading text-[10.5px] uppercase text-indigo-200">
+              ⚡ {state.activeSkillChallenge.title}
+            </strong>
+            <span className="ml-2 text-[11px] text-emerald-300">
+              Sucessos: {'●'.repeat(state.activeSkillChallenge.successes)}
+              {'○'.repeat(Math.max(0, state.activeSkillChallenge.requiredSuccesses - state.activeSkillChallenge.successes))}
+            </span>
+            <span className="ml-2 text-[11px] text-rose-300">
+              Falhas: {'●'.repeat(state.activeSkillChallenge.failures)}
+              {'○'.repeat(Math.max(0, state.activeSkillChallenge.maxFailures - state.activeSkillChallenge.failures))}
+            </span>
+          </div>
+          {onResolveSkillChallengeStep && (
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => onResolveSkillChallengeStep(true)}
+                className="cursor-pointer rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white"
+              >
+                + Sucesso
+              </button>
+              <button
+                type="button"
+                onClick={() => onResolveSkillChallengeStep(false)}
+                className="cursor-pointer rounded bg-rose-700 px-2 py-0.5 text-[10px] font-bold text-white"
+              >
+                + Falha
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {searchOpen && (
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-faint)] bg-[var(--bg-inset)] px-3.5 py-2 animate-fade-slide">
@@ -353,6 +472,27 @@ export function StoryPane({
                     onFinishTyping={onMessagesSeen}
                     highlightQuery={searchQuery}
                   />
+                  {/* [161] Caixas destacadas de diálogo direto de NPC */}
+                  {msg.text
+                    .split('\n')
+                    .map((line) => line.trim().match(/^([A-ZÀ-Ú][^:]{1,28}):\s*[“"](.+)[”"]$/))
+                    .filter((m): m is RegExpMatchArray => Boolean(m))
+                    .map((m, di) => (
+                      <div
+                        key={`npc-dlg-${di}`}
+                        className="mt-2 flex items-start gap-2.5 rounded border border-[var(--border-brass)] bg-[var(--bg-inset)]/85 px-3 py-2 text-xs"
+                      >
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-brass-bright)] bg-[var(--bg-leather)] font-bold text-[var(--border-brass-bright)]">
+                          {m[1].charAt(0)}
+                        </span>
+                        <div>
+                          <strong className="font-heading block text-[10.5px] uppercase text-[var(--border-brass-bright)]">
+                            {m[1]}
+                          </strong>
+                          <span className="italic text-[var(--text-ink)]">“{m[2]}”</span>
+                        </div>
+                      </div>
+                    ))}
                 </div>
               );
             }
@@ -380,6 +520,21 @@ export function StoryPane({
             }
 
             if (msg.role === 'system') {
+              const isSceneBreak = /^(Viagem|Descanso|Ato|🏆|🔥)/i.test(msg.text.trim());
+              if (isSceneBreak) {
+                return (
+                  <div
+                    key={msg.id}
+                    className="font-heading flex items-center gap-2.5 py-1 text-[10.5px] tracking-wider uppercase text-[var(--border-brass-bright)] animate-fade-slide"
+                  >
+                    <span className="h-px flex-1 bg-[var(--border-faint)]" />
+                    <span className="text-center">
+                      {msg.text} • {state.worldTime}
+                    </span>
+                    <span className="h-px flex-1 bg-[var(--border-faint)]" />
+                  </div>
+                );
+              }
               return (
                 <div
                   key={msg.id}
@@ -391,11 +546,20 @@ export function StoryPane({
             }
 
             return (
-              <div
-                key={msg.id}
-                className="font-heading self-center rounded border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-3.5 py-1.5 text-center text-xs font-bold text-[var(--border-brass-bright)] animate-fade-slide"
-              >
-                {msg.text}
+              <div key={msg.id} className="self-center text-center animate-fade-slide">
+                <button
+                  type="button"
+                  onClick={() => setExpandedRollId((cur) => (cur === msg.id ? null : msg.id))}
+                  title="Clique para ver a fórmula detalhada"
+                  className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--bg-inset)] px-3.5 py-1.5 text-xs font-bold text-[var(--border-brass-bright)]"
+                >
+                  {msg.text}
+                </button>
+                {expandedRollId === msg.id && (
+                  <p className="mt-1 text-[10px] italic text-[var(--text-sub)]">
+                    Fórmula D20: dado + modificador de atributo + arma/proficiência + bônus situacionais (flanqueio/bênção).
+                  </p>
+                )}
               </div>
             );
           })
@@ -464,19 +628,38 @@ export function StoryPane({
         </div>
       )}
 
-      {/* Sugestões do Mestre */}
+      {/* Sugestões do Mestre com Preview de Teste [163] + Opção Exclusiva de Classe/Raça [164] */}
       {state.suggestions?.length > 0 && (
         <div className="flex shrink-0 gap-1.5 overflow-x-auto px-3.5 pb-1.5">
-          {state.suggestions.map((sug, i) => (
-            <button
-              key={`${sug}-${i}`}
-              type="button"
-              onClick={() => setActionInput(sug)}
-              className="shrink-0 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll-card)] px-2.5 py-1 text-xs text-[var(--text-sub)] transition hover:border-[var(--border-brass-bright)] hover:text-[var(--text-ink)]"
-            >
-              {sug}
-            </button>
-          ))}
+          {state.suggestions.map((sug, i) => {
+            const badge = inferChoiceCheckBadge(sug);
+            return (
+              <button
+                key={`${sug}-${i}`}
+                type="button"
+                onClick={() => setActionInput(sug)}
+                className="shrink-0 cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-scroll-card)] px-2.5 py-1 text-xs text-[var(--text-sub)] transition hover:border-[var(--border-brass-bright)] hover:text-[var(--text-ink)]"
+              >
+                {sug}
+                {badge && (
+                  <span className="ml-1.5 text-[9.5px] font-bold text-[var(--border-brass-bright)]">
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() =>
+              setActionInput(
+                `Usar minha experiência de ${state.hero.race ? `${state.hero.race} ` : ''}${state.hero.archetype} para resolver a situação`,
+              )
+            }
+            className="shrink-0 cursor-pointer rounded border border-indigo-400/70 bg-indigo-950/40 px-2.5 py-1 text-xs font-bold text-indigo-200 transition hover:border-indigo-300"
+          >
+            ✦ [{state.hero.race || state.hero.archetype.split(' ')[0]}] Abordagem Exclusiva
+          </button>
         </div>
       )}
 

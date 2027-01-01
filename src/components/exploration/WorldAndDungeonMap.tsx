@@ -35,6 +35,7 @@ export function WorldAndDungeonMap({
   const [pinLabel, setPinLabel] = useState('');
   const [rooms, setRooms] = useState<DungeonRoom[]>(INITIAL_ROOMS);
   const [footprintAnim, setFootprintAnim] = useState<string | null>(null);
+  const [trailLine, setTrailLine] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   // Lockpicking timing bar state
@@ -202,6 +203,11 @@ export function WorldAndDungeonMap({
                   key={node.id}
                   onClick={() => {
                     if (!isCurrent) {
+                      const cur = nodes.find((n) => n.status === 'current');
+                      if (cur) {
+                        setTrailLine({ x1: cur.x, y1: cur.y, x2: node.x, y2: node.y });
+                        window.setTimeout(() => setTrailLine(null), 2200);
+                      }
                       setFootprintAnim(`👣 Viajando até ${node.name}... (~${Math.max(1, Math.round(Math.abs(node.x - 60) / 80))}h)`);
                       window.setTimeout(() => setFootprintAnim(null), 2000);
                       onTravel(node);
@@ -230,6 +236,26 @@ export function WorldAndDungeonMap({
                 </g>
               );
             })}
+            {trailLine && (
+              <line
+                x1={trailLine.x1}
+                y1={trailLine.y1}
+                x2={trailLine.x2}
+                y2={trailLine.y2}
+                stroke="#f2c96b"
+                strokeWidth="3.5"
+                strokeDasharray="6 6"
+                strokeLinecap="round"
+              >
+                <animate
+                  attributeName="stroke-dashoffset"
+                  from="24"
+                  to="0"
+                  dur="0.6s"
+                  repeatCount="indefinite"
+                />
+              </line>
+            )}
             {mapPins.map((pin) => (
               <g key={pin.id}>
                 <circle cx={pin.x} cy={pin.y} r="5" fill="#f43f5e" />

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { TRANSITION_TIPS } from '../../data/achievements';
 import type { AnimationIntensity } from '../../types/expansion';
 import type { WeatherType } from '../../types/rpg';
 
@@ -10,6 +11,8 @@ interface AtmosphericOverlayProps {
   chapterBanner?: string | null;
   rareLootReveal?: { name: string; rarity: string } | null;
   levelUpPillar?: boolean;
+  restTransition?: boolean;
+  waxSealTitle?: string | null;
   onDismissBanner?: () => void;
 }
 
@@ -21,8 +24,17 @@ export function AtmosphericOverlay({
   chapterBanner,
   rareLootReveal,
   levelUpPillar = false,
+  restTransition = false,
+  waxSealTitle = null,
   onDismissBanner,
 }: AtmosphericOverlayProps) {
+  const tip = useMemo(
+    () =>
+      TRANSITION_TIPS[
+        chapterBanner ? chapterBanner.length % TRANSITION_TIPS.length : 0
+      ],
+    [chapterBanner],
+  );
   const particleCount =
     animationIntensity === 'reduced' ? 0 : animationIntensity === 'balanced' ? 12 : 24;
 
@@ -83,7 +95,27 @@ export function AtmosphericOverlay({
         />
       )}
 
-      {/* Cartão Cinemático de Capítulo */}
+      {/* [053] Transição Cinemática de Tempo (Descanso Longo) */}
+      {restTransition && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-40 bg-gradient-to-b from-indigo-950/80 via-purple-900/50 to-amber-400/40 backdrop-blur-[1px] transition-opacity duration-700"
+        />
+      )}
+
+      {/* [054] Selo de Cera Quebrando */}
+      {waxSealTitle && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
+          <div className="flex flex-col items-center gap-2 rounded-full border-4 border-amber-300/70 bg-gradient-to-br from-rose-700 to-rose-950 px-10 py-10 text-center shadow-2xl animate-crit-pulse">
+            <span className="font-display text-3xl text-amber-200">⚜</span>
+            <strong className="font-heading max-w-[160px] text-xs font-bold tracking-widest uppercase text-amber-100">
+              {waxSealTitle}
+            </strong>
+          </div>
+        </div>
+      )}
+
+      {/* Cartão Cinemático de Capítulo + [126] Dica de Transição */}
       {chapterBanner && (
         <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-4">
           <div className="chapter-banner rounded-md border border-[var(--border-brass-bright)] bg-black/85 px-6 py-3 text-center shadow-2xl">
@@ -93,6 +125,7 @@ export function AtmosphericOverlay({
             <h3 className="font-display text-lg text-[var(--text-ink)] sm:text-xl">
               {chapterBanner}
             </h3>
+            <p className="mt-1 text-[10.5px] italic text-amber-200/85">{tip}</p>
           </div>
         </div>
       )}
