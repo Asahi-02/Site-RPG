@@ -1482,13 +1482,21 @@ export default function App() {
                       key={tab.id}
                       type="button"
                       onClick={() => setSideTab(tab.id)}
-                      className={`font-heading cursor-pointer rounded px-1.5 py-1.5 text-[10px] font-bold uppercase transition ${
+                      className={`font-heading relative cursor-pointer rounded px-1.5 py-1.5 text-[10px] font-bold uppercase transition ${
                         sideTab === tab.id
                           ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
                           : 'text-[var(--text-sub)] hover:text-[var(--text-ink)]'
                       }`}
                     >
                       {tab.label}
+                      {tab.id === 'tree' && (state.hero.talentPoints || 0) > 0 && (
+                        <span
+                          aria-label={`${state.hero.talentPoints} ponto(s) de habilidade disponível`}
+                          className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[8.5px] font-bold text-black animate-pulse"
+                        >
+                          {state.hero.talentPoints}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1557,11 +1565,26 @@ export default function App() {
                       <ClassTreePanel
                         presetId={state.hero.presetId}
                         heroLevel={state.hero.level}
+                        heroName={state.hero.name}
                         talentPoints={state.hero.talentPoints ?? 0}
                         unlockedTalents={state.hero.unlockedTalents ?? []}
+                        talentRanks={state.hero.talentRanks}
                         currentResource={state.hero.classResource ?? classTree.maxResourceBase}
                         maxResource={state.hero.maxClassResource ?? classTree.maxResourceBase}
                         gold={state.hero.currency.gold}
+                        onConfirmBuild={(nextUnlocked, nextRanks, spentDelta) => {
+                          mutateCampaign((prev) => ({
+                            ...prev,
+                            hero: {
+                              ...prev.hero,
+                              talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - spentDelta),
+                              unlockedTalents: nextUnlocked,
+                              talentRanks: nextRanks,
+                            },
+                          }));
+                          persistMeta(incrementAchievementProgress(meta, 'skill_tree_3', spentDelta));
+                          pushToast('success', 'Árvore Atualizada!', `${spentDelta} ponto(s) confirmado(s).`);
+                        }}
                         onUnlockTalent={(node) => {
                           mutateCampaign((prev) => ({
                             ...prev,

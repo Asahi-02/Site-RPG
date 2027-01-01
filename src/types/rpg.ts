@@ -6,6 +6,7 @@ import type {
   GameMode,
   KeyDecision,
   ReputationValues,
+  TacticalState,
 } from './expansion';
 
 export type StatKey = 'FOR' | 'DES' | 'CON' | 'INT' | 'SAB' | 'CAR';
@@ -162,6 +163,14 @@ export interface Hero {
   appearance?: CharacterAppearance;
   talentPoints?: number;
   unlockedTalents?: string[];
+  talentRanks?: Record<string, number>;
+  actionDockOrder?: string[];
+  speciesKey?: string;
+  classKey?: string;
+  backgroundKey?: string;
+  originFeat?: string;
+  cantrips?: string[];
+  level1Spells?: string[];
   classResource?: number;
   maxClassResource?: number;
   stance?: CombatStance;
@@ -364,6 +373,7 @@ export interface CampaignState {
     maxFailures: number;
     active: boolean;
   } | null;
+  activeTacticalBattle?: TacticalState | null;
   runStats?: {
     damageDealt: number;
     damageMitigated: number;

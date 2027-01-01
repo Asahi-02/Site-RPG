@@ -23,23 +23,24 @@ describe('Estúdio Visual, Class Tree, Cofre de Dados & Áudio Adaptativo', () =
     expect(screen.getByRole('button', { name: /Corpo Inteiro/i })).toBeInTheDocument();
   });
 
-  it('renderiza ClassTreePanel e permite desbloquear talento disponível', () => {
-    const onUnlock = vi.fn();
+  it('renderiza ClassTreePanel e permite alocar em rascunho e confirmar talento', () => {
+    const onConfirm = vi.fn();
     render(
       <ClassTreePanel
         presetId="kaelen"
         heroLevel={1}
-        talentPoints={1}
+        talentPoints={2}
         unlockedTalents={[]}
         currentResource={10}
         maxResource={10}
         gold={50}
-        onUnlockTalent={onUnlock}
+        onConfirmBuild={onConfirm}
       />,
     );
-    const btn = screen.getByRole('button', { name: /Desbloquear/i });
-    fireEvent.click(btn);
-    expect(onUnlock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /Olho de Caçador 0\/3/i }));
+    expect(screen.getByText(/1 PONTOS RESTANTES/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar/i }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
   it('mostra skins bloqueadas no DiceVaultModal mantendo apenas Obsidiana aberta inicialmente', () => {

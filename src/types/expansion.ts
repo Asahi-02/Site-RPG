@@ -81,6 +81,14 @@ export interface TalentNode {
   requires?: string[];
   recommended?: boolean;
   synergyTag?: string;
+  maxRank?: number;
+  tier?: 1 | 2 | 3 | 4 | 5;
+  gridCol?: number;
+  gridRow?: number;
+  nodeType?: 'active' | 'passive' | 'reaction' | 'mastery';
+  weaponMastery?: 'Nick' | 'Topple' | 'Push' | 'Slow' | 'Cleave' | 'Vex';
+  passiveBonusLabel?: string;
+  nextRankDescription?: string;
 }
 
 export interface ClassTreeDef {
@@ -216,6 +224,19 @@ export interface TacticalState {
   enemiesDefeated: number;
   darkDungeon: boolean;
   summary: BattleSummary | null;
+  actionAvailable?: boolean;
+  bonusActionAvailable?: boolean;
+  reactionAvailable?: boolean;
+  undoMoveSnapshot?: { x: number; y: number; moveLeft: number } | null;
+  combatLogEntries?: Array<{
+    id: string;
+    text: string;
+    formula?: string;
+    kind: 'hit' | 'miss' | 'spell' | 'move' | 'system';
+  }>;
+  readyTrigger?: { actionName: string; triggerLabel: string } | null;
+  weaponSet?: 'melee' | 'ranged';
+  persistentSurfaces?: Array<{ x: number; y: number; kind: 'fire' | 'ice' | 'poison' | 'scorch'; turns: number }>;
 }
 
 export type CompanionBehavior = 'agressivo' | 'proteger' | 'apoio' | 'manual';
