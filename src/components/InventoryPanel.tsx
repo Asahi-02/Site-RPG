@@ -300,10 +300,10 @@ export function InventoryPanel({
             </select>
           </div>
 
-          {/* [236] Seletor de Munição Especial */}
-          {onChangeAmmo && (
+          {/* [236] Seletor de Munição Especial (exibido apenas com arma de projétil equipada) */}
+          {onChangeAmmo && hero.equipped.ranged && (
             <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-[10px]">
-              <span className="font-heading uppercase text-[var(--text-sub)]">🏹 Munição:</span>
+              <span className="font-heading uppercase text-[var(--text-sub)]">Munição:</span>
               <select
                 value={hero.activeAmmo || 'normal'}
                 aria-label="Tipo de munição"

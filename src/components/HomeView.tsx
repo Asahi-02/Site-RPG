@@ -69,6 +69,7 @@ export interface HeroOverridesPayload {
   proficiencies: SkillName[];
   equipped: Record<SlotKey, string>;
   startingGold: number;
+  maxHp?: number;
   difficulty?: DifficultyMode;
   veteranHero?: CampaignState['hero'];
   customScenarioMeta?: CampaignState['customScenarioMeta'];
@@ -490,6 +491,15 @@ export function HomeView({
                       </button>
                     );
                   })}
+                  {Object.keys(DICE_SKIN_UNLOCKS).length > 6 && onOpenDiceVault && (
+                    <button
+                      type="button"
+                      onClick={onOpenDiceVault}
+                      className="font-heading cursor-pointer rounded-full border border-[#8b6830] bg-[#1b120b] px-2 py-0.5 text-[9px] font-bold uppercase text-[#e5be67] hover:border-[#f2c96b]"
+                    >
+                      +{Object.keys(DICE_SKIN_UNLOCKS).length - 6} no Cofre
+                    </button>
+                  )}
                 </div>
 
                 {onOpenDiceVault && (
@@ -657,7 +667,7 @@ export function HomeView({
                           : 'cursor-pointer border-[#8b6830] bg-[#1c130b] hover:-translate-y-0.5 hover:border-[#d9ac4e]'
                     }`}
                   >
-                    <div className="relative h-28 w-full overflow-hidden border-b border-[#8b6830]/50">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-[#8b6830]/50 bg-[#160f09]">
                       <ScenarioArt
                         scenarioKey={key}
                         cover
@@ -804,6 +814,7 @@ export function HomeView({
                   proficiencies: payload.proficiencies,
                   equipped: payload.equipped,
                   startingGold: payload.startingGold,
+                  maxHp: payload.maxHp,
                   difficulty,
                   veteranHero: useVeteran && veteranCandidate ? veteranCandidate : undefined,
                   customScenarioMeta:

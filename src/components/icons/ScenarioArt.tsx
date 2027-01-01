@@ -37,6 +37,7 @@ export function ScenarioArt({
       width={cover ? undefined : width}
       height={cover ? undefined : height}
       loading="lazy"
+      decoding="async"
       className={`${cover ? 'h-full w-full' : ''} rounded-sm border border-[#9d7734]/60 object-cover shadow-inner ${className}`}
     />
   );

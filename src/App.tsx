@@ -105,8 +105,30 @@ type SideTab = 'hero' | 'inventory' | 'tree' | 'codex' | 'map';
 type MobileTab = 'story' | SideTab;
 
 export default function App() {
-  const [view, setView] = useState<ViewMode>('home');
-  const [gameMode, setGameMode] = useState<GameMode>('exploration');
+  const [view, setView] = useState<ViewMode>(() => {
+    try {
+      const saved = sessionStorage.getItem('cronicas_d20_active_session_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { view?: ViewMode };
+        if (parsed.view === 'game') return 'game';
+      }
+    } catch {
+      // ignore
+    }
+    return 'home';
+  });
+  const [gameMode, setGameMode] = useState<GameMode>(() => {
+    try {
+      const saved = sessionStorage.getItem('cronicas_d20_active_session_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { gameMode?: GameMode };
+        if (parsed.gameMode) return parsed.gameMode;
+      }
+    } catch {
+      // ignore
+    }
+    return 'exploration';
+  });
   const [combatViewMode, setCombatViewMode] = useState<CombatViewMode>('tactical');
   const [sideTab, setSideTab] = useState<SideTab>('hero');
   const [treeModalOpen, setTreeModalOpen] = useState(false);
@@ -129,6 +151,22 @@ export default function App() {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  // [CRIT-05] Persiste view/gameMode no sessionStorage para sobreviver a F5 (inclusive em combate!)
+  useEffect(() => {
+    try {
+      if (view === 'game') {
+        sessionStorage.setItem(
+          'cronicas_d20_active_session_v1',
+          JSON.stringify({ view, gameMode }),
+        );
+      } else {
+        sessionStorage.removeItem('cronicas_d20_active_session_v1');
+      }
+    } catch {
+      // ignore
+    }
+  }, [view, gameMode]);
 
   const [actionInput, setActionInput] = useState('');
   const [isNarrating, setIsNarrating] = useState(false);
@@ -210,6 +248,30 @@ export default function App() {
     },
     [pushToast],
   );
+
+  const markTutorialStep = useCallback(
+    (step: 'createHero' | 'firstRoll' | 'equipItem' | 'winBattle' | 'unlockTalent') => {
+      setMeta((prev) => {
+        if (prev.tutorialChecklist?.[step]) return prev;
+        const next: MetaProfile = {
+          ...prev,
+          tutorialChecklist: { ...prev.tutorialChecklist, [step]: true },
+        };
+        saveMetaProfile(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleBackHome = useCallback(() => {
+    try {
+      sessionStorage.removeItem('cronicas_d20_active_session_v1');
+    } catch {
+      // ignore
+    }
+    setView('home');
+  }, []);
 
   // Adaptive audio sync
   useEffect(() => {
@@ -534,7 +596,10 @@ export default function App() {
             1,
           );
         }
-        nextMeta = outcome.profile;
+        nextMeta = {
+          ...outcome.profile,
+          tutorialChecklist: { ...outcome.profile.tutorialChecklist, firstRoll: true },
+        };
         persistMeta({ ...outcome, profile: nextMeta });
       }
 
@@ -655,6 +720,7 @@ export default function App() {
     setSideTab('hero');
     setMobileTab('story');
     setView('game');
+    markTutorialStep('createHero');
     const prog = SCENARIO_PROGRESSION[scenarioKey] || SCENARIO_PROGRESSION.general;
     setWaxSealTitle(prog.chapterTitle);
     window.setTimeout(() => setWaxSealTitle(null), 1600);
@@ -785,7 +851,13 @@ export default function App() {
         setVeteranCandidate(stateRef.current.hero);
         setRunRecapOpen(true);
       }
-      persistMeta(metaOut);
+      persistMeta({
+        ...metaOut,
+        profile: {
+          ...metaOut.profile,
+          tutorialChecklist: { ...metaOut.profile.tutorialChecklist, winBattle: true },
+        },
+      });
       setTacticalBattle(null);
       setGameMode('exploration');
     } else if (outcome === 'fled') {
@@ -1025,14 +1097,7 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenPause={() => setPauseOpen(true)}
             onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-            onBackHome={() => {
-              try {
-                sessionStorage.removeItem('cronicas_d20_active_session_v1');
-              } catch {
-                // ignore
-              }
-              setView('home');
-            }}
+            onBackHome={handleBackHome}
           />
 
           <HeroMiniHud
@@ -1372,6 +1437,7 @@ export default function App() {
                     <div className="min-h-[240px] flex-1">
                       <StoryPane
                         state={state}
+                        inTacticalMode
                         actionInput={actionInput}
                         setActionInput={setActionInput}
                         isNarrating={isNarrating}
@@ -1577,7 +1643,10 @@ export default function App() {
                         lastAddedItemId={lastAddedItemId}
                         lastEquippedSlot={lastEquippedSlot}
                         onUnequip={(slot) => dispatch({ type: 'UNEQUIP_SLOT', slot })}
-                        onEquipFromBag={(bagItemId, targetSlot) => dispatch({ type: 'EQUIP_FROM_BAG', bagItemId, targetSlot })}
+                        onEquipFromBag={(bagItemId, targetSlot) => {
+                          dispatch({ type: 'EQUIP_FROM_BAG', bagItemId, targetSlot });
+                          markTutorialStep('equipItem');
+                        }}
                         onAddItem={(name, announce = true, overrides) => dispatch({ type: 'ADD_ITEM', name, announce, overrides })}
                         onConsumeItem={(bagItemId) => dispatch({ type: 'CONSUME_ITEM', bagItemId })}
                         onDropItem={(bagItemId) => dispatch({ type: 'DROP_ITEM', bagItemId })}
@@ -1704,7 +1773,7 @@ export default function App() {
             {([
               { id: 'story', label: 'Texto', badge: false },
               { id: 'hero', label: 'Herói', badge: false },
-              { id: 'inventory', label: 'Bolsa', badge: mobileBadges.inventory },
+              { id: 'inventory', label: 'Mochila', badge: mobileBadges.inventory },
               { id: 'tree', label: 'Árvore', badge: false },
               { id: 'codex', label: 'Códice', badge: mobileBadges.codex },
               { id: 'map', label: 'Mapa', badge: false },
@@ -1796,7 +1865,7 @@ export default function App() {
         heroName={state.hero.name}
         gold={state.hero.currency.gold}
         onWakeAtCamp={() => dispatch({ type: 'WAKE_AT_CAMP' })}
-        onRestartJourney={() => setView('home')}
+        onRestartJourney={handleBackHome}
       />
 
       <LevelUpModal
@@ -1869,28 +1938,64 @@ export default function App() {
               gold={state.hero.currency.gold}
               expanded
               onConfirmBuild={(nextUnlocked, nextRanks, spentDelta) => {
-                mutateCampaign((prev) => ({
-                  ...prev,
-                  hero: {
-                    ...prev.hero,
-                    talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - spentDelta),
-                    unlockedTalents: nextUnlocked,
-                    talentRanks: nextRanks,
+                const bonusMaxRes = classTree.nodes.reduce((sum, n) => {
+                  const r = nextRanks[n.id] || 0;
+                  if (r <= 0) return sum;
+                  return /\+2.*(?:Mana|Foco|Vigor|Energia|recurso)/i.test(n.description)
+                    ? sum + r * 2
+                    : sum;
+                }, 0);
+                const nextMaxResource = classTree.maxResourceBase + bonusMaxRes;
+                mutateCampaign((prev) => {
+                  const oldMax = prev.hero.maxClassResource ?? classTree.maxResourceBase;
+                  const gain = Math.max(0, nextMaxResource - oldMax);
+                  const curRes = prev.hero.classResource ?? oldMax;
+                  return {
+                    ...prev,
+                    hero: {
+                      ...prev.hero,
+                      talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - spentDelta),
+                      unlockedTalents: nextUnlocked,
+                      talentRanks: nextRanks,
+                      maxClassResource: nextMaxResource,
+                      classResource: Math.min(nextMaxResource, curRes + gain),
+                    },
+                  };
+                });
+                const achOut = incrementAchievementProgress(meta, 'skill_tree_3', spentDelta);
+                persistMeta({
+                  ...achOut,
+                  profile: {
+                    ...achOut.profile,
+                    tutorialChecklist: { ...achOut.profile.tutorialChecklist, unlockTalent: true },
                   },
-                }));
-                persistMeta(incrementAchievementProgress(meta, 'skill_tree_3', spentDelta));
+                });
                 pushToast('success', 'Árvore Atualizada!', `${spentDelta} ponto(s) confirmado(s).`);
               }}
               onUnlockTalent={(node) => {
-                mutateCampaign((prev) => ({
-                  ...prev,
-                  hero: {
-                    ...prev.hero,
-                    talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - node.costPoints),
-                    unlockedTalents: Array.from(new Set([...(prev.hero.unlockedTalents || []), node.id])),
+                mutateCampaign((prev) => {
+                  const extraMax = /\+2.*(?:Mana|Foco|Vigor|Energia|recurso)/i.test(node.description) ? 2 : 0;
+                  const oldMax = prev.hero.maxClassResource ?? classTree.maxResourceBase;
+                  const nextMax = oldMax + extraMax;
+                  return {
+                    ...prev,
+                    hero: {
+                      ...prev.hero,
+                      talentPoints: Math.max(0, (prev.hero.talentPoints || 0) - node.costPoints),
+                      unlockedTalents: Array.from(new Set([...(prev.hero.unlockedTalents || []), node.id])),
+                      maxClassResource: nextMax,
+                      classResource: Math.min(nextMax, (prev.hero.classResource ?? oldMax) + extraMax),
+                    },
+                  };
+                });
+                const achOut = incrementAchievementProgress(meta, 'skill_tree_3', 1);
+                persistMeta({
+                  ...achOut,
+                  profile: {
+                    ...achOut.profile,
+                    tutorialChecklist: { ...achOut.profile.tutorialChecklist, unlockTalent: true },
                   },
-                }));
-                persistMeta(incrementAchievementProgress(meta, 'skill_tree_3', 1));
+                });
                 pushToast('success', 'Talento Desbloqueado!', node.name);
               }}
               onRespec={() => {
@@ -1977,7 +2082,7 @@ export default function App() {
         onOpenAchievements={() => setAchievementsOpen(true)}
         onOpenDiceVault={() => setDiceVaultOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
-        onBackHome={() => setView('home')}
+        onBackHome={handleBackHome}
         onOpenSrdCompendium={() => setSrdCompendiumOpen(true)}
       />
 
@@ -2024,11 +2129,11 @@ export default function App() {
         unlockedSkinLabel={lastUnlockedSkinLabel}
         onContinueVeteran={() => {
           setRunRecapOpen(false);
-          setView('home');
+          handleBackHome();
         }}
         onBackHome={() => {
           setRunRecapOpen(false);
-          setView('home');
+          handleBackHome();
         }}
         onClose={() => setRunRecapOpen(false)}
       />

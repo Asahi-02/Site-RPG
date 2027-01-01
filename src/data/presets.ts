@@ -1164,6 +1164,7 @@ export function createCampaignState(
   customText = '',
   customOverrides?: Partial<
     Pick<HeroPreset, 'name' | 'archetype' | 'stats' | 'portraitId' | 'proficiencies' | 'equipped' | 'startingGold'> & {
+      maxHp?: number;
       portraitUrl?: string;
       race?: string;
       background?: string;
@@ -1193,7 +1194,11 @@ export function createCampaignState(
   const heroBackstory = veteran?.backstory || customOverrides?.backstory?.trim() || undefined;
   const stats = { ...(veteran?.stats || customOverrides?.stats || heroPreset.stats) };
   const conBonus = Math.max(0, Math.floor((stats.CON - 10) / 2));
-  const maxHp = veteran ? veteran.maxHp : 12 + conBonus * 2;
+  const maxHp = veteran
+    ? veteran.maxHp
+    : typeof customOverrides?.maxHp === 'number' && customOverrides.maxHp > 0
+      ? Math.round(customOverrides.maxHp)
+      : 12 + conBonus * 2;
 
   const equippedSource = customOverrides?.equipped || heroPreset.equipped;
   const equippedEntries = (Object.entries(equippedSource) as Array<[SlotKey, string]>).map(

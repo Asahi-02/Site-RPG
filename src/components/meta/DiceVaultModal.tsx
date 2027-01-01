@@ -197,10 +197,10 @@ export function DiceVaultModal({
                       <img
                         src={thumbArt}
                         alt={sk.label}
-                        className={`h-full w-full object-cover ${!isOpen ? 'grayscale brightness-75' : ''}`}
+                        className={`h-full w-full object-cover ${!isOpen ? 'brightness-90 saturate-75 opacity-85' : ''}`}
                       />
                     ) : (
-                      <div className={!isOpen ? 'opacity-65 grayscale' : ''}>
+                      <div className={!isOpen ? 'opacity-85 saturate-75' : ''}>
                         <D20Canvas
                           size={46}
                           skin={DICE_SKINS[key] ? key : 'obsidian'}

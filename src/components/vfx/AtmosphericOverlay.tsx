@@ -115,17 +115,14 @@ export function AtmosphericOverlay({
         </div>
       )}
 
-      {/* Cartão Cinemático de Capítulo + [126] Dica de Transição */}
+      {/* Cartão de Capítulo Compacto (não cobre HeroMiniHud no mobile) */}
       {chapterBanner && (
-        <div className="pointer-events-none fixed inset-x-0 top-28 z-40 flex justify-center px-4">
-          <div className="surface-leather rounded-md border-2 border-[#d9ac4e] px-6 py-2.5 text-center shadow-2xl">
-            <span className="font-heading block text-[10px] tracking-[0.22em] uppercase text-[var(--border-brass-bright)]">
-              ❖ Novo Capítulo ❖
+        <div className="pointer-events-none fixed inset-x-0 top-1.5 z-40 flex justify-center px-3 sm:top-3">
+          <div className="surface-leather rounded-md border border-[#d9ac4e] px-4 py-1.5 text-center shadow-xl">
+            <span className="font-heading text-[9px] tracking-[0.18em] uppercase text-[var(--border-brass-bright)]">
+              ❖ Novo Capítulo • {chapterBanner} ❖
             </span>
-            <h3 className="font-display text-lg text-[var(--text-ink)] sm:text-xl">
-              {chapterBanner}
-            </h3>
-            <p className="mt-1 text-[10.5px] italic text-amber-200/85">{tip}</p>
+            <p className="hidden text-[10px] italic text-amber-200/85 sm:block">{tip}</p>
           </div>
         </div>
       )}

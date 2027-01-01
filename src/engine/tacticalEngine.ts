@@ -372,7 +372,7 @@ export function createTacticalBattle(
   // Add a companion scout enemy for tactical variety
   enemyTokens.push({
     id: generateId(),
-    name: biome === 'ship' ? 'Atirador Corsário' : biome === 'catacombs' ? 'Arqueiro Esqueleto' : 'Batedor Hostil',
+    name: biome === 'ship' ? 'Atirador Corsário' : biome === 'catacombs' ? 'Arqueiro Esqueleto' : 'Atirador Hostil',
     team: 'enemy',
     role: 'archer',
     x: 7,

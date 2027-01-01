@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { statMod } from '../data/items';
 import { WEATHER_META, WORLD_TIME_META } from '../data/rules';
-import type { CampaignState, FontScale, RollMode } from '../types/rpg';
+import type { CampaignState, FontScale, RollMode, StatKey } from '../types/rpg';
 import { CombatBanner } from './CombatBanner';
 import { ScenarioArt } from './icons/ScenarioArt';
 import { RichNarration } from './RichNarration';
@@ -14,6 +15,7 @@ interface StoryPaneProps {
   typewriterEnabled: boolean;
   fontScale: FontScale;
   rollMode: RollMode;
+  inTacticalMode?: boolean;
   onChangeRollMode: (mode: RollMode) => void;
   onChangeFontScale: (scale: FontScale) => void;
   onSubmitAction: (text: string) => void;
@@ -33,13 +35,29 @@ interface StoryPaneProps {
   onResolveSkillChallengeStep?: (success: boolean) => void;
 }
 
-function inferChoiceCheckBadge(text: string): string | null {
-  if (/persuad|convers|barganh|negoci|convenc|intimid/i.test(text)) return '[CAR • CD 13]';
-  if (/esgui|furtiv|silênci|escond|desvi|fug/i.test(text)) return '[DES • CD 12]';
-  if (/investig|examin|l[eê]r|runa|decifr/i.test(text)) return '[INT • CD 12]';
-  if (/olhar|percep|observ|ouv|rastre/i.test(text)) return '[SAB • CD 12]';
-  if (/forç|empurr|arromb|ergu|escal/i.test(text)) return '[FOR • CD 13]';
-  return null;
+function inferChoiceCheckBadge(text: string, heroStats: Record<StatKey, number>): string | null {
+  let stat: StatKey | null = null;
+  let dc = 12;
+  if (/persuad|convers|barganh|negoci|convenc|intimid/i.test(text)) {
+    stat = 'CAR';
+    dc = 13;
+  } else if (/esgui|furtiv|silênci|escond|desvi|fug/i.test(text)) {
+    stat = 'DES';
+    dc = 12;
+  } else if (/investig|examin|l[eê]r|runa|decifr/i.test(text)) {
+    stat = 'INT';
+    dc = 12;
+  } else if (/olhar|percep|observ|ouv|rastre/i.test(text)) {
+    stat = 'SAB';
+    dc = 12;
+  } else if (/forç|empurr|arromb|ergu|escal/i.test(text)) {
+    stat = 'FOR';
+    dc = 13;
+  }
+  if (!stat) return null;
+  const mod = statMod(heroStats[stat]);
+  const pct = Math.max(5, Math.min(95, (21 - dc + mod) * 5));
+  return `[${stat} • CD ${dc} • ${pct}%]`;
 }
 
 interface SpeechRecInstance {
@@ -61,6 +79,7 @@ export function StoryPane({
   typewriterEnabled,
   fontScale,
   rollMode,
+  inTacticalMode = false,
   onChangeRollMode,
   onChangeFontScale,
   onSubmitAction,
@@ -268,7 +287,7 @@ export function StoryPane({
                 }}
                 className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--text-ink)]"
               >
-                🔎 Buscar no Log
+                Buscar no Log
               </button>
               <button
                 type="button"
@@ -289,7 +308,7 @@ export function StoryPane({
                 }}
                 className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-2 py-1 text-left text-[10px] uppercase text-[var(--border-brass-bright)]"
               >
-                📖 Exportar Conto (.md)
+                Exportar Conto (.md)
               </button>
               {onStartSkillChallenge && !state.activeSkillChallenge?.active && (
                 <button
@@ -300,7 +319,7 @@ export function StoryPane({
                   }}
                   className="font-heading cursor-pointer rounded border border-amber-500/50 bg-amber-950/35 px-2 py-1 text-left text-[10px] uppercase text-amber-200"
                 >
-                  ⚡ Cena de Tensão
+                  Cena de Tensão
                 </button>
               )}
             </div>
@@ -319,10 +338,10 @@ export function StoryPane({
         (Boolean(state.activeEnemy) && !state.hero.equipped.melee && !state.hero.equipped.ranged)) && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/50 bg-amber-950/40 px-3.5 py-1.5 text-[11px] text-amber-200">
           {state.hero.hp / Math.max(1, state.hero.maxHp) < 0.2 && (
-            <span>⚠ Atenção: PV crítico ({state.hero.hp}/{state.hero.maxHp}). Use uma poção ou recue antes de arriscar!</span>
+            <span>Atenção: PV crítico ({state.hero.hp}/{state.hero.maxHp}). Use uma poção ou recue antes de arriscar!</span>
           )}
           {Boolean(state.activeEnemy) && !state.hero.equipped.melee && !state.hero.equipped.ranged && (
-            <span>⚠ Você está desarmado em combate! Equipe uma arma na Mochila.</span>
+            <span>Você está desarmado em combate! Equipe uma arma na Mochila.</span>
           )}
         </div>
       )}
@@ -331,7 +350,7 @@ export function StoryPane({
       {state.rollHistory.length >= 2 &&
         state.rollHistory.slice(0, 2).every((r) => !r.isGood) && (
           <div className="shrink-0 border-b border-sky-500/40 bg-sky-950/35 px-3.5 py-1 text-[10.5px] text-sky-200">
-            💡 Dica: Após falhas seguidas, tente mudar de abordagem usando sua perícia proficiente, equipamento aprimorado ou Vantagem (Furtivo/Flanqueio).
+            Dica: Após falhas seguidas, tente mudar de abordagem usando sua perícia proficiente, equipamento aprimorado ou Vantagem (Furtivo/Flanqueio).
           </div>
         )}
 
@@ -340,7 +359,7 @@ export function StoryPane({
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-brass-bright)] bg-indigo-950/40 px-3.5 py-2 text-xs">
           <div>
             <strong className="font-heading text-[10.5px] uppercase text-indigo-200">
-              ⚡ {state.activeSkillChallenge.title}
+              {state.activeSkillChallenge.title}
             </strong>
             <span className="ml-2 text-[11px] text-emerald-300">
               Sucessos: {'●'.repeat(state.activeSkillChallenge.successes)}
@@ -394,7 +413,7 @@ export function StoryPane({
         </div>
       )}
 
-      {state.activeEnemy && (
+      {state.activeEnemy && !inTacticalMode && (
         <CombatBanner
           enemy={state.activeEnemy}
           classAbility={state.hero.classAbility}
@@ -520,7 +539,7 @@ export function StoryPane({
             }
 
             if (msg.role === 'system') {
-              const isSceneBreak = /^(Viagem|Descanso|Ato|🏆|🔥)/i.test(msg.text.trim());
+              const isSceneBreak = /^(Viagem|Descanso|Ato|Vitória|Derrota)/i.test(msg.text.trim());
               if (isSceneBreak) {
                 return (
                   <div
@@ -632,7 +651,7 @@ export function StoryPane({
       {state.suggestions?.length > 0 && (
         <div className="flex shrink-0 flex-wrap gap-1.5 px-3.5 pb-1.5">
           {state.suggestions.map((sug, i) => {
-            const badge = inferChoiceCheckBadge(sug);
+            const badge = inferChoiceCheckBadge(sug, state.hero.stats);
             return (
               <button
                 key={`${sug}-${i}`}
@@ -663,15 +682,15 @@ export function StoryPane({
         </div>
       )}
 
-      {/* Atalhos Rápidos */}
-      <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-[var(--border-faint)] bg-[var(--bg-inset)]/70 px-3.5 py-1.5">
+      {/* Atalhos Rápidos (wrap no mobile — zero corte lateral) */}
+      <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-[var(--border-faint)] bg-[var(--bg-inset)]/70 px-3 py-1.5">
         {quickActions.map((qa) => (
           <button
             key={qa.label}
             type="button"
             disabled={qa.disabled}
             onClick={qa.onClick}
-            className="font-heading shrink-0 cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] hover:text-[var(--border-brass-bright)] disabled:opacity-40"
+            className="font-heading min-h-[30px] shrink-0 cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-2.5 py-1 text-[10px] font-bold text-[var(--text-sub)] hover:border-[var(--border-brass-bright)] hover:text-[var(--border-brass-bright)] disabled:opacity-40"
           >
             {qa.label}
           </button>
@@ -706,7 +725,7 @@ export function StoryPane({
                 : 'border-[var(--border-brass)] bg-[var(--bg-inset)] text-[var(--text-sub)] hover:border-[var(--border-brass-bright)]'
             }`}
           >
-            🎤
+            Voz
           </button>
         )}
         <button

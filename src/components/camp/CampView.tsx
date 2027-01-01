@@ -7,6 +7,7 @@ import type { CampaignState, InventoryItem, PortraitId } from '../../types/rpg';
 import { CharacterStudio } from '../character/CharacterStudio';
 import { DEFAULT_APPEARANCE } from '../character/CharacterAvatarRenderer';
 import { HeroPortrait } from '../icons/HeroPortrait';
+import { CrownEmblem, EyeEmblem, FlameEmblem, ShieldEmblem, SparkleEmblem, SwordsEmblem } from '../icons/UiEmblems';
 
 interface CampViewProps {
   state: CampaignState;
@@ -55,8 +56,8 @@ export function CampView({
   const handleNightWatch = () => {
     const r = rollDie('d20') + Math.floor((state.hero.stats.SAB - 10) / 2);
     if (r < 9 && onTriggerAmbush) {
-      setWatchResult(`⚠ Alerta (${r})! Sombra se aproxima da fogueira — prepare-se para emboscada!`);
-      onLogMessage(`⚠ Durante a vigia noturna (${r}), batedores hostis atacaram o acampamento!`);
+      setWatchResult(`Alerta (${r})! Sombra se aproxima da fogueira — prepare-se para emboscada!`);
+      onLogMessage(`Durante a vigia noturna (${r}), batedores hostis atacaram o acampamento!`);
       onTriggerAmbush();
     } else {
       setWatchResult(`✓ Vigia tranquila (${r}). Você avistou perigos de longe e descansou em segurança (+10 XP).`);
@@ -73,7 +74,7 @@ export function CampView({
     ];
     const picked = visitors[Math.floor(Math.random() * visitors.length)];
     setVisitorText(picked);
-    onLogMessage(`🌙 Visitante do Acampamento: ${picked}`);
+    onLogMessage(`Visitante do Acampamento: ${picked}`);
   };
 
   return (
@@ -81,8 +82,8 @@ export function CampView({
       {/* Cabeçalho Fogueira */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-500/40 bg-black/35 p-3.5">
         <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/60 bg-amber-950/60 text-2xl animate-pulse">
-            🔥
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/60 bg-amber-950/60 text-amber-300 animate-pulse">
+            <FlameEmblem size={24} />
           </span>
           <div>
             <span className="font-heading text-[10px] tracking-[0.16em] uppercase text-amber-300">
@@ -113,8 +114,8 @@ export function CampView({
         {[
           { id: 'fire' as const, label: 'Fogueira & Descanso' },
           { id: 'party' as const, label: 'Grupo, Pets & Montaria' },
-          { id: 'stash' as const, label: `🧰 Baú (${stash.length})` },
-          { id: 'mirror' as const, label: '🪞 Espelho do Aventureiro' },
+          { id: 'stash' as const, label: `Baú (${stash.length})` },
+          { id: 'mirror' as const, label: 'Espelho do Aventureiro' },
         ].map((t) => (
           <button
             key={t.id}
@@ -157,16 +158,16 @@ export function CampView({
               <button
                 type="button"
                 onClick={handleNightWatch}
-                className="font-heading cursor-pointer rounded border border-amber-500/50 bg-amber-950/35 px-3 py-1.5 text-[10px] font-bold uppercase text-amber-200"
+                className="font-heading inline-flex cursor-pointer items-center gap-1 rounded border border-amber-500/50 bg-amber-950/35 px-3 py-1.5 text-[10px] font-bold uppercase text-amber-200"
               >
-                👁 Vigia Noturna (SAB)
+                <EyeEmblem size={12} /> Vigia Noturna (SAB)
               </button>
               <button
                 type="button"
                 onClick={onSharpenGear}
-                className="font-heading cursor-pointer rounded border border-sky-500/50 bg-sky-950/35 px-3 py-1.5 text-[10px] font-bold uppercase text-sky-200"
+                className="font-heading inline-flex cursor-pointer items-center gap-1 rounded border border-sky-500/50 bg-sky-950/35 px-3 py-1.5 text-[10px] font-bold uppercase text-sky-200"
               >
-                ⚒ Afiar Equipamentos (+1 ATQ)
+                <SwordsEmblem size={12} /> Afiar Equipamentos (+1 ATQ)
               </button>
               <button
                 type="button"
@@ -178,9 +179,9 @@ export function CampView({
               <button
                 type="button"
                 onClick={handleRandomVisitor}
-                className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-3 py-1.5 text-[10px] uppercase text-[var(--text-sub)]"
+                className="font-heading inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-3 py-1.5 text-[10px] uppercase text-[var(--text-sub)]"
               >
-                🌙 Visitante Aleatório
+                <SparkleEmblem size={12} /> Visitante Aleatório
               </button>
             </div>
             {watchResult && (
@@ -196,8 +197,8 @@ export function CampView({
           </section>
 
           <section className="flex flex-col gap-2.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3.5">
-            <h4 className="font-heading text-xs font-bold uppercase text-[var(--border-brass-bright)]">
-              🍲 Culinária de Acampamento
+            <h4 className="font-heading flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--border-brass-bright)]">
+              <FlameEmblem size={13} /> Culinária de Acampamento
             </h4>
             {cookingRecipes.map((rec) => (
               <div
@@ -280,8 +281,8 @@ export function CampView({
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <section className="flex flex-col gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-inset)] p-3">
-              <h4 className="font-heading text-xs font-bold uppercase text-[var(--border-brass-bright)]">
-                🐾 Mascotes / Familiares
+              <h4 className="font-heading flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--border-brass-bright)]">
+                <CrownEmblem size={13} /> Mascotes / Familiares
               </h4>
               {PET_CATALOG.map((pet) => {
                 const active = state.hero.petId === pet.id;
@@ -305,8 +306,8 @@ export function CampView({
             </section>
 
             <section className="flex flex-col gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-inset)] p-3">
-              <h4 className="font-heading text-xs font-bold uppercase text-[var(--border-brass-bright)]">
-                🐎 Estábulo & Montarias
+              <h4 className="font-heading flex items-center gap-1.5 text-xs font-bold uppercase text-[var(--border-brass-bright)]">
+                <ShieldEmblem size={13} /> Estábulo & Montarias
               </h4>
               {MOUNT_CATALOG.map((m) => {
                 const active = state.hero.mountId === m.id;
@@ -390,7 +391,7 @@ export function CampView({
       {subTab === 'mirror' && (
         <div className="rounded-md border border-[var(--border-brass)] bg-[var(--bg-scroll)] p-3.5">
           <p className="mb-3 text-xs italic text-[var(--text-sub)]">
-            🪞 Altere cabelo, cicatrizes, cores da vestimenta ou moldura do seu herói durante a campanha:
+            Altere cabelo, cicatrizes, cores da vestimenta ou moldura do seu herói durante a campanha:
           </p>
           <CharacterStudio
             appearance={state.hero.appearance || DEFAULT_APPEARANCE}

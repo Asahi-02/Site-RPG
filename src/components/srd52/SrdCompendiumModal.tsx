@@ -226,7 +226,10 @@ export function SrdCompendiumModal({
                     {s.concentration ? ' • Concentração' : ''}
                     {s.ritual ? ' • Ritual' : ''}
                   </p>
-                  <p className="line-clamp-3 text-[11px] leading-snug text-[#f4e8ce]/90">{s.description}</p>
+                  <p className="line-clamp-3 text-[11px] leading-snug text-[#f4e8ce]/90">
+                    <span className="mr-1 rounded border border-[#8b6830]/60 px-1 text-[8px] font-bold uppercase text-[#cbb48c]">SRD EN</span>
+                    {s.description}
+                  </p>
                   <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-[#b59f79]">
                     <span className="truncate">{s.classes.join(', ')}</span>
                     {onCastSpell && (

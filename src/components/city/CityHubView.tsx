@@ -69,6 +69,8 @@ export function CityHubView({
   const trophies = state.trophies || [];
   const curBagCap = state.hero.bagCapacity || 12;
   const nextBagTier = BAG_EXPANSION_TIERS.find((t) => t.capacity > curBagCap) || null;
+  const heroEquippedCount = Object.values(state.hero.equipped).filter(Boolean).length;
+  const localRumors = TAVERN_RUMORS.slice(0, 3);
 
   const materials = state.materials || {};
   const isNight = state.worldTime === 'Noite' || state.worldTime === 'Crepúsculo';
@@ -88,10 +90,10 @@ export function CityHubView({
     if (playerSum >= houseSum) {
       const prize = wager * 2;
       onEarnGold(prize, 'Vitória nos Dados do Rei');
-      setDiceMsg(`🎉 Você tirou ${playerSum} vs Casa ${houseSum}! Ganhou ${prize} PO!`);
+      setDiceMsg(`Você tirou ${playerSum} vs Casa ${houseSum}! Ganhou ${prize} PO!`);
       onTavernWin();
     } else {
-      setDiceMsg(`🎲 Você tirou ${playerSum} vs Casa ${houseSum}. A taverna levou ${wager} PO.`);
+      setDiceMsg(`Você tirou ${playerSum} vs Casa ${houseSum}. A taverna levou ${wager} PO.`);
     }
   };
 
@@ -102,7 +104,7 @@ export function CityHubView({
       notify(`Barganha bem-sucedida (${r})! Você conseguiu 20% de desconto na cidade!`);
     } else {
       setDiscountPct(0);
-      notify(`😅 O mercador apenas riu da proposta (${r}). Preços normais.`);
+      notify(`O mercador apenas riu da proposta (${r}). Preços normais.`);
     }
   };
 
@@ -117,7 +119,7 @@ export function CityHubView({
       onConsumeMaterial(mat, req);
     }
     onAddCraftedItem(rec.resultItem, rec.resultQty || 1);
-    notify(`⚒ Forjado/Preparado com sucesso: ${rec.resultItem}!`);
+    notify(`Forjado/Preparado com sucesso: ${rec.resultItem}!`);
   };
 
   const equippedItems = Object.values(state.hero.equipped).filter(
@@ -162,8 +164,8 @@ export function CityHubView({
       <div className="flex flex-wrap gap-1.5">
         {[
           { id: 'tavern' as const, label: 'Taverna & Dados' },
-          { id: 'forge' as const, label: '⚒ Ferreiro & Runas' },
-          { id: 'alchemy' as const, label: '⚗ Alquimista' },
+          { id: 'forge' as const, label: 'Ferreiro & Runas' },
+          { id: 'alchemy' as const, label: 'Alquimista' },
           { id: 'market' as const, label: 'Mercado & Leilão' },
           { id: 'contracts' as const, label: 'Contratos & Facções' },
           { id: 'temple' as const, label: 'Templo & Banco' },
@@ -187,7 +189,7 @@ export function CityHubView({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <section className="flex flex-col gap-2.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3.5 text-xs">
             <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
-              🎲 Dados do Rei (2d6)
+              Dados do Rei (2d6)
             </h4>
             <p className="text-[var(--text-sub)]">Empate ou supere a soma da casa para dobrar sua aposta!</p>
             <div className="flex items-center gap-2">
@@ -220,7 +222,7 @@ export function CityHubView({
                 const cost = Math.max(4, Math.round(10 * (1 - discountPct / 100)));
                 if (onSpendGold(cost, 'Quarto da Estalagem')) {
                   onTempleHeal();
-                  notify(`🛏 Noite confortável na estalagem (-${cost} PO). PV restaurado!`);
+                  notify(`Noite confortável na estalagem (-${cost} PO). PV restaurado!`);
                 }
               }}
               className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/35 px-3 py-2 font-bold uppercase text-emerald-200"
@@ -231,7 +233,7 @@ export function CityHubView({
               type="button"
               onClick={() => {
                 const tip = TAVERN_RUMORS[Math.floor(Math.random() * TAVERN_RUMORS.length)];
-                notify(`🎵 Bardo: “${tip}”`);
+                notify(`Bardo: “${tip}”`);
               }}
               className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-scroll)] px-3 py-2 uppercase text-[var(--text-sub)]"
             >
@@ -239,7 +241,7 @@ export function CityHubView({
             </button>
             {isNight && (
               <div className="rounded border border-purple-500/50 bg-purple-950/35 p-2 text-[11px] text-purple-200">
-                🌑 <strong>Mercado Negro aberto!</strong> Relíquias raras disponíveis durante a noite.
+                <strong>Mercado Negro aberto!</strong> Relíquias raras disponíveis durante a noite.
               </div>
             )}
           </section>
@@ -324,7 +326,7 @@ export function CityHubView({
                     if (onSpendGold(25, `Aprimorar ${item.name}`)) {
                       onConsumeMaterial('Ferro Bruto', 1);
                       onUpgradeItem?.(item.id);
-                      notify(`⚒ ${item.name} aprimorado (+1 ATQ/CA)!`);
+                      notify(`${item.name} aprimorado (+1 ATQ/CA)!`);
                     }
                   }}
                   className="cursor-pointer rounded border border-amber-500/50 bg-amber-950/30 px-2 py-1 text-[10px] font-bold text-amber-200 disabled:opacity-40"
@@ -338,12 +340,12 @@ export function CityHubView({
                   onClick={() => {
                     if (onSpendGold(nextBagTier.costGold, `Expandir para ${nextBagTier.label}`)) {
                       onExpandBag(nextBagTier.capacity, nextBagTier.costGold);
-                      notify(`🎒 ${nextBagTier.label} adquirida (${nextBagTier.capacity} espaços)!`);
+                      notify(`${nextBagTier.label} adquirida (${nextBagTier.capacity} espaços)!`);
                     }
                   }}
                   className="cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/35 px-2.5 py-1 text-[10px] font-bold text-emerald-200"
                 >
-                  🎒 {nextBagTier.label} ({nextBagTier.capacity} esp. • {nextBagTier.costGold} PO)
+                  {nextBagTier.label} ({nextBagTier.capacity} esp. • {nextBagTier.costGold} PO)
                 </button>
               )}
             </div>
@@ -355,7 +357,7 @@ export function CityHubView({
                   onClick={() => onDismantleItem(item)}
                   className="cursor-pointer rounded border border-rose-500/40 bg-rose-950/30 px-2 py-0.5 text-[10px] text-rose-200"
                 >
-                  ♻ Desmontar {item.name}
+                  Desmontar {item.name}
                 </button>
               ))}
             </div>
@@ -429,7 +431,7 @@ export function CityHubView({
           <section className="flex flex-col gap-2.5 rounded-md border border-[var(--border-brass)] bg-[var(--bg-inset)] p-3">
             <div>
               <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
-                🔨 Leilão de Relíquias
+                Leilão de Relíquias
               </h4>
               <p className="text-[11px] text-[var(--text-sub)]">
                 Lote atual: <strong>Lâmina Rúnica de Valedor (Rara)</strong>
@@ -449,7 +451,7 @@ export function CityHubView({
                     if (onSpendGold(auctionBid, 'Lance do Leilão')) {
                       onAddCraftedItem('Lâmina Rúnica de Valedor', 1);
                       setAuctionWon(true);
-                      notify(`🔨 Martelo batido! Você arrematou a Lâmina Rúnica por ${auctionBid} PO!`);
+                      notify(`Martelo batido! Você arrematou a Lâmina Rúnica por ${auctionBid} PO!`);
                     }
                   }}
                   className="font-heading cursor-pointer rounded bg-amber-500 px-3 py-1 text-[10px] font-bold uppercase text-black disabled:opacity-40"
@@ -483,7 +485,7 @@ export function CityHubView({
 
             <div className="border-t border-[var(--border-faint)] pt-2">
               <h4 className="font-heading font-bold uppercase text-[var(--border-brass-bright)]">
-                ☠ Troféus de Chefe ({trophies.length})
+                Troféus de Chefe ({trophies.length})
               </h4>
               {trophies.length === 0 ? (
                 <p className="text-[10.5px] italic text-[var(--text-faint)]">Derrote chefes para trocar troféus por 45 PO.</p>
@@ -554,7 +556,7 @@ export function CityHubView({
                     } else {
                       setContracts((cs) => cs.map((x) => (x.id === ct.id ? { ...x, status: 'concluido' } : x)));
                       onEarnGold(ct.rewardGold, ct.title);
-                      notify(`🏆 Contrato entregue! +${ct.rewardGold} PO!`);
+                      notify(`Contrato entregue! +${ct.rewardGold} PO!`);
                     }
                   }}
                   className="font-heading shrink-0 cursor-pointer rounded bg-[var(--gold-primary)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--gold-ink)] disabled:opacity-40"
@@ -593,7 +595,7 @@ export function CityHubView({
               onClick={() => {
                 if (onSpendGold(15, 'Bênção do Templo')) {
                   onTempleHeal();
-                  notify('✨ PV total restaurado e maldições purificadas!');
+                  notify('PV total restaurado e maldições purificadas!');
                 }
               }}
               className="font-heading cursor-pointer rounded border border-emerald-500/60 bg-emerald-950/40 px-3 py-2 font-bold uppercase text-emerald-200"
@@ -612,7 +614,7 @@ export function CityHubView({
               onClick={() => {
                 if (onSpendGold(40, 'Investimento na Vila')) {
                   onInvestVillage();
-                  notify(`🏘 Vila aprimorada! Agora no Nível ${villageLevel + 1}.`);
+                  notify(`Vila aprimorada! Agora no Nível ${villageLevel + 1}.`);
                 }
               }}
               className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-3 py-2 font-bold uppercase text-[var(--gold-ink)]"
@@ -634,7 +636,7 @@ export function CityHubView({
                 onClick={() => {
                   onEarnGold(30, 'Empréstimo da Guilda');
                   setLoanDebt((d) => d + 35);
-                  notify('🪙 Empréstimo de 30 PO concedido (quitação: 35 PO).');
+                  notify('Empréstimo de 30 PO concedido (quitação: 35 PO).');
                 }}
                 className="font-heading cursor-pointer rounded border border-amber-500/60 bg-amber-950/35 px-3 py-1.5 font-bold uppercase text-amber-200"
               >
@@ -657,6 +659,46 @@ export function CityHubView({
           </section>
         </div>
       )}
+
+      {/* Rodapé de Crônicas & Rumores da Praça (preenche base da tela da Cidade) */}
+      <footer className="mt-auto grid grid-cols-1 gap-3 border-t border-[var(--border-faint)] pt-3 md:grid-cols-2">
+        <div className="rounded-md border border-[var(--border-faint)] bg-[var(--bg-inset)] p-3 text-xs">
+          <h4 className="font-heading mb-1.5 text-[10.5px] font-bold uppercase text-[var(--border-brass-bright)]">
+            ❖ Crônicas & Rumores da Praça
+          </h4>
+          <ul className="flex flex-col gap-1 text-[11px] italic text-[var(--text-sub)]">
+            {localRumors.map((rumor, idx) => (
+              <li key={`rumor-${idx}`}>“{rumor}”</li>
+            ))}
+          </ul>
+        </div>
+        <div className="flex flex-col justify-between gap-2 rounded-md border border-[var(--border-faint)] bg-[var(--bg-inset)] p-3 text-xs">
+          <h4 className="font-heading text-[10.5px] font-bold uppercase text-[var(--border-brass-bright)]">
+            ❖ Resumo do Viajante
+          </h4>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded border border-[var(--border-faint)]/60 bg-[var(--bg-scroll)] p-1.5">
+              <span className="block text-[9.5px] uppercase text-[var(--text-faint)]">Ouro</span>
+              <strong className="font-heading text-xs text-amber-300">{state.hero.currency.gold} PO</strong>
+            </div>
+            <div className="rounded border border-[var(--border-faint)]/60 bg-[var(--bg-scroll)] p-1.5">
+              <span className="block text-[9.5px] uppercase text-[var(--text-faint)]">Equipados</span>
+              <strong className="font-heading text-xs text-[var(--text-ink)]">{heroEquippedCount}/8</strong>
+            </div>
+            <div className="rounded border border-[var(--border-faint)]/60 bg-[var(--bg-scroll)] p-1.5">
+              <span className="block text-[9.5px] uppercase text-[var(--text-faint)]">Mochila</span>
+              <strong className="font-heading text-xs text-[var(--text-ink)]">
+                {state.hero.backpack.length}/{curBagCap}
+              </strong>
+            </div>
+          </div>
+          {discountPct > 0 && (
+            <span className="text-[10.5px] font-bold text-emerald-300">
+              ✓ Desconto ativo de barganha: -{discountPct}% nas lojas da praça
+            </span>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

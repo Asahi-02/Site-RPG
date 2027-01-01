@@ -58,6 +58,7 @@ export interface Dnd55eStartPayload {
   proficiencies: SkillName[];
   equipped: Record<SlotKey, string>;
   startingGold: number;
+  maxHp?: number;
   originFeat: string;
   cantrips: string[];
   level1Spells: string[];
@@ -330,6 +331,7 @@ export function Dnd55eCreatorWizard({
       proficiencies: allProfs,
       equipped: fullEquipped,
       startingGold: bg.key === 'nobre' ? 40 : 25,
+      maxHp: startHp,
       originFeat: bg.originFeat,
       cantrips,
       level1Spells: spells,

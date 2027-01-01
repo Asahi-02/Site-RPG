@@ -773,32 +773,32 @@ export function TacticalArena({
             <button
               type="button"
               onClick={() => setInlineRollMode((m) => !m)}
-              title="Alternar rolagem inline rápida"
+              title="Alternar entre rolagem rápida na arena ou modal 3D"
               className="cursor-pointer rounded border border-[#6d5029] bg-[#1e140c] px-2 py-0.5 text-[9.5px] text-[#f2c96b]"
             >
-              {inlineRollMode ? 'Inline' : '3D'}
+              {inlineRollMode ? 'Dado Rápido' : 'Dado 3D'}
             </button>
             <button
               type="button"
               onClick={() => setShowLogDrawer((l) => !l)}
               className="cursor-pointer rounded border border-[#6d5029] bg-[#1e140c] px-2 py-0.5 text-[9.5px] text-[#cbb48c]"
             >
-              Log
+              Histórico
             </button>
             <button
               type="button"
               onClick={() => setPhotoMode((p) => !p)}
               className="cursor-pointer rounded border border-[#6d5029] bg-[#1e140c] px-2 py-0.5 text-[9.5px] text-[#cbb48c]"
-              title="Modo Foto"
+              title="Ocultar barras para foco visual"
             >
-              Foto
+              Foco
             </button>
           </div>
         </div>
       )}
 
       {/* Arena 2.5D com Camada de Terreno em Cache */}
-      <div className="relative overflow-auto rounded-md border-2 border-[#cfa246]/70 bg-[#140e09] p-2">
+      <div className="relative min-h-[340px] flex-1 overflow-auto rounded-md border-2 border-[#cfa246]/70 bg-[#140e09] p-2">
         <div
           className="relative mx-auto"
           style={{

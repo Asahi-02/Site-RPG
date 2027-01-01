@@ -535,6 +535,9 @@ export function ClassTreePanel({
                   >
                     {rank}/{node.maxRank}
                   </span>
+                  <span className="font-heading mt-0.5 max-w-[78px] truncate text-center text-[8.5px] font-bold leading-tight text-[#3b2510]">
+                    {node.name}
+                  </span>
                 </div>
               );
             })}

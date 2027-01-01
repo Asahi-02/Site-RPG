@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtMod, statMod } from '../data/items';
 import { CONDITION_META, STAT_INFO, STAT_KEYS, getProficiencyBonus } from '../data/rules';
+import { SRD_WEAPONS } from '../data/srd52/equipment';
 import type { DiceRollResult, DiceSkinKey, Hero, RollHistoryEntry, StatKey } from '../types/rpg';
 import { D20Canvas } from './D20Canvas';
 import { getClassTreeForPreset } from '../data/classTrees';
@@ -437,6 +438,21 @@ export function HeroPanel({
           })}
         </div>
       )}
+
+      {/* Maestria SRD 5.2 da Arma Equipada */}
+      {(() => {
+        const wName = (hero.equipped.melee?.name || hero.equipped.ranged?.name || '').toLowerCase();
+        const match = SRD_WEAPONS.find((w) => wName.includes(w.namePt.toLowerCase()) || wName.includes(w.nameEn.toLowerCase()));
+        if (!match) return null;
+        return (
+          <div className="flex items-center justify-between gap-2 rounded border border-[#8b6830]/60 bg-[#1a1109]/80 px-2 py-1 text-[10px]">
+            <span className="font-heading uppercase text-[#cbb48c]">Maestria SRD 5.2:</span>
+            <strong className="font-heading uppercase text-[#f2c96b]">
+              {match.namePt} • {match.mastery}
+            </strong>
+          </div>
+        );
+      })()}
     </section>
   );
 }
