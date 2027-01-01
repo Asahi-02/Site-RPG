@@ -98,7 +98,7 @@ describe('Forja Ampliada de Ficha de Personagem', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Forja de Ficha de Personagem/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Folha Completa/i }));
     expect(screen.getByText(/Criação de Ficha de Personagem/i)).toBeInTheDocument();
     expect(screen.getByText(/I\. Arquétipo Base/i)).toBeInTheDocument();
     expect(screen.getByText(/V\. Equipamento Inicial/i)).toBeInTheDocument();

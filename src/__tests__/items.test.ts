@@ -68,8 +68,8 @@ describe('Sistema de Itens e Economia (items.ts)', () => {
     };
 
     const totals = computeEquipmentTotals(hero);
-    // D&D 5.5e: Couro(11) + DES(+3) + Escudo(+2) + Abençoado(+1) = 17
-    expect(totals.ac).toBe(17);
+    // D&D 5.5e (MARINA-05): Couro(11) + DES(+3) + Escudo(+2) + Elmo de Ferro(+1) + Abençoado(+1) = 18
+    expect(totals.ac).toBe(18);
     // Espada(1) + Afiação(1) = 2
     expect(totals.atkBonus).toBe(2);
     expect(totals.weaponDamageDice).toBe('d8');
