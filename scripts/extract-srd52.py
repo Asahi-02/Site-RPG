@@ -200,7 +200,11 @@ def parse_spells(pages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], lis
     summon_titles = {"Animated Object", "Otherworldly Steed", "Giant Insect", "Draconic Spirit"}
 
     def extract_meta_field(block: str, label: str, next_labels: list[str]) -> str:
-        pat = rf"{re.escape(label)}:\s*(.*?)(?=(?:{'|'.join(re.escape(x) + ':' for x in next_labels)})|\n\n|$)"
+        if next_labels:
+            look = "|".join(re.escape(x) + ":" for x in next_labels)
+            pat = rf"{re.escape(label)}:\s*(.*?)(?=(?:{look})|$)"
+        else:
+            pat = rf"{re.escape(label)}:\s*(.+?)(?=\n|$)"
         m = re.search(pat, block, re.S)
         return normalize_inline(m.group(1)) if m else ""
 

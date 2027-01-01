@@ -40,7 +40,7 @@ Blinded, Charmed, Deafened, Exhaustion, Frightened, Grappled, Incapacitated, Inv
 ## Arquivos Gerados em `src/data/srd52/generated/`
 
 - `trinkets.json` (11,868 bytes)
-- `spells.json` (415,069 bytes)
+- `spells.json` (421,033 bytes)
 - `magicItems.json` (227,242 bytes)
 - `monsters.json` (450,379 bytes)
 - `glossary.json` (57,080 bytes)
