@@ -40,14 +40,14 @@ test.describe('Crônicas D20 — Fluxo Completo E2E (D&D 5.5e)', () => {
     await page.getByRole('button', { name: /Batalha/i }).first().click();
     await expect(page.getByText(/Encerrar Turno/i)).toBeVisible();
 
-    // Prepare Mãos Flamejantes -> confirm bar -> ESC cancels without opening Pause (DIEGO-05)
-    await page.getByTitle(/Mãos Flamejantes/i).click();
-    await expect(page.getByText(/PREPARADO: Mãos Flamejantes/i)).toBeVisible();
+    // Prepare Rajada de Flechas (Patrulheiro kit!) -> confirm bar -> ESC cancels without opening Pause (DIEGO-05)
+    await page.getByTitle(/Rajada de Flechas/i).click();
+    await expect(page.getByText(/PREPARADO: Rajada de Flechas/i)).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByText(/PREPARADO: Mãos Flamejantes/i)).not.toBeVisible();
+    await expect(page.getByText(/PREPARADO: Rajada de Flechas/i)).not.toBeVisible();
 
     // Prepare again -> LANÇAR AGORA
-    await page.getByTitle(/Mãos Flamejantes/i).click();
+    await page.getByTitle(/Rajada de Flechas/i).click();
     await page.getByRole('button', { name: /LANÇAR AGORA/i }).click();
 
     // F5 mid-tactical-combat auto-resumes with arena intact (DIEGO-01)
