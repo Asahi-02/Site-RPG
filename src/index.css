@@ -20,6 +20,12 @@ html[data-theme='grimoire'] {
   --wax-red-bright: #b8332a;
   --vital-green: #3c8d53;
   --dropcap-color: #e3b34c;
+  --z-arena: 10;
+  --z-hud: 20;
+  --z-dock: 30;
+  --z-tooltip: 40;
+  --z-modal: 50;
+  --z-toast: 60;
 }
 
 html[data-theme='parchment'] {

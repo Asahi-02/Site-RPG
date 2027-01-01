@@ -4,13 +4,19 @@ import {
   GRID_H,
   GRID_W,
   checkElementalCombo,
+  computeCombatPreview,
   computeCoverBonus,
   createTacticalBattle,
+  findShortestPath,
   generateArenaTiles,
   getAoECells,
+  getDirectionalConeCells,
   getReachableCells,
+  hasLineOfSight,
   isFlanking,
+  resolveAoESaveDamage,
   stepEnemyAI,
+  wouldProvokeAoO,
 } from '../engine/tacticalEngine';
 
 describe('Motor Tático Top-Down (10×8)', () => {
@@ -130,5 +136,60 @@ describe('Motor Tático Top-Down (10×8)', () => {
     enTok.y = 4;
     const owRes = stepEnemyAI(battle2, 'en_ow');
     expect(owRes.log).toMatch(/Vigília/);
+  });
+
+  it('calcula rota A*, AoO, cone direcional, LoS, prévia de acerto e salvaguarda', () => {
+    const hero = createCampaignState('citadel', HERO_PRESETS[0]).hero;
+    const enemy = {
+      id: 'en_ast',
+      name: 'Guarda',
+      hp: 8,
+      maxHp: 12,
+      ac: 12,
+      intent: 'Ataque',
+      damageDice: 'd6' as const,
+      atkBonus: 2,
+      xpReward: 25,
+      goldReward: 10,
+    };
+    const battle = createTacticalBattle(hero, enemy, 'citadel');
+    const heroTok = battle.tokens.find((t) => t.id === 'hero')!;
+    const enTok = battle.tokens.find((t) => t.id === 'en_ast')!;
+
+    // A* around pillar
+    const pathRes = findShortestPath(battle, 1, 2, 4, 2, 6);
+    expect(pathRes).not.toBeNull();
+    expect(pathRes!.path.length).toBeGreaterThanOrEqual(4);
+
+    // LoS blocked by pillar at (3,2) in citadel
+    expect(hasLineOfSight(battle, 1, 2, 5, 2)).toBe(false);
+    expect(hasLineOfSight(battle, 1, 4, 5, 4)).toBe(true);
+
+    // Directional cone
+    const cone = getDirectionalConeCells(battle, 1, 4, 5, 4, 4);
+    expect(cone.length).toBeGreaterThanOrEqual(4);
+
+    // AoO check
+    enTok.x = 2;
+    enTok.y = 4;
+    expect(wouldProvokeAoO(battle, heroTok, [{ x: 1, y: 4 }, { x: 0, y: 4 }])).toBe(true);
+
+    // Combat preview & lethal skull
+    heroTok.x = 2;
+    heroTok.y = 4;
+    enTok.x = 4;
+    enTok.y = 4;
+    const preview = computeCombatPreview(battle, heroTok, enTok, {
+      baseDiceMax: 16,
+      flatBonus: 4,
+      element: 'fogo',
+    });
+    expect(preview.hitChancePct).toBeGreaterThan(0);
+    expect(preview.isLethal).toBe(true);
+
+    // Saving throw half damage
+    const saved = resolveAoESaveDamage(10, 5, 20);
+    expect(saved.saved).toBe(true);
+    expect(saved.damage).toBe(5);
   });
 });

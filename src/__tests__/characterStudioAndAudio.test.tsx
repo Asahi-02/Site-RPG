@@ -53,7 +53,7 @@ describe('Estúdio Visual, Class Tree, Cofre de Dados & Áudio Adaptativo', () =
         onClose={vi.fn()}
       />,
     );
-    expect(screen.getByText(/Desbloqueadas:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Coleção:/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Obsidiana Clássica/i).length).toBeGreaterThanOrEqual(1);
   });
 

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Crônicas D20 — Fluxo Completo E2E', () => {
-  test('Home -> Wizard -> Exploração -> Árvore de Classe -> Batalha Tática -> Acampamento -> Cidade', async ({
+test.describe('Crônicas D20 — Fluxo Completo E2E (D&D 5.5e)', () => {
+  test('Criação Livre -> Point Buy -> Batalha Tática -> Mãos Flamejantes LANÇAR AGORA -> Árvore Confirmar', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -11,32 +11,35 @@ test.describe('Crônicas D20 — Fluxo Completo E2E', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByText(/Um Mestre de RPG Tático no Seu Navegador/i)).toBeVisible();
+    await expect(page.getByText(/Criação de Personagem • D&D 5.5e/i)).toBeVisible();
 
-    // Wizard step 1 -> 2 -> 3 -> 4 -> start
-    await page.getByRole('button', { name: /Próximo Passo/i }).click();
-    await page.getByRole('button', { name: /Próximo Passo/i }).click();
-    await page.getByRole('button', { name: /Próximo Passo/i }).click();
-    await page.getByRole('button', { name: /Abrir o Grimório no Slot/i }).click();
+    // Verify Point Buy is strictly non-negative and shows remaining budget
+    const pbText = await page.getByTestId('point-buy-remaining').textContent();
+    expect(pbText).toMatch(/\d+ \/ 27 PONTOS RESTANTES/);
+    expect(pbText).not.toContain('-');
+
+    // Step 2 -> 3 -> 4 -> Start Adventure
+    await page.getByRole('button', { name: /Avançar/i }).click();
+    await page.getByRole('button', { name: /Avançar/i }).click();
+    await page.getByRole('button', { name: /Iniciar Aventura/i }).click();
 
     // Exploration mode loaded
     await expect(page.getByText(/O Mestre Narra/i)).toBeVisible();
 
-    // Open Class Tree tab in right drawer
-    await page.getByRole('button', { name: 'Árvore', exact: true }).click();
-    await expect(page.getByText(/Class Tree —/i)).toBeVisible();
-
     // Switch to Tactical Battle mode
     await page.getByRole('button', { name: /Batalha/i }).first().click();
-    await expect(page.getByText(/SEU TURNO/i)).toBeVisible();
+    await expect(page.getByText(/Encerrar Turno/i)).toBeVisible();
 
-    // Switch to Camp mode
-    await page.getByRole('button', { name: /Acampamento/i }).first().click();
-    await expect(page.getByText(/Acampamento sob as Estrelas/i)).toBeVisible();
+    // Prepare Mãos Flamejantes -> confirm bar -> LANÇAR AGORA
+    await page.getByTitle(/Mãos Flamejantes/i).click();
+    await expect(page.getByText(/PREPARADO: Mãos Flamejantes/i)).toBeVisible();
+    await page.getByRole('button', { name: /LANÇAR AGORA/i }).click();
 
-    // Switch to City mode
-    await page.getByRole('button', { name: /Cidade/i }).first().click();
-    await expect(page.getByText(/Praça do Mercado & Serviços/i)).toBeVisible();
+    // Open Skill Tree tab -> allocate node -> Confirm
+    await page.getByRole('button', { name: /Árvore/i }).first().click();
+    await expect(page.getByText(/RAMIFICAÇÕES DE CLASSE/i)).toBeVisible();
+    await page.getByRole('button', { name: /Olho de Caçador 0\/3/i }).click();
+    await page.getByRole('button', { name: /Confirmar/i }).click();
 
     expect(errors).toEqual([]);
   });

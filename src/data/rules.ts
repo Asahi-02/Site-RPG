@@ -157,22 +157,65 @@ export function rollDie(dieType: DieType): number {
   return Math.floor(Math.random() * sides) + 1;
 }
 
+export const POINT_BUY_MIN = 8;
+export const POINT_BUY_MAX = 15;
+export const POINT_BUY_BUDGET = 27;
+
+const POINT_BUY_TABLE: Record<number, number> = {
+  8: 0,
+  9: 1,
+  10: 2,
+  11: 3,
+  12: 4,
+  13: 5,
+  14: 7,
+  15: 9,
+};
+
+export function clampPointBuyScore(score: number): number {
+  if (!Number.isFinite(score)) return POINT_BUY_MIN;
+  return Math.max(POINT_BUY_MIN, Math.min(POINT_BUY_MAX, Math.round(score)));
+}
+
 export function pointBuyCost(score: number): number {
-  const table: Record<number, number> = {
-    8: 0,
-    9: 1,
-    10: 2,
-    11: 3,
-    12: 4,
-    13: 5,
-    14: 7,
-    15: 9,
+  const clamped = clampPointBuyScore(score);
+  return POINT_BUY_TABLE[clamped] ?? 0;
+}
+
+export function pointBuyNextStepCost(score: number): number | null {
+  const clamped = clampPointBuyScore(score);
+  if (clamped >= POINT_BUY_MAX) return null;
+  return pointBuyCost(clamped + 1) - pointBuyCost(clamped);
+}
+
+export function normalizePointBuyStats(stats: Record<StatKey, number>): Record<StatKey, number> {
+  return {
+    FOR: clampPointBuyScore(stats.FOR),
+    DES: clampPointBuyScore(stats.DES),
+    CON: clampPointBuyScore(stats.CON),
+    INT: clampPointBuyScore(stats.INT),
+    SAB: clampPointBuyScore(stats.SAB),
+    CAR: clampPointBuyScore(stats.CAR),
   };
-  return table[score] ?? 99;
+}
+
+export function resetPointBuyStats(): Record<StatKey, number> {
+  return { FOR: 8, DES: 8, CON: 8, INT: 8, SAB: 8, CAR: 8 };
 }
 
 export function calculatePointBuySpent(stats: Record<StatKey, number>): number {
   return STAT_KEYS.reduce((acc, k) => acc + pointBuyCost(stats[k]), 0);
+}
+
+export function calculatePointBuyRemaining(stats: Record<StatKey, number>): number {
+  return Math.max(0, POINT_BUY_BUDGET - calculatePointBuySpent(stats));
+}
+
+export function canIncrementPointBuy(stats: Record<StatKey, number>, stat: StatKey): boolean {
+  const cur = clampPointBuyScore(stats[stat]);
+  const stepCost = pointBuyNextStepCost(cur);
+  if (stepCost === null) return false;
+  return calculatePointBuyRemaining(stats) >= stepCost;
 }
 
 export function roll4d6DropLowest(): number {

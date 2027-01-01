@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { rollDie } from '../../data/rules';
 import {
-  chebyshev,
   checkElementalCombo,
-  computeCoverBonus,
+  computeCombatPreview,
+  findShortestPath,
   getAoECells,
-  getAttackRangeCells,
+  getDirectionalConeCells,
+  getDirectionalLineCells,
   getReachableCells,
-  isFlanking,
+  hasLineOfSight,
+  resolveAoESaveDamage,
   revealAroundHero,
   stepEnemyAI,
+  wouldProvokeAoO,
 } from '../../engine/tacticalEngine';
 import type {
   AnimationIntensity,
@@ -17,7 +20,6 @@ import type {
   CombatViewMode,
   DamageElement,
   TacticalState,
-  TacticalToken,
   TerrainType,
 } from '../../types/expansion';
 import type { PortraitId } from '../../types/rpg';
@@ -32,48 +34,61 @@ interface TacticalArenaProps {
   onUpdateBattle: (next: TacticalState, narrativeLog?: string) => void;
   onLootCollected?: (gold: number, itemLabel?: string) => void;
   onBattleEnd: (outcome: 'victory' | 'defeat' | 'fled', summaryText: string) => void;
+  onOpenDiceRoll?: () => void;
 }
 
-const BIOME_STYLES: Record<
+interface ActionSkillDef {
+  id: string;
+  key: string;
+  name: string;
+  icon: string;
+  levelLabel?: string;
+  kind: 'attack' | 'cone' | 'line' | 'circle' | 'push' | 'dash' | 'ready';
+  element: DamageElement;
+  range: number;
+  aoeLength?: number;
+  diceMax: number;
+  isSaveSpell?: boolean;
+  saveStat?: 'DES' | 'CON' | 'SAB';
+  saveDc?: number;
+  areaLabel: string;
+  costType: 'action' | 'bonus';
+}
+
+const ARENA_SKILLS: ActionSkillDef[] = [
+  { id: 'strike', key: '1', name: 'Golpe Ágil', icon: '⚔', kind: 'attack', element: 'cortante', range: 1, diceMax: 8, areaLabel: 'Alvo Único', costType: 'action' },
+  { id: 'burning_hands', key: '2', name: 'Mãos Flamejantes', icon: '🔥', levelLabel: 'Nível 1', kind: 'cone', element: 'fogo', range: 4, aoeLength: 4, diceMax: 12, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Cone de 4,5m', costType: 'action' },
+  { id: 'arrow_rain', key: '3', name: 'Chuva de Flechas', icon: '🏹', levelLabel: 'Nível 1', kind: 'circle', element: 'perfurante', range: 6, aoeLength: 1, diceMax: 10, isSaveSpell: true, saveStat: 'DES', saveDc: 13, areaLabel: 'Área Circular', costType: 'action' },
+  { id: 'thunderwave', key: '4', name: 'Onda de Choque', icon: '⚡', levelLabel: 'Nível 1', kind: 'line', element: 'raio', range: 5, aoeLength: 5, diceMax: 10, isSaveSpell: true, saveStat: 'CON', saveDc: 13, areaLabel: 'Linha de 6m', costType: 'action' },
+  { id: 'push', key: '5', name: 'Empurrar', icon: '💨', kind: 'push', element: 'fisico', range: 1, diceMax: 6, areaLabel: 'Empurrão 1 casa', costType: 'action' },
+  { id: 'ready', key: '6', name: 'Vigília', icon: '👁', kind: 'ready', element: 'perfurante', range: 5, diceMax: 8, areaLabel: 'Gatilho Reação', costType: 'action' },
+];
+
+const TILE_PX = 58;
+
+const BIOME_PALETTE: Record<
   TacticalState['biome'],
-  { bg: string; cellA: string; cellB: string; label: string }
+  { bg: string; a: string; b: string; border: string; label: string }
 > = {
-  road: {
-    bg: '#1c2419',
-    cellA: 'rgba(82,102,68,0.42)',
-    cellB: 'rgba(63,79,51,0.42)',
-    label: 'Estrada Real',
-  },
-  citadel: {
-    bg: '#1e1f27',
-    cellA: 'rgba(78,82,99,0.45)',
-    cellB: 'rgba(58,61,76,0.45)',
-    label: 'Cidadela de Pedra',
-  },
-  lava: {
-    bg: '#281511',
-    cellA: 'rgba(92,45,35,0.48)',
-    cellB: 'rgba(70,32,24,0.48)',
-    label: 'Caverna de Lava',
-  },
-  ship: {
-    bg: '#1a232d',
-    cellA: 'rgba(116,84,54,0.48)',
-    cellB: 'rgba(94,66,40,0.48)',
-    label: 'Convés de Navio',
-  },
-  catacombs: {
-    bg: '#151419',
-    cellA: 'rgba(68,62,74,0.48)',
-    cellB: 'rgba(48,43,54,0.48)',
-    label: 'Catacumbas',
-  },
-  tavern: {
-    bg: '#221710',
-    cellA: 'rgba(112,76,48,0.45)',
-    cellB: 'rgba(88,58,36,0.45)',
-    label: 'Taverna',
-  },
+  road: { bg: '#222b1e', a: '#4f5d42', b: '#424f37', border: '#6e7e5b', label: 'A Ponte Velha de Valedor' },
+  citadel: { bg: '#1e1f27', a: '#4f5466', b: '#424657', border: '#6f758a', label: 'Cidadela de Pedra' },
+  lava: { bg: '#281511', a: '#5e2e24', b: '#4a221a', border: '#8c4230', label: 'Caverna de Lava' },
+  ship: { bg: '#162634', a: '#6e5034', b: '#5c422a', border: '#8d6844', label: 'Convés de Navio' },
+  catacombs: { bg: '#151419', a: '#443e4c', b: '#35303c', border: '#625a6b', label: 'Catacumbas' },
+  tavern: { bg: '#21160e', a: '#6b492e', b: '#583b24', border: '#8c613e', label: 'Taverna da Névoa Rubra' },
+};
+
+const TERRAIN_DESC: Partial<Record<TerrainType, string>> = {
+  pillar: 'Pilar de pedra: bloqueia passagem e concede Meia Cobertura (+2 CA).',
+  tree: 'Árvore frondosa: Meia Cobertura (+2 CA).',
+  water: 'Água rasa: custo duplo de movimento. Combina com Raio!',
+  oil: 'Óleo inflamável: custo duplo. Explode com Fogo!',
+  fire: 'Chamas persistentes: 3 de dano ao pisar.',
+  spikes: 'Espinhos: 3 de dano ao pisar.',
+  high_ground: 'Terreno Elevado: +2 ATQ à distância.',
+  barrel: 'Barril Explosivo: ataque para detonar em área!',
+  brazier: 'Braseiro aceso: ilumina a arena ao redor.',
+  exit: 'Saída Tática verde: alcance para fugir.',
 };
 
 const TERRAIN_GLYPH: Partial<Record<TerrainType, string>> = {
@@ -90,31 +105,7 @@ const TERRAIN_GLYPH: Partial<Record<TerrainType, string>> = {
   poison_cloud: '☠',
 };
 
-const ROLE_ICON: Record<TacticalToken['role'], string> = {
-  hero: '⚔',
-  ally: '🛡',
-  scout: '🗡',
-  brute: '🪓',
-  archer: '🏹',
-  caster: '✦',
-  summoner: '☽',
-  boss: '👑',
-};
-
-const STANCE_LABELS: Record<CombatStance, { label: string; desc: string }> = {
-  balanced: { label: 'Equilibrada', desc: 'Sem bônus/penalidade' },
-  offensive: { label: 'Ofensiva', desc: '+2 ATQ / -2 CA' },
-  defensive: { label: 'Defensiva', desc: '+2 CA / -2 ATQ' },
-};
-
-interface ProjectileFx {
-  id: string;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  color: string;
-}
+type CastPhase = 'idle' | 'aiming' | 'confirming';
 
 export function TacticalArena({
   battle,
@@ -124,707 +115,650 @@ export function TacticalArena({
   onUpdateBattle,
   onLootCollected,
   onBattleEnd,
+  onOpenDiceRoll,
 }: TacticalArenaProps) {
-  const [selectedAction, setSelectedAction] = useState<
-    'move' | 'attack' | 'aoe_fire' | 'aoe_bolt' | 'push' | 'overwatch' | 'prone'
-  >('attack');
-  const [inspectedTokenId, setInspectedTokenId] = useState<string | null>(null);
+  const [phase, setPhase] = useState<CastPhase>('idle');
+  const [activeSkillId, setActiveSkillId] = useState<string>('strike');
+  const [upcastLevel, setUpcastLevel] = useState<1 | 2 | 3>(1);
+  const [aimTarget, setAimTarget] = useState<{ x: number; y: number } | null>(null);
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
+  const [inspectedId, setInspectedId] = useState<string | null>(null);
+  const [inlineRollMode, setInlineRollMode] = useState(true);
+  const [logFilter, setLogFilter] = useState<'all' | 'hit' | 'spell'>('all');
+  const [showLogDrawer, setShowLogDrawer] = useState(false);
+  const [showIntroBanner, setShowIntroBanner] = useState(true);
+  const [showEnemyTurnBanner, setShowEnemyTurnBanner] = useState(false);
+  const [enemyReactionPrompt, setEnemyReactionPrompt] = useState<{ enemyName: string; dmg: number } | null>(null);
+  const [shake, setShake] = useState(false);
+  const [lungeId, setLungeId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [photoMode, setPhotoMode] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
-  const [showEnemyTurnBanner, setShowEnemyTurnBanner] = useState(false);
-  const [hitStop, setHitStop] = useState(false);
-  const [critZoom, setCritZoom] = useState(false);
-  const [shake, setShake] = useState(false);
-  const [lungeTokenId, setLungeTokenId] = useState<string | null>(null);
-  const [projectiles, setProjectiles] = useState<ProjectileFx[]>([]);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const terrainCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const heroToken = battle.tokens.find((t) => t.id === 'hero');
-  const activeTokenId = battle.turnOrder[battle.activeTurnIdx % Math.max(1, battle.turnOrder.length)];
-  const isHeroTurn = activeTokenId === 'hero' && Boolean(heroToken && heroToken.hp > 0);
-  const inspectedToken = battle.tokens.find((t) => t.id === inspectedTokenId) || null;
-  const biomeStyle = BIOME_STYLES[battle.biome] || BIOME_STYLES.road;
+  const aliveEnemies = useMemo(() => battle.tokens.filter((t) => t.team === 'enemy' && t.hp > 0), [battle.tokens]);
+  const activeSkill = ARENA_SKILLS.find((s) => s.id === activeSkillId) || ARENA_SKILLS[0];
+  const biomePal = BIOME_PALETTE[battle.biome] || BIOME_PALETTE.road;
+  const actionAvail = battle.actionAvailable !== false;
+  const bonusAvail = battle.bonusActionAvailable !== false;
+  const reactionAvail = battle.reactionAvailable !== false;
+  const focusTarget = aimTarget || hoverCell;
 
-  const reachableSet = useMemo(() => {
-    if (!heroToken || !isHeroTurn) return new Set<string>();
-    return new Set(getReachableCells(battle, heroToken).map((c) => `${c.x},${c.y}`));
-  }, [battle, heroToken, isHeroTurn]);
-
-  const attackRangeSet = useMemo(() => {
-    if (!heroToken || !isHeroTurn) return new Set<string>();
-    const r =
-      selectedAction === 'aoe_fire' || selectedAction === 'aoe_bolt'
-        ? 5
-        : selectedAction === 'push' || selectedAction === 'prone'
-          ? 1
-          : heroToken.attackRange;
-    return new Set(getAttackRangeCells(battle, heroToken.x, heroToken.y, r).map((c) => `${c.x},${c.y}`));
-  }, [battle, heroToken, isHeroTurn, selectedAction]);
-
-  const aoePreviewSet = useMemo(() => {
-    if (!hoverCell || !heroToken) return new Set<string>();
-    if (selectedAction !== 'aoe_fire' && selectedAction !== 'aoe_bolt') return new Set<string>();
-    const shape = selectedAction === 'aoe_fire' ? 'circle' : 'line';
-    return new Set(
-      getAoECells(battle, heroToken.x, heroToken.y, hoverCell.x, hoverCell.y, shape, 1).map(
-        (c) => `${c.x},${c.y}`,
-      ),
-    );
-  }, [battle, heroToken, hoverCell, selectedAction]);
-
-  const telegraphedSet = useMemo(() => {
-    const s = new Set<string>();
-    for (const z of battle.telegraphedZones) {
-      for (const c of z.cells) s.add(`${c.x},${c.y}`);
-    }
-    return s;
-  }, [battle.telegraphedZones]);
-
-  // Basic gamepad support (Arrow keys / Enter / Space inside arena)
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === 'p' && e.shiftKey) {
-        setPhotoMode((m) => !m);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const t = window.setTimeout(() => setShowIntroBanner(false), 1600);
+    return () => window.clearTimeout(t);
   }, []);
 
-  const triggerJuice = (isCrit: boolean, heavy: boolean) => {
-    if (animationIntensity === 'reduced') return;
-    if (heavy || isCrit) {
-      setHitStop(true);
-      setShake(true);
-      window.setTimeout(() => setHitStop(false), 70);
-      window.setTimeout(() => setShake(false), 260);
-    }
-    if (isCrit) {
-      setCritZoom(true);
-      window.setTimeout(() => setCritZoom(false), 420);
-    }
-  };
+  // [61][62][67][98] Static 2.5D procedural terrain layer cached on Canvas
+  useEffect(() => {
+    const canvas = terrainCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-  const spawnProjectile = (x1: number, y1: number, x2: number, y2: number, color: string) => {
-    if (animationIntensity === 'reduced') return;
-    const id = generateId();
-    setProjectiles((p) => [...p, { id, x1, y1, x2, y2, color }]);
-    window.setTimeout(() => {
-      setProjectiles((p) => p.filter((pr) => pr.id !== id));
-    }, 320);
-  };
+    const w = battle.width * TILE_PX;
+    const h = battle.height * TILE_PX;
+    canvas.width = w;
+    canvas.height = h;
+    ctx.fillStyle = biomePal.bg;
+    ctx.fillRect(0, 0, w, h);
 
-  const checkBattleResolution = (nextState: TacticalState) => {
-    const enemiesAlive = nextState.tokens.filter((t) => t.team === 'enemy' && t.hp > 0);
+    for (let y = 0; y < battle.height; y++) {
+      for (let x = 0; x < battle.width; x++) {
+        const tile = battle.tiles[y][x];
+        const px = x * TILE_PX;
+        const py = y * TILE_PX;
+        // Stone bridge center strip for road biome
+        const isBridge = battle.biome === 'road' && y >= 2 && y <= 5 && x >= 1 && x <= 8;
+        ctx.fillStyle = isBridge
+          ? (x + y) % 2 === 0
+            ? '#6f675b'
+            : '#625b50'
+          : (x + y) % 2 === 0
+            ? biomePal.a
+            : biomePal.b;
+        ctx.fillRect(px + 1, py + 1, TILE_PX - 2, TILE_PX - 2);
+
+        // Subtle stone bevel / plateau elevation shadow [77]
+        if (tile.elevation > 0) {
+          ctx.fillStyle = 'rgba(255, 224, 150, 0.14)';
+          ctx.fillRect(px + 2, py + 2, TILE_PX - 4, TILE_PX - 4);
+          ctx.strokeStyle = 'rgba(255, 224, 150, 0.5)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px + 3, py + 3, TILE_PX - 6, TILE_PX - 6);
+        }
+
+        // Cast shadows for tall obstacles [62]
+        if (tile.terrain === 'pillar' || tile.terrain === 'tree' || tile.terrain === 'barrel') {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+          ctx.beginPath();
+          ctx.ellipse(px + TILE_PX * 0.56, py + TILE_PX * 0.68, 22, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Flickering warm brazier light halo [67]
+        if (tile.terrain === 'brazier' || tile.terrain === 'fire') {
+          const grad = ctx.createRadialGradient(
+            px + TILE_PX / 2,
+            py + TILE_PX / 2,
+            4,
+            px + TILE_PX / 2,
+            py + TILE_PX / 2,
+            TILE_PX * 1.4,
+          );
+          grad.addColorStop(0, 'rgba(255, 168, 60, 0.42)');
+          grad.addColorStop(1, 'rgba(255, 120, 20, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(px - TILE_PX, py - TILE_PX, TILE_PX * 3, TILE_PX * 3);
+        }
+      }
+    }
+  }, [battle.tiles, battle.width, battle.height, battle.biome, biomePal]);
+
+  // Reachable cells & A* hover path [47][48]
+  const reachableSet = useMemo(() => {
+    if (!heroToken || phase !== 'idle') return new Set<string>();
+    return new Set(getReachableCells(battle, heroToken).map((c) => `${c.x},${c.y}`));
+  }, [battle, heroToken, phase]);
+
+  const hoverPathInfo = useMemo(() => {
+    if (!heroToken || phase !== 'idle' || !hoverCell || !reachableSet.has(`${hoverCell.x},${hoverCell.y}`)) {
+      return null;
+    }
+    const found = findShortestPath(battle, heroToken.x, heroToken.y, hoverCell.x, hoverCell.y, heroToken.moveLeft);
+    if (!found) return null;
+    return {
+      ...found,
+      provokesAoO: wouldProvokeAoO(battle, heroToken, found.path),
+    };
+  }, [battle, heroToken, phase, hoverCell, reachableSet]);
+
+  // Active AoE / Cone / Line preview [43][44]
+  const areaCells = useMemo(() => {
+    if (!heroToken || phase === 'idle' || !focusTarget) return [];
+    if (activeSkill.kind === 'cone') {
+      return getDirectionalConeCells(battle, heroToken.x, heroToken.y, focusTarget.x, focusTarget.y, activeSkill.aoeLength || 4);
+    }
+    if (activeSkill.kind === 'line') {
+      return getDirectionalLineCells(battle, heroToken.x, heroToken.y, focusTarget.x, focusTarget.y, activeSkill.aoeLength || 5);
+    }
+    if (activeSkill.kind === 'circle') {
+      return getAoECells(battle, heroToken.x, heroToken.y, focusTarget.x, focusTarget.y, 'circle', activeSkill.aoeLength || 1);
+    }
+    if (activeSkill.kind === 'attack' || activeSkill.kind === 'push') {
+      return [focusTarget];
+    }
+    return [];
+  }, [battle, heroToken, phase, focusTarget, activeSkill]);
+
+  const areaSet = useMemo(() => new Set(areaCells.map((c) => `${c.x},${c.y}`)), [areaCells]);
+
+  const targetedTokens = useMemo(
+    () => battle.tokens.filter((t) => t.hp > 0 && areaSet.has(`${t.x},${t.y}`) && t.id !== 'hero'),
+    [battle.tokens, areaSet],
+  );
+  const targetedEnemies = targetedTokens.filter((t) => t.team === 'enemy');
+  const friendlyFireAlert = targetedTokens.some((t) => t.team === 'ally');
+
+  const logAction = (
+    prev: TacticalState,
+    text: string,
+    kind: 'hit' | 'miss' | 'spell' | 'move' | 'system',
+    formula?: string,
+  ): TacticalState['combatLogEntries'] => [
+    { id: generateId(), text, kind, formula },
+    ...(prev.combatLogEntries || []).slice(0, 29),
+  ];
+
+  const pushSummaryCheck = (nextState: TacticalState) => {
+    const enemiesLeft = nextState.tokens.filter((t) => t.team === 'enemy' && t.hp > 0);
     const heroAlive = nextState.tokens.find((t) => t.id === 'hero' && t.hp > 0);
     if (!heroAlive) {
-      onBattleEnd(
-        'defeat',
-        `Derrota após ${nextState.round} rodadas. Dano causado: ${nextState.damageDealt}.`,
-      );
-      return true;
-    }
-    if (enemiesAlive.length === 0) {
-      const summary = `Vitória tática em ${nextState.round} rodada(s)! Dano causado: ${nextState.damageDealt} • Mitigado: ${nextState.damageMitigated} • Inimigos abatidos: ${nextState.enemiesDefeated}.`;
-      const summaryObj = {
-        victory: true,
-        damageDealt: nextState.damageDealt,
-        damageMitigated: nextState.damageMitigated,
-        turnsElapsed: nextState.round,
-        xpEarned: nextState.enemiesDefeated * 45,
-        goldEarned: nextState.enemiesDefeated * 18,
-        lootItems: [],
-        enemiesDefeated: nextState.enemiesDefeated,
-      };
-      onUpdateBattle({ ...nextState, active: false, summary: summaryObj }, `🏆 ${summary}`);
-      onBattleEnd('victory', summary);
-      return true;
-    }
-    return false;
-  };
-
-  const moveHeroTo = (x: number, y: number) => {
-    if (!heroToken || !isHeroTurn) return;
-    const tile = battle.tiles[y]?.[x];
-    if (!tile) return;
-
-    // Flee via green exit tile
-    if (tile.terrain === 'exit') {
-      onBattleEnd('fled', 'Você alcançou a saída verde e recuou taticamente do combate.');
+      onBattleEnd('defeat', `Derrota após ${nextState.round} rodada(s).`);
       return;
     }
-
-    const cost = Math.max(1, manhattanCost(heroToken.x, heroToken.y, x, y));
-    let dmgHazard = 0;
-    const floatingTexts = [...battle.floatingTexts];
-    if (tile.terrain === 'fire' || tile.terrain === 'spikes') {
-      dmgHazard = 3;
-      floatingTexts.push({
-        id: generateId(),
-        x,
-        y,
-        text: `-${dmgHazard} ${tile.terrain === 'fire' ? 'Fogo' : 'Espinhos'}`,
-        color: 'damage',
-        createdAt: Date.now(),
-      });
+    if (enemiesLeft.length === 0) {
+      const msg = `Vitória tática em ${nextState.round} rodada(s)! Dano causado: ${nextState.damageDealt}.`;
+      onUpdateBattle(
+        {
+          ...nextState,
+          active: false,
+          summary: {
+            victory: true,
+            damageDealt: nextState.damageDealt,
+            damageMitigated: nextState.damageMitigated,
+            turnsElapsed: nextState.round,
+            xpEarned: nextState.enemiesDefeated * 45,
+            goldEarned: nextState.enemiesDefeated * 18,
+            lootItems: [],
+            enemiesDefeated: nextState.enemiesDefeated,
+          },
+        },
+        `🏆 ${msg}`,
+      );
+      onBattleEnd('victory', msg);
     }
-
-    const tokens = battle.tokens.map((t) =>
-      t.id === 'hero'
-        ? {
-            ...t,
-            x,
-            y,
-            hp: Math.max(0, t.hp - dmgHazard),
-            moveLeft: Math.max(0, t.moveLeft - cost),
-          }
-        : t,
-    );
-
-    // Collect ground loot automatically
-    const lootHere = battle.groundLoot.find((l) => l.x === x && l.y === y);
-    let groundLoot = battle.groundLoot;
-    let log = `${heroToken.name} moveu-se para (${x + 1}, ${y + 1}).`;
-    if (lootHere) {
-      groundLoot = battle.groundLoot.filter((l) => l.id !== lootHere.id);
-      const lootLabel = lootHere.itemName || 'Bolsa de Moedas';
-      onLootCollected?.(lootHere.gold, lootLabel);
-      log += ` 💰 Recolheu ${lootLabel} (+${lootHere.gold} PO)!`;
-    }
-    if (dmgHazard > 0) log += ` ⚠ Sofreu ${dmgHazard} de dano ambiental.`;
-
-    const next: TacticalState = {
-      ...battle,
-      tokens,
-      groundLoot,
-      floatingTexts: floatingTexts.slice(-8),
-      tiles: revealAroundHero({ ...battle, tokens }),
-    };
-    onUpdateBattle(next, log);
-    checkBattleResolution(next);
   };
 
-  const applyDamage = (
-    target: TacticalToken,
-    rawDmg: number,
-    element: DamageElement,
-    isCrit: boolean,
-    labelExtra = '',
-  ) => {
+  // [41][42][60] Step 1 -> Prepare skill
+  const handlePrepareSkill = (skill: ActionSkillDef) => {
+    if (!actionAvail && skill.costType === 'action') return;
     if (!heroToken) return;
-    let dmg = rawDmg;
-    let note = labelExtra;
-
-    if (target.resistances.includes(element)) {
-      dmg = Math.max(1, Math.floor(dmg * 0.5));
-      note += ' (Resistido)';
+    if (skill.kind === 'ready') {
+      const next: TacticalState = {
+        ...battle,
+        actionAvailable: false,
+        readyTrigger: { actionName: 'Ataque Preparado', triggerLabel: 'Quando inimigo entrar no alcance' },
+        tokens: battle.tokens.map((t) => (t.id === 'hero' ? { ...t, overwatch: true, hasActed: true } : t)),
+        combatLogEntries: logAction(battle, `👁 ${heroToken.name} preparou Vigília!`, 'system'),
+      };
+      onUpdateBattle(next, `👁 ${heroToken.name} entrou em Vigília!`);
+      setPhase('idle');
+      return;
     }
-    if (target.weaknesses.includes(element)) {
-      dmg = Math.round(dmg * 1.5);
-      note += ' (Fraqueza!)';
-    }
+    setActiveSkillId(skill.id);
+    setPhase('aiming');
+    setAimTarget(aliveEnemies[0] ? { x: aliveEnemies[0].x, y: aliveEnemies[0].y } : { x: heroToken.x + 2, y: heroToken.y });
+  };
 
-    const tile = battle.tiles[target.y][target.x];
-    const combo = checkElementalCombo(tile, element);
-    dmg += combo.bonusDamage;
-    const newTiles = combo.newTerrain
-      ? battle.tiles.map((row, ry) =>
-          row.map((c, rx) => (rx === target.x && ry === target.y ? { ...c, terrain: combo.newTerrain! } : c)),
-        )
-      : battle.tiles;
+  // [56] Cancel cleanly without spending action/resources
+  const handleCancelAim = () => {
+    setPhase('idle');
+    setAimTarget(null);
+  };
 
-    const newHp = Math.max(0, target.hp - dmg);
-    const defeated = newHp === 0 && target.hp > 0;
-    const groundLoot = [...battle.groundLoot];
-    if (defeated && target.team === 'enemy') {
-      groundLoot.push({
-        id: generateId(),
-        x: target.x,
-        y: target.y,
-        itemName: `Saque de ${target.name}`,
-        gold: target.isBoss ? 65 : 14,
-      });
-    }
+  // [60] Step 3 -> Execute / Launch!
+  const handleLaunchPrepared = () => {
+    if (!heroToken || !actionAvail) return;
+    const bonusDice = (upcastLevel - 1) * 4;
+    const workingTokens = battle.tokens.map((t) => ({ ...t }));
+    const workingTiles = battle.tiles.map((row) => row.map((c) => ({ ...c })));
+    const floating = [...battle.floatingTexts];
+    let dmgSum = 0;
+    let defeatedCount = 0;
+    const loot = [...battle.groundLoot];
+    const logParts: string[] = [];
+    let lastFormula = '';
 
-    const floatingTexts = [
-      ...battle.floatingTexts,
-      {
+    for (const target of targetedEnemies) {
+      const idx = workingTokens.findIndex((t) => t.id === target.id);
+      if (idx < 0) continue;
+
+      if (activeSkill.kind === 'push') {
+        const dx = Math.sign(target.x - heroToken.x);
+        const dy = Math.sign(target.y - heroToken.y);
+        const nx = Math.max(0, Math.min(battle.width - 1, target.x + dx));
+        const ny = Math.max(0, Math.min(battle.height - 1, target.y + dy));
+        workingTokens[idx] = { ...workingTokens[idx], x: nx, y: ny };
+        logParts.push(`💨 ${target.name} empurrado para (${nx + 1},${ny + 1})`);
+        continue;
+      }
+
+      const raw = rollDie('d20');
+      const isCrit = !activeSkill.isSaveSpell && raw === 20;
+      let dmg = 0;
+      let hit = true;
+
+      if (activeSkill.isSaveSpell) {
+        const base = rollDie('d6') + rollDie('d6') + bonusDice;
+        const saveRes = resolveAoESaveDamage(base, activeSkill.saveDc || 13, 1);
+        dmg = saveRes.damage;
+        lastFormula = `Save ${activeSkill.saveStat} ${saveRes.roll}+1 vs CD ${activeSkill.saveDc || 13} -> ${saveRes.saved ? 'Metade' : 'Total'}`;
+      } else {
+        const total = raw + heroToken.atkBonus;
+        hit = isCrit || (raw !== 1 && total >= target.ac);
+        const rolled = rollDie(heroToken.damageDice) + (isCrit ? rollDie(heroToken.damageDice) : 0);
+        dmg = hit ? Math.max(1, rolled + 2 + bonusDice) : 0;
+        lastFormula = `d20(${raw}) + ${heroToken.atkBonus} = ${total} vs CA ${target.ac}`;
+      }
+
+      if (!hit) {
+        floating.push({ id: generateId(), x: target.x, y: target.y, text: 'BLOQUEADO', color: 'miss', createdAt: Date.now() });
+        logParts.push(`${target.name} bloqueou!`);
+        continue;
+      }
+
+      // Combo elemental [66]
+      const tile = workingTiles[target.y][target.x];
+      const combo = checkElementalCombo(tile, activeSkill.element);
+      dmg += combo.bonusDamage;
+      if (combo.newTerrain) {
+        workingTiles[target.y][target.x] = { ...tile, terrain: combo.newTerrain };
+      }
+      if (target.weaknesses.includes(activeSkill.element)) dmg = Math.round(dmg * 1.5);
+      else if (target.resistances.includes(activeSkill.element)) dmg = Math.max(1, Math.floor(dmg * 0.5));
+
+      const nextHp = Math.max(0, workingTokens[idx].hp - dmg);
+      workingTokens[idx] = { ...workingTokens[idx], hp: nextHp };
+      dmgSum += dmg;
+      floating.push({
         id: generateId(),
         x: target.x,
         y: target.y,
         text: isCrit ? `CRIT -${dmg}!` : `-${dmg}`,
-        color: isCrit ? ('crit' as const) : element === 'veneno' ? ('poison' as const) : ('damage' as const),
+        color: isCrit ? 'crit' : 'damage',
         createdAt: Date.now(),
-      },
-    ];
+      });
+      if (nextHp === 0) {
+        defeatedCount += 1;
+        loot.push({ id: generateId(), x: target.x, y: target.y, gold: target.isBoss ? 65 : 15, itemName: `Saque de ${target.name}` });
+      }
+      logParts.push(`${target.name} sofreu ${dmg}${combo.label ? ` ${combo.label}` : ''}`);
+    }
 
-    const tokens = battle.tokens.map((t) =>
-      t.id === target.id
-        ? { ...t, hp: newHp, prone: selectedAction === 'prone' ? true : t.prone }
-        : t.id === 'hero'
-          ? { ...t, hasActed: true }
-          : t,
-    );
+    if (dmgSum > 0 && animationIntensity !== 'reduced') {
+      setShake(true);
+      setLungeId('hero');
+      window.setTimeout(() => {
+        setShake(false);
+        setLungeId(null);
+      }, 260);
+    }
 
-    const next: TacticalState = {
+    const persistentSurfaces =
+      activeSkill.element === 'fogo'
+        ? [...(battle.persistentSurfaces || []), ...areaCells.slice(0, 4).map((c) => ({ x: c.x, y: c.y, kind: 'scorch' as const, turns: 2 }))]
+        : battle.persistentSurfaces;
+
+    const summaryLine = `${activeSkill.icon} ${activeSkill.name}${upcastLevel > 1 ? ` (Nv.${upcastLevel})` : ''}: ${logParts.join(' • ') || 'Nenhum inimigo na área.'}`;
+    const nextState: TacticalState = {
       ...battle,
-      tiles: newTiles,
-      tokens,
-      groundLoot,
-      floatingTexts: floatingTexts.slice(-8),
-      damageDealt: battle.damageDealt + dmg,
-      enemiesDefeated: battle.enemiesDefeated + (defeated ? 1 : 0),
+      tiles: workingTiles,
+      tokens: workingTokens,
+      groundLoot: loot,
+      floatingTexts: floating.slice(-8),
+      damageDealt: battle.damageDealt + dmgSum,
+      enemiesDefeated: battle.enemiesDefeated + defeatedCount,
+      actionAvailable: false,
+      undoMoveSnapshot: null, // Cannot undo movement after attacking [83]
+      persistentSurfaces,
+      combatLogEntries: logAction(battle, summaryLine, activeSkill.isSaveSpell ? 'spell' : 'hit', lastFormula),
     };
 
-    triggerJuice(isCrit, dmg >= 8);
-    const comboStr = combo.label ? ` ${combo.label}` : '';
-    const log = `⚔ ${heroToken.name} causou ${dmg} de dano ${element} em ${target.name}${note}.${comboStr}${defeated ? ` ☠ ${target.name} tombou!` : ''}`;
-    onUpdateBattle(next, log);
-    checkBattleResolution(next);
+    onUpdateBattle(nextState, summaryLine);
+    setPhase('idle');
+    setAimTarget(null);
+    pushSummaryCheck(nextState);
   };
 
-  const handleCellClick = (x: number, y: number) => {
-    const tokenHere = battle.tokens.find((t) => t.x === x && t.y === y && t.hp > 0);
-    if (tokenHere) {
-      setInspectedTokenId(tokenHere.id);
+  // [49][83] Movement & Undo Movement
+  const handleMoveHero = (x: number, y: number) => {
+    if (!heroToken || !reachableSet.has(`${x},${y}`)) return;
+    const pathRes = findShortestPath(battle, heroToken.x, heroToken.y, x, y, heroToken.moveLeft);
+    const cost = pathRes?.cost ?? Math.max(1, Math.abs(heroToken.x - x) + Math.abs(heroToken.y - y));
+    const snapshot = battle.undoMoveSnapshot || { x: heroToken.x, y: heroToken.y, moveLeft: heroToken.moveLeft };
+
+    let groundLoot = battle.groundLoot;
+    const lootHere = groundLoot.find((l) => l.x === x && l.y === y);
+    let extraLog = '';
+    if (lootHere) {
+      groundLoot = groundLoot.filter((l) => l.id !== lootHere.id);
+      onLootCollected?.(lootHere.gold, lootHere.itemName);
+      extraLog = ` 💰 Recolheu +${lootHere.gold} PO!`;
     }
 
-    if (!isHeroTurn || !heroToken) return;
+    const tokens = battle.tokens.map((t) =>
+      t.id === 'hero' ? { ...t, x, y, moveLeft: Math.max(0, t.moveLeft - cost) } : t,
+    );
+    const next: TacticalState = {
+      ...battle,
+      tokens,
+      groundLoot,
+      undoMoveSnapshot: snapshot,
+      tiles: revealAroundHero({ ...battle, tokens }),
+      combatLogEntries: logAction(battle, `Moveu para (${x + 1},${y + 1}) (-${cost} casa)${extraLog}`, 'move'),
+    };
+    onUpdateBattle(next, `${heroToken.name} avançou para (${x + 1},${y + 1}).${extraLog}`);
+  };
 
-    // Interactive arena objects (barrel / brazier)
-    const tile = battle.tiles[y][x];
-    if (tile.terrain === 'barrel' && !tile.objectUsed && chebyshev(heroToken.x, heroToken.y, x, y) <= heroToken.attackRange) {
-      const nextTiles = battle.tiles.map((row, ry) =>
-        row.map((c, rx) => (rx === x && ry === y ? { ...c, terrain: 'fire' as TerrainType, objectUsed: true } : c)),
-      );
-      const tokens = battle.tokens.map((t) => {
-        if (t.team === 'enemy' && t.hp > 0 && chebyshev(t.x, t.y, x, y) <= 1) {
-          return { ...t, hp: Math.max(0, t.hp - 10) };
-        }
-        return t.id === 'hero' ? { ...t, hasActed: true } : t;
-      });
-      triggerJuice(true, true);
-      onUpdateBattle(
-        { ...battle, tiles: nextTiles, tokens, damageDealt: battle.damageDealt + 10 },
-        `💥 ${heroToken.name} detonou o Barril Explosivo em (${x + 1}, ${y + 1}), incendiando a área!`,
-      );
-      return;
-    }
-
-    if (selectedAction === 'aoe_fire' || selectedAction === 'aoe_bolt') {
-      if (heroToken.hasActed) return;
-      const shape = selectedAction === 'aoe_fire' ? 'circle' : 'line';
-      const cells = getAoECells(battle, heroToken.x, heroToken.y, x, y, shape, 1);
-      const element: DamageElement = selectedAction === 'aoe_fire' ? 'fogo' : 'raio';
-      spawnProjectile(heroToken.x, heroToken.y, x, y, element === 'fogo' ? '#ff7043' : '#38bdf8');
-      const hitEnemy = battle.tokens.find(
-        (t) => t.team === 'enemy' && t.hp > 0 && cells.some((c) => c.x === t.x && c.y === t.y),
-      );
-      if (hitEnemy) {
-        applyDamage(hitEnemy, rollDie('d8') + 2, element, false, ` [${selectedAction === 'aoe_fire' ? 'Bola de Fogo' : 'Raio'}]`);
-      }
-      return;
-    }
-
-    if (tokenHere && tokenHere.team === 'enemy' && !heroToken.hasActed) {
-      if (chebyshev(heroToken.x, heroToken.y, tokenHere.x, tokenHere.y) <= Math.max(1, heroToken.attackRange)) {
-        if (selectedAction === 'push') {
-          const dx = Math.sign(tokenHere.x - heroToken.x);
-          const dy = Math.sign(tokenHere.y - heroToken.y);
-          const nx = Math.max(0, Math.min(battle.width - 1, tokenHere.x + dx));
-          const ny = Math.max(0, Math.min(battle.height - 1, tokenHere.y + dy));
-          const tokens = battle.tokens.map((t) =>
-            t.id === tokenHere.id ? { ...t, x: nx, y: ny } : t.id === 'hero' ? { ...t, hasActed: true } : t,
-          );
-          onUpdateBattle(
-            { ...battle, tokens },
-            `💨 ${heroToken.name} empurrou ${tokenHere.name} para (${nx + 1}, ${ny + 1})!`,
-          );
-          return;
-        }
-
-        // Lunge or projectile VFX
-        if (chebyshev(heroToken.x, heroToken.y, tokenHere.x, tokenHere.y) <= 1) {
-          setLungeTokenId('hero');
-          window.setTimeout(() => setLungeTokenId(null), 220);
-        } else {
-          spawnProjectile(heroToken.x, heroToken.y, tokenHere.x, tokenHere.y, '#fcd34d');
-        }
-
-        const stanceAtk = battle.stance === 'offensive' ? 2 : battle.stance === 'defensive' ? -2 : 0;
-        const flankBonus = isFlanking(battle, heroToken, tokenHere) ? 2 : 0;
-        const highGround = battle.tiles[heroToken.y][heroToken.x].elevation > battle.tiles[tokenHere.y][tokenHere.x].elevation ? 2 : 0;
-        const cover = computeCoverBonus(battle, heroToken, tokenHere);
-        const coverAc = cover === 'half' ? 2 : cover === 'full' ? 5 : 0;
-
-        const r1 = rollDie('d20');
-        const r2 = tokenHere.prone ? rollDie('d20') : 0;
-        const raw = Math.max(r1, r2);
-        const total = raw + heroToken.atkBonus + stanceAtk + flankBonus + highGround;
-        const isCrit = raw === 20;
-        const hit = isCrit || (raw !== 1 && total >= tokenHere.ac + coverAc);
-
-        if (hit) {
-          const dmg = rollDie(heroToken.damageDice) + (isCrit ? rollDie(heroToken.damageDice) : 0) + 2;
-          const tags = [
-            flankBonus ? 'Flanqueio +2' : '',
-            highGround ? 'Terreno Elevado +2' : '',
-            tokenHere.prone ? 'Alvo Caído' : '',
-          ].filter(Boolean);
-          applyDamage(tokenHere, dmg, heroToken.element, isCrit, tags.length ? ` [${tags.join(', ')}]` : '');
-        } else {
-          const tokens = battle.tokens.map((t) => (t.id === 'hero' ? { ...t, hasActed: true } : t));
-          const floatingTexts = [
-            ...battle.floatingTexts,
-            { id: generateId(), x: tokenHere.x, y: tokenHere.y, text: 'Errou', color: 'miss' as const, createdAt: Date.now() },
-          ];
-          onUpdateBattle(
-            { ...battle, tokens, floatingTexts: floatingTexts.slice(-8) },
-            `⚔ ${heroToken.name} atacou ${tokenHere.name} (${total} vs CA ${tokenHere.ac + coverAc}) mas errou.`,
-          );
-        }
-        return;
-      }
-    }
-
-    if (!tokenHere && reachableSet.has(`${x},${y}`)) {
-      moveHeroTo(x, y);
-    }
+  const handleUndoMove = () => {
+    const snap = battle.undoMoveSnapshot;
+    if (!snap || !heroToken) return;
+    const next: TacticalState = {
+      ...battle,
+      tokens: battle.tokens.map((t) =>
+        t.id === 'hero' ? { ...t, x: snap.x, y: snap.y, moveLeft: snap.moveLeft } : t,
+      ),
+      undoMoveSnapshot: null,
+      combatLogEntries: logAction(battle, 'Movimento desfeito.', 'move'),
+    };
+    onUpdateBattle(next);
   };
 
   const handleEndTurn = () => {
+    setPhase('idle');
+    setAimTarget(null);
     setShowEnemyTurnBanner(true);
     let working: TacticalState = { ...battle };
     const logs: string[] = [];
 
-    // Trigger telegraphed zones countdown
-    const heroBefore = working.tokens.find((t) => t.id === 'hero')?.hp ?? 0;
-    const remainingZones = [];
-    for (const z of working.telegraphedZones) {
-      if (z.turnsUntilImpact <= 1) {
-        const hero = working.tokens.find((t) => t.id === 'hero');
-        if (hero && z.cells.some((c) => c.x === hero.x && c.y === hero.y)) {
-          working.tokens = working.tokens.map((t) =>
-            t.id === 'hero' ? { ...t, hp: Math.max(0, t.hp - z.damage) } : t,
-          );
-          logs.push(`🔥 Área telegrafada "${z.name}" atingiu ${hero.name} (-${z.damage} PV)!`);
-          triggerJuice(false, true);
-        }
-      } else {
-        remainingZones.push({ ...z, turnsUntilImpact: z.turnsUntilImpact - 1 });
-      }
-    }
-    working.telegraphedZones = remainingZones;
-
-    // [156] Spawn reinforcement wave when countdown reaches 0
-    if (working.reinforcementTurns && working.reinforcementTurns - working.round + 1 <= 0) {
-      const occupied = new Set(working.tokens.filter((t) => t.hp > 0).map((t) => `${t.x},${t.y}`));
-      const spawnCoords = [
-        { x: working.width - 1, y: 1 },
-        { x: working.width - 1, y: 6 },
-        { x: working.width - 2, y: 0 },
-      ].find((c) => !occupied.has(`${c.x},${c.y}`));
-      if (spawnCoords) {
-        const newId = generateId();
-        working.tokens = [
-          ...working.tokens,
-          {
-            id: newId,
-            name: 'Reforço Inimigo',
-            team: 'enemy',
-            role: 'scout',
-            x: spawnCoords.x,
-            y: spawnCoords.y,
-            hp: 10,
-            maxHp: 10,
-            tempHp: 0,
-            ac: 12,
-            atkBonus: 2,
-            damageDice: 'd6',
-            element: 'perfurante',
-            moveRange: 3,
-            moveLeft: 3,
-            attackRange: 1,
-            hasActed: false,
-            initiative: 10,
-            intent: 'Investida de flanco',
-            resistances: [],
-            weaknesses: [],
-            prone: false,
-            overwatch: false,
-            moraleBroken: false,
-            statuses: [],
-          },
-        ];
-        working.turnOrder = [...working.turnOrder, newId];
-        logs.push('📯 Um Reforço Inimigo surgiu na borda da arena!');
-      }
-      working.reinforcementTurns = undefined;
-    }
-
-    // Step each alive enemy AI
-    const enemies = working.tokens.filter((t) => t.team === 'enemy' && t.hp > 0);
-    for (const en of enemies) {
+    for (const en of working.tokens.filter((t) => t.team === 'enemy' && t.hp > 0)) {
       const res = stepEnemyAI(working, en.id);
       working = res.state;
       if (res.log) logs.push(res.log);
     }
 
-    // [152] Concentration check if hero took damage while buff/overwatch active
-    const heroAfter = working.tokens.find((t) => t.id === 'hero');
-    if (heroAfter && heroAfter.hp < heroBefore && (heroAfter.overwatch || heroAfter.statuses.length > 0)) {
-      const concRoll = rollDie('d20') + 1;
-      if (concRoll >= 10) {
-        logs.push(`🧠 Concentração mantida (CON ${concRoll} vs CD 10)!`);
-      } else {
-        working.tokens = working.tokens.map((t) => (t.id === 'hero' ? { ...t, overwatch: false } : t));
-        logs.push(`💥 Concentração quebrada (${concRoll} vs CD 10)!`);
-      }
+    // [54] Interactive reaction pop-up if enemy hit hero & reaction still available
+    const oldHp = battle.tokens.find((t) => t.id === 'hero')?.hp ?? 0;
+    const newHp = working.tokens.find((t) => t.id === 'hero')?.hp ?? 0;
+    if (newHp < oldHp && reactionAvail) {
+      setEnemyReactionPrompt({ enemyName: aliveEnemies[0]?.name || 'Inimigo', dmg: oldHp - newHp });
     }
 
-    // Reset hero turn
     working.round += 1;
-    working.reactionUsed = false;
+    working.actionAvailable = true;
+    working.bonusActionAvailable = true;
+    working.reactionAvailable = true;
+    working.undoMoveSnapshot = null;
     working.tokens = working.tokens.map((t) =>
       t.id === 'hero' ? { ...t, moveLeft: t.moveRange, hasActed: false } : { ...t, moveLeft: t.moveRange, hasActed: false },
     );
-    working.activeTurnIdx = working.turnOrder.indexOf('hero');
-    if (working.activeTurnIdx < 0) working.activeTurnIdx = 0;
+    working.combatLogEntries = logAction(working, logs.join(' ') || `Início da Rodada ${working.round}`, 'system');
 
     onUpdateBattle(working, logs.join(' '));
-    window.setTimeout(() => setShowEnemyTurnBanner(false), 650);
-    checkBattleResolution(working);
+    window.setTimeout(() => setShowEnemyTurnBanner(false), 550);
+    pushSummaryCheck(working);
   };
+
+  // [55][84][85] Keyboard combat shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (e.key === 'Escape' && phase !== 'idle') {
+        e.preventDefault();
+        handleCancelAim();
+      } else if ((e.key === 'Enter' || e.key === ' ') && phase === 'confirming') {
+        e.preventDefault();
+        handleLaunchPrepared();
+      } else if (e.key === 'Tab' && aliveEnemies.length > 0) {
+        e.preventDefault();
+        setAimTarget({ x: aliveEnemies[0].x, y: aliveEnemies[0].y });
+        setPhase('confirming');
+      } else if (e.key.toLowerCase() === 'e' && phase === 'idle') {
+        handleEndTurn();
+      } else if (e.key.toLowerCase() === 'w') {
+        onUpdateBattle({ ...battle, weaponSet: battle.weaponSet === 'ranged' ? 'melee' : 'ranged' });
+      } else if (['1', '2', '3', '4', '5', '6'].includes(e.key)) {
+        const sk = ARENA_SKILLS[Number(e.key) - 1];
+        if (sk) handlePrepareSkill(sk);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const handleCellClick = (x: number, y: number) => {
+    const tok = battle.tokens.find((t) => t.x === x && t.y === y && t.hp > 0);
+    if (tok) setInspectedId(tok.id);
+
+    if (phase === 'aiming') {
+      setAimTarget({ x, y });
+      setPhase('confirming');
+      return;
+    }
+    if (phase === 'confirming') {
+      setAimTarget({ x, y });
+      return;
+    }
+    if (tok && tok.team === 'enemy' && actionAvail) {
+      setActiveSkillId('strike');
+      setAimTarget({ x, y });
+      setPhase('confirming');
+      return;
+    }
+    if (!tok && reachableSet.has(`${x},${y}`)) {
+      handleMoveHero(x, y);
+    }
+  };
+
+  const visibleLog = (battle.combatLogEntries || []).filter((entry) => {
+    if (logFilter === 'hit') return entry.kind === 'hit' || entry.kind === 'miss';
+    if (logFilter === 'spell') return entry.kind === 'spell';
+    return true;
+  });
 
   return (
     <div
-      ref={containerRef}
-      className={`ornate-frame flex flex-col gap-2.5 overflow-hidden rounded-lg bg-[var(--bg-leather)] p-3 ${
+      className={`ornate-frame relative flex flex-col gap-2 overflow-hidden rounded-lg bg-[#17110c] p-2.5 text-[#f3e6ca] shadow-2xl ${
         shake ? 'animate-shake' : ''
       }`}
     >
-      {/* Topo: Turno, Iniciativa & Alternador de Visualização */}
+      {/* [75] Banner Início de Combate */}
+      {showIntroBanner && (
+        <div className="pointer-events-none absolute inset-x-0 top-14 z-40 flex justify-center">
+          <span className="font-display rounded border-2 border-[#cfa246] bg-black/85 px-6 py-1.5 text-lg tracking-[0.2em] text-[#f2c96b] shadow-2xl animate-fade-slide">
+            ⚔ COMBATE INICIADO ⚔
+          </span>
+        </div>
+      )}
+
+      {/* [68] Barra de Iniciativa Estilizada no Topo com Retratos */}
       {!photoMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-faint)] pb-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`font-heading rounded px-2.5 py-0.5 text-[10.5px] font-bold uppercase ${
-                showEnemyTurnBanner
-                  ? 'bg-rose-800 text-rose-100'
-                  : 'bg-emerald-800 text-emerald-100'
-              }`}
-            >
-              {showEnemyTurnBanner ? 'TURNO DO INIMIGO' : 'SEU TURNO'} • Rodada {battle.round}
-            </span>
-            <span className="font-heading text-[10px] text-[var(--text-sub)]">
-              Arena: {biomeStyle.label}
-            </span>
-            {battle.reinforcementTurns && battle.reinforcementTurns > 0 && (
-              <span className="rounded bg-amber-950/70 px-2 py-0.5 text-[10px] text-amber-200">
-                ⏳ Reforços em {Math.max(0, battle.reinforcementTurns - battle.round + 1)}t
-              </span>
-            )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cfa246]/40 pb-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {battle.tokens
+              .filter((t) => t.hp > 0)
+              .sort((a, b) => b.initiative - a.initiative)
+              .map((tok, idx) => (
+                <button
+                  key={tok.id}
+                  type="button"
+                  onClick={() => setInspectedId(tok.id)}
+                  className={`flex cursor-pointer flex-col items-center rounded-md border px-2 py-1 text-[9.5px] transition ${
+                    tok.id === 'hero' && !showEnemyTurnBanner
+                      ? 'border-[#f4cb6b] bg-[#362411] ring-2 ring-[#f4cb6b]/60 shadow-[0_0_12px_rgba(244,203,107,0.4)]'
+                      : tok.team === 'enemy'
+                        ? 'border-rose-500/70 bg-rose-950/60 text-rose-100'
+                        : 'border-sky-400/70 bg-sky-950/60 text-sky-100'
+                  }`}
+                >
+                  <span className="font-heading font-bold leading-tight">
+                    {idx === 0 ? '▸ ' : ''}
+                    {tok.name.split(' ')[0]}
+                  </span>
+                  <span className="text-[8.5px] opacity-80">PV {tok.hp}/{tok.maxHp}</span>
+                </button>
+              ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex items-center gap-1 text-[10px]">
+            <span className="hidden rounded bg-black/50 px-2 py-0.5 text-[#ccb793] sm:inline">
+              {biomePal.label} • T{battle.round}
+            </span>
             {(['split', 'tactical', 'narrative'] as CombatViewMode[]).map((vm) => (
               <button
                 key={vm}
                 type="button"
                 onClick={() => onChangeViewMode(vm)}
-                className={`font-heading cursor-pointer rounded px-2 py-1 text-[9.5px] font-bold uppercase ${
-                  combatViewMode === vm
-                    ? 'bg-[var(--gold-primary)] text-[var(--gold-ink)]'
-                    : 'border border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
+                className={`font-heading cursor-pointer rounded px-2 py-0.5 text-[9px] uppercase ${
+                  combatViewMode === vm ? 'bg-[#cfa246] font-bold text-black' : 'border border-[#5a4326] bg-[#21160e] text-[#ccb793]'
                 }`}
               >
-                {vm === 'split' ? 'Split' : vm === 'tactical' ? 'Mapa' : 'Narrativo'}
+                {vm === 'split' ? 'Split' : vm === 'tactical' ? 'Mapa' : 'Texto'}
               </button>
             ))}
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.1).toFixed(2))))}
-              className="cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-xs text-[var(--text-ink)]"
-              title="Reduzir zoom"
+              onClick={() => setInlineRollMode((m) => !m)}
+              title="Alternar rolagem inline rápida"
+              className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-1.5 py-0.5 text-[9.5px] text-amber-200"
             >
-              −
+              {inlineRollMode ? '⚡ Inline' : '🎬 3D'}
             </button>
             <button
               type="button"
-              onClick={() => setZoom(1)}
-              className="cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-[10px] text-[var(--text-sub)]"
-              title="Centralizar"
+              onClick={() => setShowLogDrawer((l) => !l)}
+              className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-1.5 py-0.5 text-[9.5px] text-[#ccb793]"
             >
-              ⌖
+              Log
             </button>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))))}
-              className="cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-xs text-[var(--text-ink)]"
-              title="Aumentar zoom"
-            >
-              +
-            </button>
-            <button
-              type="button"
-              onClick={() => setPhotoMode(true)}
-              className="font-heading cursor-pointer rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-1.5 py-0.5 text-[10px] text-[var(--text-sub)]"
-              title="Modo Foto (Shift+P)"
+              onClick={() => setPhotoMode((p) => !p)}
+              className="cursor-pointer rounded border border-[#5a4326] bg-[#21160e] px-1.5 py-0.5 text-[9.5px]"
+              title="Modo Foto"
             >
               📷
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowHelp((h) => !h)}
-              className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-0.5 text-[10px] font-bold text-[var(--border-brass-bright)]"
-              title="Ajuda rápida da Arena Tática"
-            >
-              ?
             </button>
           </div>
         </div>
       )}
 
-      {!photoMode && showHelp && (
-        <div className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-3 py-2 text-[11px] text-[var(--text-sub)]">
-          <strong className="text-[var(--border-brass-bright)]">Como jogar na Arena:</strong> Casas <strong>azuis</strong> = movimento. Clique em inimigo no alcance para atacar. Pilares dão <strong>+2 CA</strong> (Cobertura). Cercar o inimigo dá <strong>Flanqueio (+2 ATQ)</strong>. Setas tracejadas vermelhas indicam a intenção inimiga.
-        </div>
-      )}
-
-      {/* Barra de Iniciativa */}
-      {!photoMode && (
-        <div className="flex flex-wrap gap-1.5 text-[10px]">
-          {battle.tokens
-            .filter((t) => t.hp > 0)
-            .sort((a, b) => b.initiative - a.initiative)
-            .map((tok) => (
-              <button
-                key={tok.id}
-                type="button"
-                onClick={() => setInspectedTokenId(tok.id)}
-                className={`font-heading flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 ${
-                  tok.id === activeTokenId
-                    ? 'border-[var(--border-brass-bright)] bg-[var(--gold-primary)] font-bold text-[var(--gold-ink)]'
-                    : tok.team === 'enemy'
-                      ? 'border-rose-500/60 bg-rose-950/60 text-rose-200'
-                      : 'border-emerald-500/60 bg-emerald-950/60 text-emerald-200'
-                }`}
-              >
-                <span>{ROLE_ICON[tok.role]}</span>
-                <span className="max-w-[90px] truncate">{tok.name}</span>
-                <span>({tok.hp})</span>
-              </button>
-            ))}
-        </div>
-      )}
-
-      {/* Grid Tático 10x8 */}
-      <div
-        className="relative overflow-auto rounded-md border border-[var(--border-brass)] p-2"
-        style={{ background: biomeStyle.bg }}
-      >
-        {photoMode && (
-          <button
-            type="button"
-            onClick={() => setPhotoMode(false)}
-            className="font-heading absolute top-2 right-2 z-20 cursor-pointer rounded bg-black/75 px-2.5 py-1 text-[10px] text-amber-200"
-          >
-            Sair Modo Foto
-          </button>
-        )}
-
+      {/* Arena 2.5D com Camada de Terreno em Cache */}
+      <div className="relative overflow-auto rounded-md border-2 border-[#cfa246]/70 bg-[#140e09] p-2">
         <div
-          className="relative mx-auto transition-transform duration-300"
+          className="relative mx-auto"
           style={{
-            width: `${battle.width * 56}px`,
-            transform: `scale(${zoom * (critZoom ? 1.08 : 1)})`,
+            width: `${battle.width * TILE_PX}px`,
+            height: `${battle.height * TILE_PX}px`,
+            transform: `scale(${zoom})`,
             transformOrigin: 'top center',
-            filter: hitStop ? 'brightness(1.25)' : undefined,
           }}
         >
+          {/* Camada estática em cache */}
+          <canvas
+            ref={terrainCanvasRef}
+            className="pointer-events-none absolute inset-0 rounded-sm"
+          />
+
+          {/* Interações de casas */}
           <div
-            className="grid gap-[2px]"
-            style={{ gridTemplateColumns: `repeat(${battle.width}, 54px)` }}
+            className="relative z-10 grid"
+            style={{
+              gridTemplateColumns: `repeat(${battle.width}, ${TILE_PX}px)`,
+              gridTemplateRows: `repeat(${battle.height}, ${TILE_PX}px)`,
+            }}
           >
             {battle.tiles.flat().map((tile) => {
               const key = `${tile.x},${tile.y}`;
               const token = battle.tokens.find((t) => t.x === tile.x && t.y === tile.y && t.hp > 0);
               const isReach = reachableSet.has(key);
-              const isRange = attackRangeSet.has(key);
-              const isAoE = aoePreviewSet.has(key);
-              const isTele = telegraphedSet.has(key);
-              const loot = battle.groundLoot.find((l) => l.x === tile.x && l.y === tile.y);
-              const dimmed = tile.revealed === false;
-              const cellBg = (tile.x + tile.y) % 2 === 0 ? biomeStyle.cellA : biomeStyle.cellB;
+              const isArea = areaSet.has(key);
+              const isLoot = battle.groundLoot.find((l) => l.x === tile.x && l.y === tile.y);
+              const scorch = battle.persistentSurfaces?.find((s) => s.x === tile.x && s.y === tile.y);
+
+              const preview =
+                token?.team === 'enemy' && heroToken && isArea
+                  ? computeCombatPreview(battle, heroToken, token, {
+                      baseDiceMax: activeSkill.diceMax,
+                      flatBonus: 2 + (upcastLevel - 1) * 4,
+                      element: activeSkill.element,
+                      isSaveSpell: activeSkill.isSaveSpell,
+                      saveStat: activeSkill.saveStat,
+                      saveDc: activeSkill.saveDc,
+                    })
+                  : null;
 
               return (
                 <button
                   key={key}
                   type="button"
+                  title={TERRAIN_DESC[tile.terrain]}
                   onMouseEnter={() => setHoverCell({ x: tile.x, y: tile.y })}
-                  onMouseLeave={() => setHoverCell(null)}
                   onClick={() => handleCellClick(tile.x, tile.y)}
                   aria-label={`Casa ${tile.x + 1},${tile.y + 1} ${tile.terrain}${token ? ` ${token.name}` : ''}`}
-                  style={{ background: dimmed ? '#0a090d' : cellBg }}
-                  className={`relative flex h-[54px] w-[54px] cursor-pointer items-center justify-center rounded-sm border text-lg transition ${
-                    isTele
-                      ? 'border-rose-400 bg-rose-900/55 animate-pulse'
-                      : isAoE
-                        ? 'border-orange-300 bg-orange-600/45'
-                        : isReach
-                          ? 'border-sky-400/90 bg-sky-500/25 hover:bg-sky-500/40'
-                          : isRange && token?.team === 'enemy'
-                            ? 'border-rose-400 bg-rose-600/35'
-                            : isRange
-                              ? 'border-purple-400/45'
-                              : tile.terrain === 'exit'
-                                ? 'border-emerald-400 bg-emerald-900/45'
-                                : 'border-white/10'
+                  className={`relative flex h-[58px] w-[58px] cursor-pointer items-center justify-center border transition ${
+                    isArea
+                      ? activeSkill.element === 'fogo'
+                        ? 'border-orange-300 bg-orange-500/40 shadow-[inset_0_0_16px_rgba(255,140,40,0.6)]'
+                        : 'border-amber-300 bg-amber-500/30'
+                      : isReach
+                        ? 'border-sky-300/80 bg-sky-400/20 hover:bg-sky-400/35'
+                        : 'border-white/5 hover:border-amber-200/40'
                   }`}
                 >
-                  {/* Terreno */}
-                  {!dimmed && !token && TERRAIN_GLYPH[tile.terrain] && (
-                    <span className="text-base opacity-90">{TERRAIN_GLYPH[tile.terrain]}</span>
+                  {scorch && <span className="pointer-events-none absolute inset-1 rounded-full bg-black/35 blur-[2px]" />}
+                  {!token && TERRAIN_GLYPH[tile.terrain] && (
+                    <span className="text-lg drop-shadow">{TERRAIN_GLYPH[tile.terrain]}</span>
                   )}
+                  {!token && isLoot && <span className="animate-bounce text-base">💰</span>}
 
-                  {/* Loot no chão */}
-                  {!dimmed && !token && loot && (
-                    <span className="animate-bounce text-base" title={loot.itemName || 'Bolsa de Moedas'}>
-                      💰
-                    </span>
-                  )}
-
-                  {/* Token Circular com Anel de PV */}
-                  {!dimmed && token && (
+                  {/* Token Circular com Moldura Metálica & Anel de PV [63] */}
+                  {token && (
                     <div
-                      className={`relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-2 transition-transform ${
+                      className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-[3px] transition-transform duration-200 ${
                         token.team === 'hero'
-                          ? 'border-amber-300 bg-stone-900 shadow-[0_0_10px_rgba(251,191,36,0.5)]'
+                          ? 'border-[#f4cb6b] bg-[#2a1d11] shadow-[0_0_16px_rgba(244,203,107,0.7)]'
                           : token.team === 'ally'
-                            ? 'border-emerald-400 bg-emerald-950'
+                            ? 'border-sky-400 bg-sky-950'
                             : token.isBoss
-                              ? 'border-rose-400 bg-rose-950 shadow-[0_0_12px_rgba(244,63,94,0.65)]'
+                              ? 'border-rose-400 bg-rose-950 ring-2 ring-amber-300/70'
                               : 'border-rose-500 bg-stone-900'
-                      } ${lungeTokenId === token.id ? 'translate-x-3 -translate-y-1 scale-110' : ''} ${
-                        token.prone ? 'rotate-12 opacity-80' : ''
+                      } ${isArea && token.team === 'enemy' ? 'ring-2 ring-orange-300 scale-105' : ''} ${
+                        lungeId === token.id ? 'translate-x-2 -translate-y-1 scale-110' : ''
                       }`}
                     >
+                      {/* [65] Círculo Rúnico de Conjuração sob o Herói */}
+                      {token.id === 'hero' && phase !== 'idle' && (
+                        <span className="pointer-events-none absolute inset-0 rounded-full border-2 border-dashed border-orange-300 animate-spin" />
+                      )}
                       {token.portraitId ? (
-                        <HeroPortrait
-                          portraitId={token.portraitId as PortraitId}
-                          portraitUrl={token.portraitUrl}
-                          name={token.name}
-                          size={38}
-                        />
+                        <HeroPortrait portraitId={token.portraitId as PortraitId} portraitUrl={token.portraitUrl} name={token.name} size={40} />
                       ) : (
-                        <span className="text-base">{ROLE_ICON[token.role]}</span>
+                        <span className="text-base">{token.isBoss ? '👑' : token.team === 'enemy' ? '👺' : '🛡'}</span>
                       )}
                       <span
-                        className="absolute bottom-0 left-0 h-1 bg-emerald-400 transition-all"
+                        className="absolute bottom-0 left-0 h-1.5 transition-all"
                         style={{
                           width: `${Math.max(0, Math.round((token.hp / Math.max(1, token.maxHp)) * 100))}%`,
                           backgroundColor: token.team === 'enemy' ? '#f43f5e' : '#34d399',
@@ -833,68 +767,59 @@ export function TacticalArena({
                     </div>
                   )}
 
-                  {/* Coordenada discreta */}
-                  <span className="pointer-events-none absolute top-0.5 left-0.5 text-[7px] text-white/30">
-                    {tile.x + 1},{tile.y + 1}
-                  </span>
+                  {/* [51][89] Badge Flutuante: 75% Chance de Acerto + Caveira Letal */}
+                  {preview && (
+                    <span className="font-heading pointer-events-none absolute -top-6 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded border border-[#f2c96b] bg-[#2a1510]/95 px-1.5 py-0.5 text-[9.5px] font-bold text-[#f2c96b] shadow-xl">
+                      {preview.hasLoS ? `${preview.hitChancePct}% Acerto` : 'Sem LoS'}
+                      {preview.isLethal ? ' ☠' : ''}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          {/* [030] Setas tracejadas de intenção inimiga + Projéteis SVG */}
+          {/* [47][48] Rota A* Pontilhada + Aviso de Ataque de Oportunidade */}
           <svg
-            viewBox={`0 0 ${battle.width * 56} ${battle.height * 56}`}
-            className="pointer-events-none absolute inset-0 h-full w-full"
+            viewBox={`0 0 ${battle.width * TILE_PX} ${battle.height * TILE_PX}`}
+            className="pointer-events-none absolute inset-0 z-20 h-full w-full"
           >
-            {heroToken &&
-              heroToken.hp > 0 &&
-              battle.tokens
-                .filter((t) => t.team === 'enemy' && t.hp > 0 && !t.moraleBroken)
-                .map((en) => (
-                  <line
-                    key={`intent-${en.id}`}
-                    x1={en.x * 56 + 27}
-                    y1={en.y * 56 + 27}
-                    x2={heroToken.x * 56 + 27}
-                    y2={heroToken.y * 56 + 27}
-                    stroke="rgba(244,63,94,0.38)"
-                    strokeWidth="2"
-                    strokeDasharray="5 5"
-                  />
-                ))}
-            {projectiles.map((p) => (
-              <line
-                key={p.id}
-                x1={p.x1 * 56 + 27}
-                y1={p.y1 * 56 + 27}
-                x2={p.x2 * 56 + 27}
-                y2={p.y2 * 56 + 27}
-                stroke={p.color}
+            {hoverPathInfo && hoverPathInfo.path.length > 1 && (
+              <polyline
+                points={hoverPathInfo.path
+                  .map((p) => `${p.x * TILE_PX + TILE_PX / 2},${p.y * TILE_PX + TILE_PX / 2}`)
+                  .join(' ')}
+                fill="none"
+                stroke={hoverPathInfo.provokesAoO ? '#f43f5e' : '#7dd3fc'}
                 strokeWidth="4"
-                strokeLinecap="round"
+                strokeDasharray="6 5"
               />
-            ))}
+            )}
+            {/* [79] Prévia de Empurrão / Mira */}
+            {heroToken && focusTarget && phase !== 'idle' && (
+              <line
+                x1={heroToken.x * TILE_PX + TILE_PX / 2}
+                y1={heroToken.y * TILE_PX + TILE_PX / 2}
+                x2={focusTarget.x * TILE_PX + TILE_PX / 2}
+                y2={focusTarget.y * TILE_PX + TILE_PX / 2}
+                stroke={
+                  !hasLineOfSight(battle, heroToken.x, heroToken.y, focusTarget.x, focusTarget.y)
+                    ? '#ef4444'
+                    : '#ffba49'
+                }
+                strokeWidth="3"
+                strokeDasharray="6 4"
+              />
+            )}
           </svg>
 
           {/* Números Flutuantes */}
           {battle.floatingTexts.map((ft) => (
             <span
               key={ft.id}
-              style={{
-                left: `${ft.x * 56 + 12}px`,
-                top: `${ft.y * 56 + 2}px`,
-              }}
-              className={`pointer-events-none absolute z-10 font-bold drop-shadow animate-hp-float ${
-                ft.color === 'crit'
-                  ? 'text-base text-amber-300'
-                  : ft.color === 'heal'
-                    ? 'text-xs text-emerald-300'
-                    : ft.color === 'poison'
-                      ? 'text-xs text-purple-300'
-                      : ft.color === 'miss'
-                        ? 'text-[10px] text-stone-300'
-                        : 'text-sm text-rose-300'
+              style={{ left: `${ft.x * TILE_PX + 10}px`, top: `${ft.y * TILE_PX}px` }}
+              className={`pointer-events-none absolute z-30 font-bold drop-shadow animate-hp-float ${
+                ft.color === 'crit' ? 'text-base text-amber-300' : ft.color === 'miss' ? 'text-[10px] text-sky-200' : 'text-sm text-rose-300'
               }`}
             >
               {ft.text}
@@ -903,171 +828,225 @@ export function TacticalArena({
         </div>
       </div>
 
-      {/* Controles Táticos & Inspetor */}
-      {!photoMode && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex flex-wrap items-center gap-1">
-            {[
-              { id: 'attack' as const, label: '⚔ Atacar' },
-              { id: 'aoe_fire' as const, label: '🔥 Bola de Fogo' },
-              { id: 'aoe_bolt' as const, label: '⚡ Raio' },
-              { id: 'push' as const, label: '💨 Empurrar' },
-              { id: 'prone' as const, label: '⬇ Derrubar' },
-            ].map((act) => (
-              <button
-                key={act.id}
-                type="button"
-                onClick={() => setSelectedAction(act.id)}
-                className={`font-heading cursor-pointer rounded border px-2.5 py-1 text-[10px] font-bold uppercase ${
-                  selectedAction === act.id
-                    ? 'border-[var(--border-brass-bright)] bg-[var(--gold-primary)] text-[var(--gold-ink)]'
-                    : 'border-[var(--border-faint)] bg-[var(--bg-inset)] text-[var(--text-sub)]'
-                }`}
-              >
-                {act.label}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              onClick={() => {
-                if (!heroToken) return;
-                const tokens = battle.tokens.map((t) =>
-                  t.id === 'hero' ? { ...t, moveLeft: t.moveLeft + 3 } : t,
-                );
-                onUpdateBattle({ ...battle, tokens }, `💨 ${heroToken.name} usou Disparada (+3 casas).`);
-              }}
-              className="font-heading cursor-pointer rounded border border-sky-500/50 bg-[var(--bg-inset)] px-2 py-1 text-[10px] text-sky-200"
-            >
-              Disparada
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (!heroToken) return;
-                const tokens = battle.tokens.map((t) =>
-                  t.id === 'hero' ? { ...t, moveLeft: t.moveLeft + 2 } : t,
-                );
-                onUpdateBattle({ ...battle, tokens }, `👣 ${heroToken.name} usou Recuar/Desengajar com segurança (+2 casas).`);
-              }}
-              className="font-heading cursor-pointer rounded border border-emerald-500/50 bg-[var(--bg-inset)] px-2 py-1 text-[10px] text-emerald-200"
-            >
-              Recuar
-            </button>
-
-            <button
-              type="button"
-              disabled={!heroToken || heroToken.hasActed}
-              onClick={() => {
-                if (!heroToken) return;
-                const tokens = battle.tokens.map((t) =>
-                  t.id === 'hero' ? { ...t, overwatch: true, hasActed: true } : t,
-                );
-                onUpdateBattle({ ...battle, tokens }, `👁 ${heroToken.name} entrou em Vigília (Overwatch)!`);
-              }}
-              className="font-heading cursor-pointer rounded border border-amber-500/50 bg-[var(--bg-inset)] px-2 py-1 text-[10px] text-amber-200 disabled:opacity-40"
-            >
-              {heroToken?.overwatch ? '👁 Vigília Ativa' : '👁 Vigília'}
-            </button>
-
-            {!battle.reactionUsed && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!heroToken) return;
-                    const tokens = battle.tokens.map((t) =>
-                      t.id === 'hero' ? { ...t, tempHp: t.tempHp + 4 } : t,
-                    );
-                    onUpdateBattle(
-                      { ...battle, tokens, reactionUsed: true },
-                      `🛡 Reação: ${heroToken.name} usou Aparar (+4 PV Temporários / +3 CA)!`,
-                    );
-                  }}
-                  className="font-heading cursor-pointer rounded border border-indigo-400/60 bg-indigo-950/40 px-2 py-1 text-[10px] text-indigo-200"
-                >
-                  🛡 Aparar (Reação)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!heroToken) return;
-                    const tokens = battle.tokens.map((t) =>
-                      t.id === 'hero' ? { ...t, tempHp: t.tempHp + 2, moveLeft: t.moveLeft + 1 } : t,
-                    );
-                    onUpdateBattle(
-                      { ...battle, tokens, reactionUsed: true },
-                      `💨 Reação: ${heroToken.name} usou Esquiva Ágil!`,
-                    );
-                  }}
-                  className="font-heading cursor-pointer rounded border border-teal-400/60 bg-teal-950/40 px-2 py-1 text-[10px] text-teal-200"
-                >
-                  Esquiva
-                </button>
-              </>
+      {/* [42] BARRA FLUTUANTE DE CONFIRMAÇÃO — PREPARADO: ... [LANÇAR AGORA] [Cancelar (ESC)] */}
+      {phase !== 'idle' && (
+        <div className="z-30 flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-[#f4cb6b] bg-gradient-to-r from-[#281a0f] via-[#3a2515] to-[#281a0f] px-4 py-2 shadow-2xl">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <strong className="font-heading tracking-wider uppercase text-[#f2c96b]">
+              PREPARADO: {activeSkill.name}
+            </strong>
+            <span className="text-[#ccb793]">
+              • {activeSkill.areaLabel} • <strong>{targetedEnemies.length} Alvo(s) na Área</strong>
+            </span>
+            {friendlyFireAlert && (
+              <span className="rounded bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                ⚠ Fogo Amigo!
+              </span>
             )}
-
-            <select
-              value={battle.stance}
-              aria-label="Postura de combate"
-              onChange={(e) =>
-                onUpdateBattle({ ...battle, stance: e.target.value as CombatStance })
-              }
-              className="rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2 py-1 text-[10px] text-[var(--text-ink)]"
-            >
-              {(Object.keys(STANCE_LABELS) as CombatStance[]).map((st) => (
-                <option key={st} value={st}>
-                  Postura: {STANCE_LABELS[st].label}
-                </option>
-              ))}
-            </select>
+            {activeSkill.isSaveSpell && (
+              <select
+                value={upcastLevel}
+                aria-label="Nível da magia"
+                onChange={(e) => setUpcastLevel(Number(e.target.value) as 1 | 2 | 3)}
+                className="rounded border border-[#cfa246] bg-[#140d08] px-1.5 py-0.5 text-[10px] text-[#f2c96b]"
+              >
+                <option value={1}>Nível 1</option>
+                <option value={2}>Nível 2 (+4)</option>
+                <option value={3}>Nível 3 (+8)</option>
+              </select>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={handleEndTurn}
-            className="font-heading cursor-pointer rounded border border-[var(--border-brass-bright)] bg-[var(--gold-primary)] px-4 py-1.5 text-xs font-bold uppercase text-[var(--gold-ink)]"
-          >
-            Encerrar Turno →
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleLaunchPrepared}
+              className="font-heading cursor-pointer rounded border border-[#fff0b3] bg-gradient-to-b from-[#f0c55d] to-[#b88424] px-5 py-1.5 text-xs font-bold tracking-wider uppercase text-[#190f05] shadow-[0_0_16px_rgba(240,197,93,0.55)]"
+            >
+              LANÇAR AGORA
+            </button>
+            <button
+              type="button"
+              onClick={handleCancelAim}
+              className="font-heading cursor-pointer rounded border border-[#cfa246]/60 bg-[#1a110a] px-3 py-1.5 text-xs uppercase text-[#ccb793]"
+            >
+              Cancelar (ESC)
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Inspetor de Oponente */}
-      {!photoMode && inspectedToken && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border-faint)] bg-[var(--bg-inset)] px-3 py-2 text-xs">
-          <div>
-            <strong className="font-heading text-[var(--border-brass-bright)]">
-              {ROLE_ICON[inspectedToken.role]} {inspectedToken.name}
-            </strong>{' '}
-            <span className="text-[var(--text-sub)]">
-              • PV {inspectedToken.hp}/{inspectedToken.maxHp} • CA {inspectedToken.ac} • Alcance{' '}
-              {inspectedToken.attackRange}
-            </span>
-            <span className="block text-[10.5px] italic text-[var(--text-faint)]">
-              Intenção: {inspectedToken.intent}
-              {inspectedToken.weaknesses.length > 0
-                ? ` • Fraqueza: ${inspectedToken.weaknesses.join(', ')}`
-                : ''}
-              {inspectedToken.resistances.length > 0
-                ? ` • Resistência: ${inspectedToken.resistances.join(', ')}`
-                : ''}
-            </span>
+      {/* [54] Pop-up Rápido de Reação no Turno Inimigo */}
+      {enemyReactionPrompt && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-indigo-400 bg-indigo-950/75 px-3 py-1.5 text-xs text-indigo-100">
+          <span>
+            ⚡ {enemyReactionPrompt.enemyName} causou {enemyReactionPrompt.dmg} de dano! Usar <strong>Escudo Arcano (+5 CA)</strong> como Reação?
+          </span>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateBattle({
+                  ...battle,
+                  reactionAvailable: false,
+                  tokens: battle.tokens.map((t) =>
+                    t.id === 'hero' ? { ...t, hp: Math.min(t.maxHp, t.hp + enemyReactionPrompt.dmg) } : t,
+                  ),
+                }, '🛡 Reação: Escudo Arcano negou o golpe!');
+                setEnemyReactionPrompt(null);
+              }}
+              className="cursor-pointer rounded bg-indigo-400 px-2.5 py-0.5 text-[10px] font-bold text-black"
+            >
+              Usar Escudo
+            </button>
+            <button
+              type="button"
+              onClick={() => setEnemyReactionPrompt(null)}
+              className="cursor-pointer rounded border border-indigo-300/40 px-2 py-0.5 text-[10px]"
+            >
+              Ignorar
+            </button>
           </div>
+        </div>
+      )}
+
+      {/* [46][50][74] Action Dock Ornamentada Inferior */}
+      {!photoMode && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#cfa246]/70 bg-gradient-to-r from-[#22160d] via-[#2e1e12] to-[#22160d] px-3 py-2">
+          {/* Mini HUD Herói */}
+          <div className="flex min-w-[130px] items-center gap-2">
+            {heroToken && (
+              <>
+                <span className="font-heading text-xs font-bold text-[#f2c96b]">{heroToken.name}</span>
+                <span className="text-[10.5px] text-rose-200">
+                  PV {heroToken.hp}/{heroToken.maxHp}
+                </span>
+              </>
+            )}
+          </div>
+
+          {/* Slots 1–6 Habilidades */}
+          <div className="flex flex-wrap gap-1.5">
+            {ARENA_SKILLS.map((sk) => {
+              const selected = phase !== 'idle' && activeSkillId === sk.id;
+              return (
+                <button
+                  key={sk.id}
+                  type="button"
+                  disabled={!actionAvail && sk.costType === 'action'}
+                  onClick={() => handlePrepareSkill(sk)}
+                  title={`${sk.name} (${sk.areaLabel})`}
+                  className={`relative flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded border-2 text-lg transition disabled:opacity-40 ${
+                    selected
+                      ? 'border-[#f8df95] bg-[#5c3614] shadow-[0_0_14px_rgba(248,223,149,0.55)]'
+                      : 'border-[#8f6c28] bg-[#18100a] hover:border-[#f2c96b]'
+                  }`}
+                >
+                  <span className="absolute top-0.5 left-1 text-[8px] font-bold text-[#f2c96b]">{sk.key}</span>
+                  <span>{sk.icon}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Botão D20 3D Central */}
           <button
             type="button"
-            onClick={() => setInspectedTokenId(null)}
-            className="cursor-pointer text-xs text-[var(--text-faint)]"
+            onClick={onOpenDiceRoll}
+            className="font-heading flex cursor-pointer items-center gap-1.5 rounded-full border-2 border-[#f2c96b] bg-gradient-to-b from-[#4d3518] to-[#23160a] px-3 py-1.5 text-[10.5px] font-bold uppercase text-[#f2c96b] shadow"
           >
-            ✕
+            🎲 D20
           </button>
+
+          {/* Economia de Turno + Encerrar Turno */}
+          <div className="flex flex-wrap items-center gap-2 text-[10px]">
+            <div className="flex flex-col leading-tight text-[#ccb793]">
+              <span>Ação: <strong className={actionAvail ? 'text-emerald-300' : 'text-stone-500'}>{actionAvail ? '✓' : '—'}</strong></span>
+              <span>Ação Bônus: <strong className={bonusAvail ? 'text-emerald-300' : 'text-stone-500'}>{bonusAvail ? '✓' : '—'}</strong></span>
+              <span>Mov.: <strong className="text-sky-300">{heroToken?.moveLeft ?? 0}/{heroToken?.moveRange ?? 4}</strong></span>
+            </div>
+            {battle.undoMoveSnapshot && (
+              <button
+                type="button"
+                onClick={handleUndoMove}
+                className="cursor-pointer rounded border border-sky-400/50 bg-[#140d08] px-2 py-1 text-[9.5px] text-sky-200"
+              >
+                ↶ Mov.
+              </button>
+            )}
+            <select
+              value={battle.stance}
+              aria-label="Postura de combate"
+              onChange={(e) => onUpdateBattle({ ...battle, stance: e.target.value as CombatStance })}
+              className="hidden rounded border border-[#5a4326] bg-[#140d08] px-1.5 py-1 text-[9.5px] text-[#f3e6ca] xl:block"
+            >
+              <option value="balanced">Equilibrada</option>
+              <option value="offensive">Ofensiva</option>
+              <option value="defensive">Defensiva</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => (z === 1 ? 0.85 : 1))}
+              className="hidden cursor-pointer rounded border border-[#5a4326] px-1.5 py-1 text-[9.5px] text-[#ccb793] sm:block"
+              title="Zoom"
+            >
+              ⌖
+            </button>
+            <button
+              type="button"
+              onClick={handleEndTurn}
+              className={`font-heading cursor-pointer rounded border border-[#cfa246] px-3.5 py-2 text-[10.5px] font-bold uppercase ${
+                !actionAvail
+                  ? 'bg-[#f2c96b] text-[#190f05] animate-pulse shadow-[0_0_16px_rgba(242,201,107,0.6)]'
+                  : 'bg-[#1a1109] text-[#f2c96b]'
+              }`}
+            >
+              Encerrar Turno
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* [82] Log Compacto Filtrável + Inspetor */}
+      {(showLogDrawer || inspectedId) && (
+        <div className="flex flex-wrap items-start justify-between gap-2 rounded border border-[#cfa246]/40 bg-[#140d08] p-2.5 text-[11px]">
+          {showLogDrawer && (
+            <div className="min-w-0 flex-1">
+              <div className="mb-1 flex gap-1 text-[9.5px]">
+                {(['all', 'hit', 'spell'] as const).map((lf) => (
+                  <button
+                    key={lf}
+                    type="button"
+                    onClick={() => setLogFilter(lf)}
+                    className={`cursor-pointer rounded px-2 py-0.5 uppercase ${logFilter === lf ? 'bg-[#cfa246] font-bold text-black' : 'bg-[#22160d] text-[#ccb793]'}`}
+                  >
+                    {lf === 'all' ? 'Todos' : lf === 'hit' ? 'Golpes' : 'Magias'}
+                  </button>
+                ))}
+              </div>
+              <ul className="max-h-24 space-y-0.5 overflow-y-auto text-[10.5px] text-[#ccb793]">
+                {visibleLog.map((e) => (
+                  <li key={e.id} title={e.formula || undefined}>
+                    {e.text} {e.formula ? <span className="text-[9.5px] text-[#f2c96b]/80">({e.formula})</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {inspectedId && (
+            <div className="text-[10.5px] text-[#ccb793]">
+              {(() => {
+                const tok = battle.tokens.find((t) => t.id === inspectedId);
+                if (!tok) return null;
+                return (
+                  <>
+                    <strong className="text-[#f2c96b]">{tok.name}</strong> • PV {tok.hp}/{tok.maxHp} • CA {tok.ac} • {tok.intent}
+                  </>
+                );
+              })()}
+            </div>
+          )}
         </div>
       )}
     </div>
   );
-}
-
-function manhattanCost(ax: number, ay: number, bx: number, by: number): number {
-  return Math.abs(ax - bx) + Math.abs(ay - by);
 }

@@ -432,6 +432,16 @@ export function createTacticalBattle(
     enemiesDefeated: 0,
     darkDungeon,
     summary: null,
+    actionAvailable: true,
+    bonusActionAvailable: true,
+    reactionAvailable: true,
+    undoMoveSnapshot: null,
+    combatLogEntries: [
+      { id: generateId(), text: `Combate iniciado em ${biome}!`, kind: 'system' },
+    ],
+    readyTrigger: null,
+    weaponSet: hero.equipped.melee ? 'melee' : 'ranged',
+    persistentSurfaces: [],
   };
 }
 
@@ -618,5 +628,247 @@ export function stepEnemyAI(
       floatingTexts: floatingTexts.slice(-8),
     },
     log,
+  };
+}
+
+// =========================================================================
+// PHASE 3 & 5 TACTICAL ALGORITHMS (A*, LoS, Cone, AoO, Combat Preview, Saves)
+// =========================================================================
+
+export function hasLineOfSight(
+  state: TacticalState,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): boolean {
+  const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+  for (let i = 1; i < steps; i++) {
+    const lx = Math.round(ax + ((bx - ax) * i) / steps);
+    const ly = Math.round(ay + ((by - ay) * i) / steps);
+    const tile = state.tiles[ly]?.[lx];
+    if (tile && (tile.terrain === 'wall' || tile.terrain === 'pillar')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function findShortestPath(
+  state: TacticalState,
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number,
+  maxCost = 6,
+): { path: Array<{ x: number; y: number }>; cost: number } | null {
+  const key = (x: number, y: number) => `${x},${y}`;
+  const occupied = new Set(
+    state.tokens
+      .filter((t) => t.hp > 0 && !(t.x === startX && t.y === startY))
+      .map((t) => key(t.x, t.y)),
+  );
+  if (occupied.has(key(goalX, goalY))) return null;
+
+  const open: Array<{ x: number; y: number; g: number; f: number; path: Array<{ x: number; y: number }> }> = [
+    { x: startX, y: startY, g: 0, f: manhattan(startX, startY, goalX, goalY), path: [{ x: startX, y: startY }] },
+  ];
+  const bestG = new Map<string, number>([[key(startX, startY), 0]]);
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  while (open.length > 0) {
+    open.sort((a, b) => a.f - b.f);
+    const cur = open.shift()!;
+    if (cur.x === goalX && cur.y === goalY) {
+      return { path: cur.path, cost: cur.g };
+    }
+    for (const [dx, dy] of dirs) {
+      const nx = cur.x + dx;
+      const ny = cur.y + dy;
+      if (nx < 0 || nx >= state.width || ny < 0 || ny >= state.height) continue;
+      const tile = state.tiles[ny][nx];
+      if (!isPassableTerrain(tile.terrain)) continue;
+      const nk = key(nx, ny);
+      if (occupied.has(nk)) continue;
+      const stepCost = tile.terrain === 'water' || tile.terrain === 'oil' ? 2 : 1;
+      const ng = cur.g + stepCost;
+      if (ng > maxCost) continue;
+      if (bestG.has(nk) && bestG.get(nk)! <= ng) continue;
+      bestG.set(nk, ng);
+      open.push({
+        x: nx,
+        y: ny,
+        g: ng,
+        f: ng + manhattan(nx, ny, goalX, goalY),
+        path: [...cur.path, { x: nx, y: ny }],
+      });
+    }
+  }
+  return null;
+}
+
+export function wouldProvokeAoO(
+  state: TacticalState,
+  mover: TacticalToken,
+  path: Array<{ x: number; y: number }>,
+): boolean {
+  if (path.length < 2) return false;
+  const enemies = state.tokens.filter((t) => t.team !== mover.team && t.hp > 0);
+  for (let i = 0; i < path.length - 1; i++) {
+    const cur = path[i];
+    const next = path[i + 1];
+    for (const en of enemies) {
+      if (chebyshev(cur.x, cur.y, en.x, en.y) <= 1 && chebyshev(next.x, next.y, en.x, en.y) > 1) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function getDirectionalConeCells(
+  state: TacticalState,
+  ox: number,
+  oy: number,
+  tx: number,
+  ty: number,
+  length = 4,
+): Array<{ x: number; y: number }> {
+  const vx = tx - ox;
+  const vy = ty - oy;
+  const baseAngle = Math.atan2(vy === 0 && vx === 0 ? 0 : vy, vx === 0 && vy === 0 ? 1 : vx);
+  const out: Array<{ x: number; y: number }> = [];
+
+  for (let y = 0; y < state.height; y++) {
+    for (let x = 0; x < state.width; x++) {
+      if (x === ox && y === oy) continue;
+      const dist = Math.hypot(x - ox, y - oy);
+      if (dist > length + 0.35) continue;
+      const ang = Math.atan2(y - oy, x - ox);
+      let diff = Math.abs(ang - baseAngle);
+      if (diff > Math.PI) diff = 2 * Math.PI - diff;
+      if (diff <= Math.PI / 5.2) {
+        out.push({ x, y });
+      }
+    }
+  }
+  return out;
+}
+
+export function getDirectionalLineCells(
+  state: TacticalState,
+  ox: number,
+  oy: number,
+  tx: number,
+  ty: number,
+  length = 5,
+): Array<{ x: number; y: number }> {
+  const dx = tx - ox;
+  const dy = ty - oy;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const seen = new Set<string>();
+  const out: Array<{ x: number; y: number }> = [];
+  for (let s = 1; s <= length; s++) {
+    const cx = Math.round(ox + ux * s);
+    const cy = Math.round(oy + uy * s);
+    if (cx < 0 || cx >= state.width || cy < 0 || cy >= state.height) break;
+    const k = `${cx},${cy}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push({ x: cx, y: cy });
+    }
+  }
+  return out;
+}
+
+export interface CombatPreview {
+  hitChancePct: number;
+  minDmg: number;
+  maxDmg: number;
+  modifiers: string[];
+  isLethal: boolean;
+  hasLoS: boolean;
+  resistanceLabel?: 'VULNERÁVEL!' | 'RESISTENTE';
+  saveLabel?: string;
+}
+
+export function computeCombatPreview(
+  state: TacticalState,
+  attacker: TacticalToken,
+  target: TacticalToken,
+  opts: {
+    baseDiceMax: number;
+    flatBonus: number;
+    element: DamageElement;
+    isSaveSpell?: boolean;
+    saveStat?: 'DES' | 'CON' | 'SAB';
+    saveDc?: number;
+  },
+): CombatPreview {
+  const hasLoS = hasLineOfSight(state, attacker.x, attacker.y, target.x, target.y);
+  const cover = computeCoverBonus(state, attacker, target);
+  const coverAc = cover === 'half' ? 2 : cover === 'full' ? 5 : 0;
+  const flank = isFlanking(state, attacker, target);
+  const highGround = state.tiles[attacker.y][attacker.x].elevation > state.tiles[target.y][target.x].elevation;
+  const modifiers: string[] = [];
+  if (flank) modifiers.push('Flanqueio +2');
+  if (highGround) modifiers.push('Terreno Elevado +2');
+  if (cover === 'half') modifiers.push('Cobertura Alvo +2 CA');
+  if (cover === 'full') modifiers.push('Cobertura Total +5 CA');
+  if (target.prone) modifiers.push('Alvo Caído (Vantagem)');
+  if (!hasLoS) modifiers.push('Sem Linha de Visão');
+
+  const stanceAtk = state.stance === 'offensive' ? 2 : state.stance === 'defensive' ? -2 : 0;
+  const totalAtk = attacker.atkBonus + stanceAtk + (flank ? 2 : 0) + (highGround ? 2 : 0);
+  const targetAc = target.ac + coverAc;
+  const needed = targetAc - totalAtk;
+  let prob = Math.max(0.05, Math.min(0.95, (21 - needed) / 20));
+  if (target.prone && !opts.isSaveSpell) prob = 1 - (1 - prob) * (1 - prob);
+  if (opts.isSaveSpell) prob = Math.max(0.5, Math.min(0.9, ((opts.saveDc || 13) - 9) / 14 + 0.35));
+
+  let mult = 1;
+  let resistanceLabel: CombatPreview['resistanceLabel'];
+  if (target.weaknesses.includes(opts.element)) {
+    mult = 1.5;
+    resistanceLabel = 'VULNERÁVEL!';
+  } else if (target.resistances.includes(opts.element)) {
+    mult = 0.5;
+    resistanceLabel = 'RESISTENTE';
+  }
+
+  const minDmg = Math.max(1, Math.floor((1 + opts.flatBonus) * mult));
+  const maxDmg = Math.max(minDmg, Math.round((opts.baseDiceMax + opts.flatBonus) * mult));
+  const avgDmg = (minDmg + maxDmg) / 2;
+
+  return {
+    hitChancePct: hasLoS ? Math.round(prob * 100) : 0,
+    minDmg,
+    maxDmg,
+    modifiers,
+    isLethal: avgDmg >= target.hp,
+    hasLoS,
+    resistanceLabel,
+    saveLabel: opts.isSaveSpell ? `Salvaguarda ${opts.saveStat || 'DES'} CD ${opts.saveDc || 13}` : undefined,
+  };
+}
+
+export function resolveAoESaveDamage(
+  rawDamage: number,
+  saveDc: number,
+  targetSaveBonus = 1,
+): { damage: number; saved: boolean; roll: number } {
+  const roll = rollDie('d20');
+  const saved = roll + targetSaveBonus >= saveDc;
+  return {
+    damage: saved ? Math.max(1, Math.floor(rawDamage / 2)) : rawDamage,
+    saved,
+    roll,
   };
 }

@@ -654,7 +654,8 @@ export default function App() {
     setActiveSlot(slotIndex);
     setActiveSlotIndex(slotIndex);
     dispatch({ type: 'LOAD_CAMPAIGN', campaign: loaded });
-    setGameMode('exploration');
+    setTacticalBattle(loaded.activeTacticalBattle || null);
+    setGameMode(loaded.activeTacticalBattle?.active ? 'tactical' : 'exploration');
     setMobileTab('story');
     setView('game');
   };
@@ -726,11 +727,13 @@ export default function App() {
         hero: {
           ...prev.hero,
           xp: prev.hero.xp + xpGain,
+          classResource: prev.hero.maxClassResource ?? classTree.maxResourceBase,
           currency: { ...prev.hero.currency, gold: prev.hero.currency.gold + goldGain },
         },
+        activeTacticalBattle: null,
         messages: [
           ...prev.messages,
-          { id: generateId(), role: 'system', text: `🏆 ${summaryText} (+${xpGain} XP, +${goldGain} PO)`, timestamp: Date.now() },
+          { id: generateId(), role: 'system', text: `🏆 ${summaryText} (+${xpGain} XP, +${goldGain} PO • Recurso recuperado!)`, timestamp: Date.now() },
         ],
       }));
 
@@ -1305,13 +1308,22 @@ export default function App() {
                       onChangeViewMode={setCombatViewMode}
                       onUpdateBattle={(next, log) => {
                         setTacticalBattle(next);
-                        if (log) {
-                          mutateCampaign((prev) => ({
-                            ...prev,
-                            messages: [...prev.messages, { id: generateId(), role: 'system', text: log, timestamp: Date.now() }],
-                          }));
-                        }
+                        mutateCampaign((prev) => ({
+                          ...prev,
+                          activeTacticalBattle: next.active ? next : null,
+                          ...(log
+                            ? {
+                                messages: [
+                                  ...prev.messages,
+                                  { id: generateId(), role: 'system' as const, text: log, timestamp: Date.now() },
+                                ],
+                              }
+                            : {}),
+                        }));
                       }}
+                      onOpenDiceRoll={() =>
+                        openDiceRoll({ mode: 'game', stat: state.pendingCheck?.stat || 'DES', pending: state.pendingCheck })
+                      }
                       onLootCollected={(gold, label) => {
                         mutateCampaign((prev) => ({
                           ...prev,

@@ -15,8 +15,13 @@ import {
   SKILL_TO_STAT,
   STAT_INFO,
   STAT_KEYS,
+  calculatePointBuyRemaining,
   calculatePointBuySpent,
+  canIncrementPointBuy,
+  clampPointBuyScore,
   pointBuyCost,
+  pointBuyNextStepCost,
+  resetPointBuyStats,
   roll4d6DropLowest,
 } from '../data/rules';
 import {
@@ -97,7 +102,7 @@ export function CharacterSheetCreator({
 
   const preset: HeroPreset = HERO_PRESETS[draft.presetIdx] || HERO_PRESETS[0];
   const spent = calculatePointBuySpent(draft.stats);
-  const remaining = 27 - spent;
+  const remaining = calculatePointBuyRemaining(draft.stats);
 
   const slotOptions = useMemo(() => {
     const map = {} as Record<SlotKey, string[]>;
@@ -143,20 +148,14 @@ export function CharacterSheetCreator({
   };
 
   const adjustStat = (stat: StatKey, delta: number) => {
-    const cur = draft.stats[stat];
-    const next = cur + delta;
-    if (next < 8 || next > 15) return;
-    const newSpent = calculatePointBuySpent({ ...draft.stats, [stat]: next });
-    if (
-      delta > 0 &&
-      newSpent > 27 &&
-      cur >= 8 &&
-      cur <= 15 &&
-      pointBuyCost(next) > pointBuyCost(cur)
-    ) {
-      return;
+    const cur = clampPointBuyScore(draft.stats[stat]);
+    if (delta > 0) {
+      if (!canIncrementPointBuy(draft.stats, stat)) return;
+      onChangeDraft({ ...draft, stats: { ...draft.stats, [stat]: cur + 1 } });
+    } else {
+      if (cur <= 8) return;
+      onChangeDraft({ ...draft, stats: { ...draft.stats, [stat]: cur - 1 } });
     }
-    onChangeDraft({ ...draft, stats: { ...draft.stats, [stat]: next } });
   };
 
   const applyStandardArray = () => {
@@ -736,13 +735,10 @@ export function CharacterSheetCreator({
                 </h3>
                 <span className="text-xs text-[var(--text-sub)]">
                   Point Buy restante:{' '}
-                  <strong
-                    className={
-                      remaining < 0 ? 'text-rose-400' : 'text-[var(--border-brass-bright)]'
-                    }
-                  >
+                  <strong className="text-[var(--border-brass-bright)]">
                     {remaining} / 27 pts
-                  </strong>
+                  </strong>{' '}
+                  (gasto: {spent})
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -751,12 +747,12 @@ export function CharacterSheetCreator({
                   onClick={() =>
                     onChangeDraft({
                       ...draft,
-                      stats: { FOR: 10, DES: 10, CON: 10, INT: 10, SAB: 10, CAR: 10 },
+                      stats: resetPointBuyStats(),
                     })
                   }
                   className="font-heading cursor-pointer rounded border border-[var(--border-brass)] bg-[var(--bg-inset)] px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--text-sub)]"
                 >
-                  Base 10
+                  Resetar (8)
                 </button>
                 <button
                   type="button"
@@ -790,7 +786,8 @@ export function CharacterSheetCreator({
                           {info.name} ({stat})
                         </span>
                         <span className="text-[10.5px] text-[var(--text-faint)]">
-                          Custo PB: {pointBuyCost(val) <= 9 ? pointBuyCost(val) : '—'}
+                          Custo PB: {pointBuyCost(val)}
+                          {pointBuyNextStepCost(val) !== null ? ` • Próx: +${pointBuyNextStepCost(val)}` : ' • Máx'}
                         </span>
                       </div>
                       <span className="font-heading rounded border border-[var(--border-brass-bright)] bg-[var(--bg-scroll)] px-2 py-0.5 text-sm font-bold text-[var(--border-brass-bright)]">

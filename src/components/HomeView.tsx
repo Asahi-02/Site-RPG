@@ -46,6 +46,7 @@ import {
   DEFAULT_APPEARANCE,
 } from './character/CharacterAvatarRenderer';
 import { CharacterStudio } from './character/CharacterStudio';
+import { Dnd55eCreatorWizard } from './character/Dnd55eCreatorWizard';
 import { ScenarioArt } from './icons/ScenarioArt';
 
 type HomeTab = 'hall' | 'sheet';
@@ -606,8 +607,42 @@ export function HomeView({
             </div>
           </section>
 
-          {/* Wizard de Criação de Aventura (4 Etapas) */}
-          <section id="wizard-section" className="ornate-frame flex flex-col gap-4 rounded-lg bg-[var(--bg-scroll)] p-5">
+          {/* Criação Livre D&D 5.5e (Fluxo Padrão — Ref: Imagem 2) */}
+          <section id="wizard-section" className="flex flex-col gap-3">
+            <Dnd55eCreatorWizard
+              unlockedFrames={effectiveMeta.unlockedFrames}
+              onStartWithHero={(payload) => {
+                onBeginQuest(scenarioKey, payload.preset, customText, targetSlot, {
+                  name: payload.name,
+                  race: payload.race,
+                  archetype: payload.archetype,
+                  background: payload.background,
+                  alignment: payload.alignment,
+                  backstory: payload.backstory,
+                  appearance: payload.appearance,
+                  stats: payload.stats,
+                  portraitId: payload.portraitId,
+                  proficiencies: payload.proficiencies,
+                  equipped: payload.equipped,
+                  startingGold: payload.startingGold,
+                  difficulty,
+                  veteranHero: useVeteran && veteranCandidate ? veteranCandidate : undefined,
+                  customScenarioMeta:
+                    scenarioKey === 'custom'
+                      ? {
+                          stars: customStars,
+                          biome: customBiome,
+                          bossName: customBoss.trim() || 'Senhor das Sombras',
+                          locations: customLocs.filter((l) => l.trim().length > 0),
+                        }
+                      : undefined,
+                });
+              }}
+            />
+          </section>
+
+          {/* Wizard Detalhado de Cenário & Dificuldade */}
+          <section id="scenario-wizard-section" className="ornate-frame flex flex-col gap-4 rounded-lg bg-[var(--bg-scroll)] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-faint)] pb-3">
               <div>
                 <span className="font-heading text-[10px] font-bold tracking-[0.14em] uppercase text-[var(--border-brass-bright)]">
