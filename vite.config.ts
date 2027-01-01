@@ -27,5 +27,15 @@ export default defineConfig({
     : {
         sourcemap: false,
         chunkSizeWarningLimit: 700,
+        rollupOptions: {
+          output: {
+            manualChunks(id) {
+              if (id.includes('src/data/srd52/generated/spells.json')) return 'srd52-spells';
+              if (id.includes('src/data/srd52/generated/monsters.json')) return 'srd52-monsters';
+              if (id.includes('src/data/srd52/generated/magicItems.json')) return 'srd52-magic-items';
+              return undefined;
+            },
+          },
+        },
       },
 });

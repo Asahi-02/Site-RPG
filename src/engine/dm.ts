@@ -84,7 +84,7 @@ export function buildSystemPrompt(
     ? `\nOrigem / Traços do Herói: ${state.hero.backstory.slice(0, 260)}`
     : '';
 
-  return `Você é o Mestre de RPG de uma aventura solo medieval estilo Fablia e D&D 5e em Português Brasileiro.
+  return `Você é o Mestre de RPG de uma aventura solo medieval estilo Fablia e D&D 5.5 (SRD 5.2) em Português Brasileiro.
 ${DM_STYLE_INSTRUCTIONS[settings.dmStyle]}
 ${LENGTH_INSTRUCTIONS[settings.narrativeLength]}
 ${registerLine}${instructorLine}
@@ -95,6 +95,7 @@ ${talentsLine}
 ${repLine ? `${repLine}\n` : ''}${decisionsLine ? `${decisionsLine}\n` : ''}${describeEquipmentForPrompt(state.hero)}
 ${enemyLine}
 Memória da Campanha: ${state.memory}.
+Regras SRD 5.2 ativas: arredondar sempre para baixo; 1 magia com Espaço de Magia por turno; Maestrias de Arma (Cleave/Graze/Nick/Push/Sap/Slow/Topple/Vex); Concentração CD = max(10, floor(dano/2)) máx 30; Exaustão 2024 (-2×nível em D20 Tests, -5ft×nível em Speed); limite de 3 itens sintonizados (4 para Ladino Thief 13+); Bloodied <= 50% PV.
 
 Regras:
 1. Considere armas/armaduras equipadas, talentos desbloqueados, reputação, clima, hora do dia e estilo narrativo.

@@ -14,6 +14,7 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StoryPane } from './components/StoryPane';
 import { ToastContainer } from './components/ToastContainer';
+import { SrdCompendiumModal } from './components/srd52/SrdCompendiumModal';
 import { CampView } from './components/camp/CampView';
 import { CityHubView } from './components/city/CityHubView';
 import { WorldAndDungeonMap } from './components/exploration/WorldAndDungeonMap';
@@ -40,6 +41,8 @@ import { SCENARIOS, createCampaignState } from './data/presets';
 import { getProficiencyBonus, inferSkillFromLabel } from './data/rules';
 import { DICE_SKIN_UNLOCKS, SCENARIO_PROGRESSION } from './data/scenariosMeta';
 import { RECRUITABLE_COMPANIONS } from './data/worldContent';
+import { getSpellDisplayNamePt } from './data/srd52/spells';
+import { srdMonsterToActiveEnemy } from './engine/srd52/bestiary';
 import { setAdaptiveAudioConfig, switchAdaptiveMusic } from './engine/adaptiveAudio';
 import { playSoundCue } from './engine/audio';
 import {
@@ -143,6 +146,7 @@ export default function App() {
   const [tourOpen, setTourOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
+  const [srdCompendiumOpen, setSrdCompendiumOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [runRecapOpen, setRunRecapOpen] = useState(false);
   const [lastUnlockedSkinLabel, setLastUnlockedSkinLabel] = useState<string | null>(null);
@@ -959,6 +963,7 @@ export default function App() {
           onOpenPrologue={() => setPrologueOpen(true)}
           onOpenAchievements={() => setAchievementsOpen(true)}
           onOpenTrainingArena={() => setTrainingArenaOpen(true)}
+          onOpenSrdCompendium={() => setSrdCompendiumOpen(true)}
           onResumeSlot={handleResumeSlot}
           onDuplicateSlot={handleDuplicateSlot}
           onDeleteSlot={handleDeleteSlot}
@@ -1609,6 +1614,7 @@ export default function App() {
                         onAddNote={(title, body) => dispatch({ type: 'ADD_NOTE', title, body })}
                         onUpdateNote={(noteId, title, body) => dispatch({ type: 'UPDATE_NOTE', noteId, title, body })}
                         onDeleteNote={(noteId) => dispatch({ type: 'DELETE_NOTE', noteId })}
+                        onOpenSrdCompendium={() => setSrdCompendiumOpen(true)}
                         onAddDecision={(title, choice) =>
                           mutateCampaign((prev) => ({
                             ...prev,
@@ -1945,6 +1951,38 @@ export default function App() {
         onOpenDiceVault={() => setDiceVaultOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         onBackHome={() => setView('home')}
+        onOpenSrdCompendium={() => setSrdCompendiumOpen(true)}
+      />
+
+      <SrdCompendiumModal
+        open={srdCompendiumOpen}
+        onClose={() => setSrdCompendiumOpen(false)}
+        onSpawnMonster={(monster) => {
+          const enemy = srdMonsterToActiveEnemy(monster);
+          mutateCampaign((prev) => ({
+            ...prev,
+            activeEnemy: enemy,
+            bestiary: prev.bestiary.some((b) => b.name.toLowerCase() === enemy.name.toLowerCase())
+              ? prev.bestiary
+              : [
+                  { id: generateId(), name: enemy.name, ac: enemy.ac, damageObserved: `1${enemy.damageDice}`, victories: 0 },
+                  ...prev.bestiary,
+                ],
+          }));
+          if (view === 'home') {
+            pushToast('warning', `Encontro: ${enemy.name}`, `ND ${monster.cr} • CA ${enemy.ac} • PV ${enemy.hp} preparado.`);
+          } else {
+            pushToast('warning', `Inimigo Invocado: ${enemy.name}`, `CA ${enemy.ac} • PV ${enemy.hp} (${monster.xp} XP) entrou em cena!`);
+          }
+        }}
+        onCastSpell={(spell) => {
+          const pt = getSpellDisplayNamePt(spell);
+          pushToast(
+            'info',
+            `Magia: ${pt}`,
+            `${spell.level === 0 ? 'Truque' : `Círculo ${spell.level}`} • ${spell.school}${spell.concentration ? ' • Concentração' : ''} (${spell.range}).`,
+          );
+        }}
       />
 
       <CommandPaletteModal

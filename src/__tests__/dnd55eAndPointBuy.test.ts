@@ -44,9 +44,9 @@ describe('Point Buy D&D 5.5e (zero negativos) & Fórmulas Oficiais', () => {
     expect(canIncrementPointBuy({ FOR: 15, DES: 15, CON: 15, INT: 8, SAB: 8, CAR: 8 }, 'INT')).toBe(false);
   });
 
-  it('garante que todos os 10 arrays recomendados custam exatamente 27 pontos', () => {
-    expect(CLASSES_55E.length).toBe(10);
-    expect(SPECIES_55E.length).toBe(8);
+  it('garante que todos os 12 arrays recomendados custam exatamente 27 pontos', () => {
+    expect(CLASSES_55E.length).toBe(12);
+    expect(SPECIES_55E.length).toBe(9);
     expect(BACKGROUNDS_55E.length).toBe(6);
 
     for (const cls of CLASSES_55E) {

@@ -29,6 +29,7 @@ interface CodexPanelProps {
   onUpdateNote: (noteId: string, title: string, body: string) => void;
   onDeleteNote: (noteId: string) => void;
   onAddDecision?: (title: string, choice: string) => void;
+  onOpenSrdCompendium?: () => void;
 }
 
 const TABS: Array<{ id: CodexTab; label: string }> = [
@@ -57,6 +58,7 @@ export function CodexPanel({
   onUpdateNote,
   onDeleteNote,
   onAddDecision,
+  onOpenSrdCompendium,
 }: CodexPanelProps) {
   const [tab, setTab] = useState<CodexTab>('lore');
   const [decTitle, setDecTitle] = useState('');
@@ -114,6 +116,15 @@ export function CodexPanel({
           </h3>
         </div>
         <div className="flex flex-wrap gap-1">
+          {onOpenSrdCompendium && (
+            <button
+              type="button"
+              onClick={onOpenSrdCompendium}
+              className="btn-brass font-heading cursor-pointer rounded px-2 py-1 text-[10px] font-bold uppercase"
+            >
+              SRD 5.2
+            </button>
+          )}
           <button
             type="button"
             onClick={onExportSave}

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { SRD_52_LICENSE_ATTRIBUTION } from '../data/srd52/types';
 import { testGeminiConnection } from '../engine/dm';
 import type { DMStyle, NarrativeLength, Settings, ThemeKey } from '../types/rpg';
 import { Modal } from './ui/Modal';
@@ -401,6 +402,10 @@ export function SettingsModal({
             Selar Configuração
           </button>
         </div>
+
+        <p className="border-t border-[var(--border-faint)] pt-2 text-[9px] leading-relaxed text-[var(--text-faint)]">
+          {SRD_52_LICENSE_ATTRIBUTION}
+        </p>
       </form>
     </Modal>
   );

@@ -1,3 +1,4 @@
+import { SRD_52_LICENSE_ATTRIBUTION } from '../../data/srd52/types';
 import { Modal } from '../ui/Modal';
 
 interface PauseGrimoireModalProps {
@@ -11,6 +12,7 @@ interface PauseGrimoireModalProps {
   onOpenDiceVault: () => void;
   onOpenSettings: () => void;
   onBackHome: () => void;
+  onOpenSrdCompendium?: () => void;
 }
 
 export function PauseGrimoireModal({
@@ -24,20 +26,24 @@ export function PauseGrimoireModal({
   onOpenDiceVault,
   onOpenSettings,
   onBackHome,
+  onOpenSrdCompendium,
 }: PauseGrimoireModalProps) {
   const actions = [
-    { label: '💾 Exportar Tomo (.json)', onClick: onSaveJson },
-    { label: '📖 Exportar Conto (.md)', onClick: onExportMd },
-    { label: '↶ Desfazer Último Turno', onClick: onUndoTurn },
-    { label: '📘 Manual do Aventureiro', onClick: onOpenManual },
-    { label: '🏆 Conquistas & Hall da Fama', onClick: onOpenAchievements },
-    { label: '💎 Cofre de Dados 3D', onClick: onOpenDiceVault },
-    { label: '⚙ Áudio, Acessibilidade & IA', onClick: onOpenSettings },
-    { label: '🏰 Voltar ao Salão Inicial', onClick: onBackHome },
+    ...(onOpenSrdCompendium
+      ? [{ label: 'Compêndio Oficial D&D 5.5 (SRD 5.2)', onClick: onOpenSrdCompendium }]
+      : []),
+    { label: 'Exportar Tomo (.json)', onClick: onSaveJson },
+    { label: 'Exportar Conto (.md)', onClick: onExportMd },
+    { label: 'Desfazer Último Turno', onClick: onUndoTurn },
+    { label: 'Manual do Aventureiro', onClick: onOpenManual },
+    { label: 'Conquistas & Hall da Fama', onClick: onOpenAchievements },
+    { label: 'Cofre de Dados 3D', onClick: onOpenDiceVault },
+    { label: 'Áudio, Acessibilidade & IA', onClick: onOpenSettings },
+    { label: 'Voltar ao Salão Inicial', onClick: onBackHome },
   ];
 
   return (
-    <Modal open={open} onClose={onClose} title="❖ Grimório Central — Pausa (ESC)" maxWidthClass="max-w-md">
+    <Modal open={open} onClose={onClose} title="Grimório Central — Pausa (ESC)" maxWidthClass="max-w-md">
       <div className="grid grid-cols-1 gap-2 p-5">
         {actions.map((act) => (
           <button
@@ -59,6 +65,9 @@ export function PauseGrimoireModal({
         >
           Continuar Crônica
         </button>
+        <p className="mt-2 border-t border-[var(--border-faint)] pt-2 text-[9px] leading-relaxed text-[var(--text-faint)]">
+          {SRD_52_LICENSE_ATTRIBUTION}
+        </p>
       </div>
     </Modal>
   );

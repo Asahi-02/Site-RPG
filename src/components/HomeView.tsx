@@ -17,6 +17,7 @@ import {
   isSkinUnlocked,
 } from '../engine/metaProgression';
 import { MAX_SAVE_SLOTS } from '../engine/storage';
+import { SRD_52_LICENSE_ATTRIBUTION } from '../data/srd52/types';
 import { DICE_ART, HOME_BACKDROP } from '../utils/assets';
 import type {
   ArenaBiome,
@@ -90,6 +91,7 @@ interface HomeViewProps {
   onOpenPrologue?: () => void;
   onOpenAchievements?: () => void;
   onOpenTrainingArena?: () => void;
+  onOpenSrdCompendium?: () => void;
   onResumeSlot: (slotIndex: number) => void;
   onDuplicateSlot: (slotIndex: number) => void;
   onDeleteSlot: (slotIndex: number) => void;
@@ -178,6 +180,7 @@ export function HomeView({
   onOpenPrologue,
   onOpenAchievements,
   onOpenTrainingArena,
+  onOpenSrdCompendium,
   onResumeSlot,
   onDuplicateSlot,
   onDeleteSlot,
@@ -818,6 +821,25 @@ export function HomeView({
           </section>
         </>
       )}
+
+      {/* Rodapé Legal Obrigatório CC-BY-4.0 (SRD 5.2 p. 1) */}
+      <footer className="ornate-frame mt-2 flex flex-col gap-2 rounded-md bg-[#160f09]/92 px-4 py-3 text-[10px] text-[#b59f79]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-heading text-[10px] font-bold uppercase tracking-wider text-[#e5be67]">
+            Crônicas D20 • Motor D&amp;D 5.5 (SRD 5.2)
+          </span>
+          {onOpenSrdCompendium && (
+            <button
+              type="button"
+              onClick={onOpenSrdCompendium}
+              className="btn-brass font-heading cursor-pointer rounded px-2.5 py-1 text-[9.5px] font-bold uppercase"
+            >
+              Compêndio SRD 5.2
+            </button>
+          )}
+        </div>
+        <p className="leading-relaxed text-[#cbb48c]/85">{SRD_52_LICENSE_ATTRIBUTION}</p>
+      </footer>
     </div>
   );
 }
